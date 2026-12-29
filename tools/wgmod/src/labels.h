@@ -55,7 +55,8 @@
 static void lr_plate(u8 *k, void *ctx, const float *r);
 #define LR_LINE_MAX 9   /* ROUT / STUNROUT, then up to 8 crit words */
 static u32 lr_line_text(const u8 *l, char text[LR_LINE_MAX][24], u32 col[LR_LINE_MAX]);
-static void lr_line_draw(pdraw *d, const float *r, float u, char text[LR_LINE_MAX][24], u32 n, const u32 col[LR_LINE_MAX]);
+static void lr_line_draw(pdraw *d, const float *r, float u, float px, char text[LR_LINE_MAX][24], u32 n, const u32 col[LR_LINE_MAX]);
+static float lr_text_px(u8 *k, float s);
 static void lr_icon(u8 *icon, void *ctx);
 static void lr_aim_forget(u8 *l);
 static void lr_scan(u8 *k);
@@ -176,6 +177,9 @@ static void THISCALL lp_icon_draw(void *icon, void *ctx)
 #define LR_CRIT_BUILD    0x00C59AB0u   /* crit module -> active crits map (module, out), ret 4 */
 #define LR_DMG_UNIT      0x00BFE080u   /* one unit's damage into the label's record (cdecl) */
 #define LR_DMG_LABEL     0x00C01980u   /* the record into L's pending fields (label module, rec), ret 4 */
+#define LR_TEXT_MEASURE  0x011B797Eu   /* TTextElement's font size: style size 0 * LR_SIZE_FACTOR * HUD scale */
+#define LR_STYLE_SIZE    0x0117EAE0u   /* text size i of a style (style, i): [[style+4]+0x38][i], count +0x3C */
+#define LR_SIZE_FACTOR   0x0204DBE0u   /* float: the LabelsSize option as a factor, 0.8..1.5 (set at 0x11BC370) */
 #define LR_GAMEPLAY      0x02026C0Cu   /* global gameplay constants G */
 #define LR_STUN_DEFAULT  0x0193E048u   /* 10.0f */
 
@@ -683,7 +687,7 @@ static void lr_plate(u8 *k, void *ctx, const float *r)
     if (ring)
         pd_frame(&d, r[0], r[1], r[2], r[3], lr_px(morale * u),
                  morale == 3 ? GP_TEXT_6 : morale == 2 ? GP_TEXT_3 : GP_TEXT_12);
-    if (words) lr_line_draw(&d, r, u, text, words, col);
+    if (words) lr_line_draw(&d, r, u, lr_text_px(k, d.s), text, words, col);
     lr_end(&d);
 }
 
@@ -925,14 +929,16 @@ static void lr_icon(u8 *icon, void *ctx)
     if (!lr_begin(k, ctx, &d)) return;
     /* Design slot: 17 px wide, 4 px left of the plate, the tile centred on the plate's height. Merged labels sit side
      * by side, so there the tile goes where vanilla puts its merged aiming icon [K+0xF0]: centred above the plate,
-     * 4 px up. The icon being drawn tells which: merged labels draw their compact icon [K+0xE8]. */
+     * 4 px up. The icon being drawn tells which: merged labels draw their compact icon [K+0xE8]. Labels below the
+     * default size get a larger, closer tile (lr_tile_slot). */
     const float *r = lr_plate_rect(k);
-    float u = lr_unit(r[3] - r[1]), sz = lr_px(17 * u), x0, y0;
+    float u = lr_unit(r[3] - r[1]), sz, gap, x0, y0;
+    lr_tile_slot(r[3] - r[1], d.s, &sz, &gap);
     if (*(u8 **)(k + LR_K_ICON2) == icon) {
         x0 = snap((r[0] + r[2] - sz) / 2);
-        y0 = snap(r[1] - 4 * u) - sz;
+        y0 = snap(r[1] - gap) - sz;
     } else {
-        x0 = snap(r[0] - 4 * u) - sz;
+        x0 = snap(r[0] - gap) - sz;
         y0 = snap((r[1] + r[3] - sz) / 2);
     }
     lr_lock_tile(&d, x0, y0, sz, st.p, st.flashing, st.dimmed, u);
@@ -1003,11 +1009,27 @@ static u32 lr_line_text(const u8 *l, char text[LR_LINE_MAX][24], u32 col[LR_LINE
     return nw;
 }
 
-/* One line centred above the plate r, words joined by dots, with a 1 px dark shadow. */
-static void lr_line_draw(pdraw *d, const float *r, float u, char text[LR_LINE_MAX][24], u32 n, const u32 col[LR_LINE_MAX])
+/* The size vanilla draws its crit lines (and every other label text) at: the label style's first text size (17) times
+ * the LabelsSize factor and the HUD scale s (0x11B797E). It follows the label size only, not the vertical margin. */
+static float lr_text_px(u8 *k, float s)
 {
-    const pf_size *f = pf_num(pf_pick(11 * u));   /* tabular digits: a ticking "12s" keeps the line still */
-    float dot = lr_px(2 * u), sp = lr_px(3 * u), total = 0;
+    u8 *desc = *(u8 **)(k + LP_ELEM_K);
+    u8 *r = readable(desc, 0x34) ? *(u8 **)(desc + 0x30) : 0;
+    u8 *style = readable(r, LP_R_STYLE + 4) ? *(u8 **)(r + LP_R_STYLE) : 0;
+    u8 *data = readable(style, 8) ? *(u8 **)(style + 4) : 0;
+    const float *sizes = readable(data, 0x40) && *(u32 *)(data + 0x3C) ? *(const float **)(data + 0x38) : 0;
+    float px = readable(sizes, 4) ? sizes[0] : 0, f = *(const float *)LR_SIZE_FACTOR;
+    if (!(px >= 4 && px <= 64)) px = 17;
+    if (!(f >= 0.5f && f <= 3)) f = 1.15f;   /* the default size */
+    return px * f * s;
+}
+
+/* One line centred above the plate r, words joined by dots, with a 1 px dark shadow. The text is px tall; the dots and
+ * their spacing go with it (designed at 11 px). */
+static void lr_line_draw(pdraw *d, const float *r, float u, float px, char text[LR_LINE_MAX][24], u32 n, const u32 col[LR_LINE_MAX])
+{
+    const pf_size *f = pf_num(pf_pick(px));   /* tabular digits: a ticking "12s" keeps the line still */
+    float dot = lr_px(2 * px / 11), sp = lr_px(3 * px / 11), total = 0;
     for (u32 i = 0; i < n; i++) total += lr_text_w(f, text[i]) + (i ? 2 * sp + dot : 0);
     float left = snap((r[0] + r[2]) / 2 - total / 2), base = snap(r[1] - 3 * u - f->descent);
     float dy = snap(base - f->ascent * 0.35f - dot / 2);
@@ -1100,6 +1122,12 @@ static int lr_checks(void)
     static const u8 c_cistun[2] = {0x6A, 0x0C};                         /* 0x11B22DC: K+0xF4 built as kind 0xC */
     static const u8 c_ciset[6] = {0x89, 0x8B, 0xF4, 0x00, 0x00, 0x00};  /* 0x11B2307: K+0xF4 */
     static const u8 c_cishow[6] = {0x8B, 0x88, 0xF4, 0x00, 0x00, 0x00}; /* 0x11BAE0C: event 0xD (stun / rout) shows it */
+    /* 0x11B797E: style size 0 into [esp+0x10], times the factor at LR_SIZE_FACTOR; 0x117EAE0: that size's lookup */
+    static const u8 c_tsize[27] = {0x6A, 0x00, 0x8B, 0xCF, 0xE8, 0x59, 0x71, 0xFC, 0xFF, 0xD9, 0x5C, 0x24, 0x10, 0xF3,
+                                   0x0F, 0x10, 0x44, 0x24, 0x10, 0xF3, 0x0F, 0x59, 0x05, 0xE0, 0xDB, 0x04, 0x02};
+    static const u8 c_ssize[23] = {0x8B, 0x41, 0x04, 0x8B, 0x4C, 0x24, 0x04, 0x3B, 0x48, 0x3C, 0x76, 0x05,
+                                   0xD9, 0xEE, 0xC2, 0x04, 0x00, 0x8B, 0x40, 0x38, 0xD9, 0x04, 0x88};
+    if (!bytes_match(LR_TEXT_MEASURE, c_tsize, 27) || !bytes_match(LR_STYLE_SIZE, c_ssize, 23)) return 0;
     if (!bytes_match(0x11B2124, c_icon2, 6) || !bytes_match(0x11ADDA9, c_cikind, 3) ||
         !bytes_match(0x11B22DC, c_cistun, 2) || !bytes_match(0x11B2307, c_ciset, 6) ||
         !bytes_match(0x11BAE0C, c_cishow, 6) || *(u32 *)(LR_CRITICON_VT + 8) != LR_CRITICON_DRAW)

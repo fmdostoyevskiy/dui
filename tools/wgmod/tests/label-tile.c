@@ -2,7 +2,7 @@
  *
  * The queued quads go through pb_write (the code that fills the game's vertex batch) and are rasterised triangle by
  * triangle at pixel centres, beside a stand-in label plate. Checks the ring's sweep, the locked colours and the halo,
- * then writes build/label-tile.ppm (1x and 2x rows).
+ * then writes build/label-tile.ppm (1x and 2x rows, then the six LabelsSize plates at their real size).
  * Usage: tests/run-label-tile.sh */
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +17,7 @@ typedef void *(*fn_ptr)(void *);
 typedef float (*fn_float)(void *);
 
 #define W 1005
-#define H 160
+#define H 250
 static float fb[H][W][3];
 
 static void blend(int x, int y, u32 argb)
@@ -111,7 +111,9 @@ static void label(float px, float py, float u, float p, int firing, int dimmed, 
     float h = snap(34 * u), w = snap(40 * u);
     fill(px, py, px + w, py + h, 0x6A7A88);
     fill(px + 1, py + 1, px + w - 1, py + h - 1, 0x28364A);
-    float sz = lr_px(17 * u), x1 = snap(px - 4 * u), y0 = snap(py + (h - sz) / 2);
+    float sz, gap;
+    lr_tile_slot(h, 1, &sz, &gap);
+    float x1 = snap(px - gap), y0 = snap(py + (h - sz) / 2);
     tile[0] = x1 - sz; tile[1] = y0; tile[2] = sz;
     if (p < 0) return;
     pdraw d = {0, 0, 1, 0, 0};
@@ -267,6 +269,28 @@ int main(void)
             CHECK(w == 81 && h == 26);
             if (w0 < 0) { w0 = w; band0 = band; }
             CHECK(w == w0 && band == band0);
+        }
+    }
+
+    /* the tile's slot on the game's plates, factor * (26 + margin): the design from the default size up; below it a
+     * larger share of the plate, closer, never taller than the plate nor closer than the flash halo */
+    {
+        static const float f[6] = {0.8f, 0.9f, 1, 1.15f, 1.3f, 1.5f};
+        for (int m = 6; m <= 16; m += 2) for (float hud = 1; hud < 2.1f; hud += 0.5f) {
+            float last = 0, last_gap = 0;
+            for (int i = 0; i < 6; i++) {
+                float h = f[i] * (26 + m) * hud, u = lr_unit(h), sz, gap;
+                lr_tile_slot(h, hud, &sz, &gap);
+                CHECK(sz >= last && gap >= last_gap && sz < h && gap >= lr_px(2 * u));
+                CHECK(sz >= lr_px(17 * u) && gap <= 4 * u + 0.01f);
+                if (h >= LR_PLATE_DEFAULT * hud) CHECK(sz == lr_px(17 * u) && gap == 4 * u);
+                last = sz; last_gap = gap;
+                if (m == 12 && hud == 1) {
+                    printf("label size %d: plate %.1f tile %.0f (was %.0f) gap %.1f (was %.1f)\n", i, h, sz, lr_px(17 * u), gap, 4 * u);
+                    float t[3];
+                    label(40 + i * 110, 175, h / 34, 0.35f, 0, 0, t);
+                }
+            }
         }
     }
 

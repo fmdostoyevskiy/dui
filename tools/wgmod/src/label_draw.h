@@ -11,6 +11,20 @@ static float lr_unit(float plate_h)   /* mockup pixels -> screen pixels: the moc
     return u < 0.5f ? 0.5f : u > 4 ? 4 : u;
 }
 static float lr_px(float v) { float r = snap(v); return r < 1 ? 1 : r; }
+
+/* The lock-on tile's side and its gap to the plate, for a plate plate_h tall at HUD scale s. The design is 17 px and
+ * 4 px at the plate's scale, which reads well from the default label size up (LabelsSize 3, LabelsVerticalMargin 3:
+ * 1.15 * (26 + 12) = 43.7 px). On smaller plates the tile shrinks half as fast as the plate, as vanilla's own aiming
+ * icon keeps its size and sits 1 px off, and the gap closes faster than the plate, down to the flash halo's width. */
+#define LR_PLATE_DEFAULT 43.7f
+static void lr_tile_slot(float plate_h, float s, float *side, float *gap)
+{
+    float u = lr_unit(plate_h), u0 = lr_unit(LR_PLATE_DEFAULT * s), halo = lr_px(2 * u);
+    *side = lr_px(17 * (u < u0 ? (u + u0) / 2 : u));
+    *gap = 4 * u;
+    if (u < u0) *gap *= (u / u0) * (u / u0);
+    if (*gap < halo) *gap = halo;
+}
 static u32 lr_fade(u32 rgba, float f) { return (rgba & ~0xFFu) | (u32)((rgba & 0xFF) * f + 0.5f); }
 
 /* The plate rectangle on the pixel grid. Labels sit at fractional screen positions, so each edge of the plate (and

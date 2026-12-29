@@ -344,6 +344,13 @@ The ALB preset is size 3, margin 3, icons on, merging 1, blocks. The EE preset
 is size 2, margin 0, icons off, merging 3, text. `NbLinesInMultipleSelection`
 and `LabelsSizeInMultipleSelection` affect only the multi-selection panel.
 
+**What LabelsSize and the margin do (static, 2026-12-29).** `0x11BC360` turns LabelsSize (getter `0x12060D0`) into a
+factor f at `0x204DBE0`: 0.8, 0.9, 1, 1.15, 1.3, 1.5. LabelsVerticalMargin (getter `0x12060B0`) gives m = 6, 8, 10, 12,
+14, 16. The plate is f × (26 + m) × HUD scale tall: 43.7 px at the defaults, as logged in label runs 2 and 3. Icons are
+f × 26. Label text, crit lines included, is style text size 0 (17) × f × HUD scale (`0x11B797E`), without the margin.
+The aiming icon is measured at its texture's own size at every setting (`0x11BF370`) and sits 1 px off the plate.
+DisplayIconsInLabels = 0 only clears the full label's icon texture (`0x1205AF0`, `0x11BC7D0`); its draw still runs.
+
 ## Stun timing (sim)
 
 All fields below are on the damage module.
@@ -381,7 +388,10 @@ All fields below are on the damage module.
   means being resupplied (color correction, 2026-11-14). No pulsing.
 - **Lock-on tile** (user design "Lock-on tile", 2026-11-18,
   https://claude.ai/artifact/4dCmLNswbGfMN9awweJGFo; replaces the aim bar): a
-  17 × 17 design-px tile 4 px left of the plate, centred on its height. Dark
+  17 × 17 design-px tile 4 px left of the plate, centred on its height. On
+  plates below the default 43.7 px it shrinks half as fast as the plate and
+  its gap closes faster, down to the halo's width (`lr_tile_slot`; user,
+  2026-12-29: too small and too far away at small label sizes). Dark
   tile, white ring filling clockwise from 12 o'clock while aiming, four
   crosshair ticks. Locked: white tile, dark ring, ticks and centre dot. It
   stays full until a new target (the vanilla aiming icon's own behaviour, so we
