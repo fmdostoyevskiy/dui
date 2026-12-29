@@ -38,7 +38,7 @@ static int g_los_overlay = 1;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_alt_double_tap;
 static int g_artillery;
-static int g_orders = 1;
+static int g_orders = 1, g_orders_always;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #include "../src/fault_guard.h"
 static const u8 *g_ar_test_clock;
@@ -61,14 +61,14 @@ static u8 THISCALL mock_terrain(void *self,const float *from,const float *to,flo
     return 1;
 }
 
-enum { K_STATE = 1, K_GROUPABLE, K_GROUP, K_HANDLER, K_LINK };
+enum { K_STATE = 1, K_GROUPABLE, K_GROUP, K_HANDLER, K_LINK, K_COMPANY };
 #define OWN 5u
 #define ENEMY 6u
 #define TEAM_ID 16u
 #define OTHER_TEAM_ID 17u
 #define GROUP0 0x10020u
 #define GROUP1 0x10021u
-static u8 keys[0x100];
+static u8 keys[0x150];
 static void *keys_ptr = keys;
 static u32 tables[0x202];
 static u8 world[0x70], player[0x60], other_player[0x60];
@@ -79,7 +79,7 @@ static u32 object_data[32];
 static u8 objects[0x50*15];
 static u32 banks = 2;
 static u8 units[2][0x150], spatial[2][0x40], visibility[2][0x200];
-static u8 state[2][0x50], groupable[0x30], group0[0xF4], group1[0xF4], handler[0x2D0], link[2][0x18];
+static u8 state[2][0x50], groupable[0x30], group0[0xF4], group1[0xF4], handler[0x2D0], link[2][0x18], company[2][0x18];
 static u8 move_params[0x18], attack_params[0x10], load_params[0x1C], dest_params[0x10];
 static u8 waypoints[4*0x34];
 static u32 queue[2];
@@ -87,8 +87,8 @@ static u8 cursor[0x40], selection[0x34];
 static u32 selected[2];
 
 /* One collection per key: its virtual +40 fills the first span with that key's modules, indexed by id & FFFF. */
-static u32 span_data[6][64];
-static struct { u32 vt; u32 key; } collections[6];
+static u32 span_data[7][64];
+static struct { u32 vt; u32 key; } collections[7];
 static void THISCALL spans(void *self, module_span *first, module_span *second)
 {
     u32 key = ((u32 *)self)[1];
@@ -112,6 +112,8 @@ static void put_unit(u32 i, u32 id, float x, float y, u32 team_object)
     object_data[id] = (u32)units[i];
     put_module(K_LINK,id,link[i],OD_VT_LINK_TEAM);
     *(u32 *)(link[i]+0x10) = team_object;
+    put_module(K_COMPANY,id,company[i],OD_VT_COMPANY_UNIT);
+    *(u32 *)(company[i]+0x10) = 30+i;   /* a stack without modules of its own */
 }
 
 static void set_selection(u32 n, u32 a, u32 b)
@@ -129,8 +131,9 @@ static void setup(void)
     g_module_tables = tables;
     *(u32 *)(keys+0xC8) = K_STATE; *(u32 *)(keys+0x80) = K_GROUPABLE; *(u32 *)(keys+0x88) = K_GROUP;
     *(u32 *)(keys+0xA8) = K_HANDLER; *(u32 *)(keys+0x98) = K_LINK;
+    *(u32 *)(keys+OD_KEY_COMPANY_UNIT) = K_COMPANY; tables[K_COMPANY] = (u32)&collections[K_COMPANY];
     collection_vt[0x10] = (u32)spans;
-    for (u32 k = 1; k < 6; k++) { collections[k].vt = (u32)collection_vt; collections[k].key = k; }
+    for (u32 k = 1; k < 7; k++) { collections[k].vt = (u32)collection_vt; collections[k].key = k; }
     tables[K_STATE] = (u32)&collections[K_STATE]; tables[K_GROUPABLE] = (u32)&collections[K_GROUPABLE];
     tables[K_HANDLER] = (u32)&collections[K_HANDLER]; tables[K_LINK] = (u32)&collections[K_LINK];
     tables[0x101+K_GROUP] = (u32)&collections[K_GROUP];        /* the group modules are bank 1 */
@@ -641,6 +644,47 @@ static int orders_test_main(void)
     CHECK(published()->strip[0].colour >> 24 == (OD_ALPHA_CURRENT*128/255));
     tick = left+OD_HOLD_MS+OD_FADE_MS-OD_PERIOD_MS; refresh();
     CHECK(!published()->h.strips && !g_od_tracked);
+
+    /* always=1: the own unit's orders without any selection, at full strength for as long as it is on; the enemy's
+     * never. Switched off, they fade as after a deselection. */
+    g_orders_always = 1;
+    tick += OD_SCAN_MS;
+    for (u32 i = 0; i < 200; i++) {
+        refresh();
+        CHECK(published()->h.strips == 4 && published()->strip[0].colour == move);
+        CHECK(g_od_tracked == 1 && g_od_track[0].id == OWN && !g_od_track[0].picked && !g_od_unpicked);
+    }
+    set_selection(1,(u32)units[0],0);   /* selected as well: once, and as a selected one */
+    refresh();
+    CHECK(g_od_tracked == 1 && g_od_track[0].picked && published()->h.strips == 4);
+    set_selection(0,0,0);
+    *(u32 *)(company[0]+0x10) = 0xFFFFFFFFu;   /* in no stack: not found by the scan, fades */
+    tick += OD_HOLD_MS+OD_FADE_MS; refresh();
+    CHECK(!published()->h.strips && !g_od_tracked);
+    *(u32 *)(company[0]+0x10) = 30;
+    tick += OD_SCAN_MS; refresh();
+    CHECK(published()->h.strips == 4);
+    g_orders_always = 0;
+    left = g_od_track[0].seen;
+    tick = left+OD_HOLD_MS+OD_FADE_MS/2-OD_PERIOD_MS; refresh();
+    CHECK(published()->strip[0].colour >> 24 == (OD_ALPHA_CURRENT*128/255));
+    tick = left+OD_HOLD_MS+OD_FADE_MS-OD_PERIOD_MS; refresh();
+    CHECK(!published()->h.strips && !g_od_tracked);
+    /* Units that are not selected leave room and terrain heights for the selected ones and the artillery. */
+    {
+        static od_frame full;
+        float z;
+        full.h.next = OD_MAX_POINTS-OD_SPARE_POINTS; full.h.strips = 0;
+        g_od_unpicked = 1; CHECK(!od_room(&full,1));
+        g_od_unpicked = 0; CHECK(od_room(&full,OD_SPARE_POINTS/2) && !od_room(&full,OD_SPARE_POINTS/2+1));
+        full.h.next = 0; full.h.strips = OD_MAX_STRIPS-OD_SPARE_STRIPS;
+        g_od_unpicked = 1; CHECK(!od_room(&full,1));
+        g_od_unpicked = 0; CHECK(od_room(&full,1));
+        g_od_queries = OD_QUERIES-OD_SPARE_QUERIES;
+        g_od_unpicked = 1; CHECK(od_height(-3000,-3000,&z) == 0);
+        g_od_unpicked = 0; CHECK(od_height(-3000,-3000,&z) == 1);
+        g_od_queries = 0;
+    }
     /* The renderer drops a stale frame. */
     set_selection(1,(u32)units[0],0);
     refresh();
@@ -750,7 +794,7 @@ static int orders_test_main(void)
         CHECK(ar_evict() == 2);
         memset(g_ar_markers,0,sizeof g_ar_markers);
     }
-    puts("orders: route, WARNO looks per order, Shift queue, ownership, target sight, height cache, fade and submission pass");
+    puts("orders: route, WARNO looks per order, Shift queue, ownership, target sight, height cache, fade, always shown and submission pass");
     return 0;
 }
 

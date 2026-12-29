@@ -19,6 +19,7 @@ static int g_los_profile;        /* [los] profile: bounded query/render timing l
 static int g_los_alt_double_tap = 1; /* [los] alt_double_tap: double-tapping left Alt latches the tool */
 static int g_artillery = 1;      /* [artillery] enabled: salvo markers for own and allied stacks (artillery.h) */
 static int g_orders = 1;         /* [orders] enabled: own selected units' current and queued orders (orders.h) */
+static int g_orders_always;      /* [orders] always: every own unit's, selected or not */
 static int g_panel_redraw;      /* [panel] redraw: selected-unit panel replacement */
 static int g_panel_batch = 1;   /* one vertex batch per frame; 0 (one FillRect per rectangle) only as the fallback when the batch path does not match the exe */
 static int g_panel_detail_always;   /* [panel] fire_detail=1: fire detail above every weapon, not only engaged ones */
@@ -89,6 +90,7 @@ static void load_config(HANDLE self)
     g_los_profile = (int)GetPrivateProfileIntA("los", "profile", 0, path);
     g_los_alt_double_tap = (int)GetPrivateProfileIntA("los", "alt_double_tap", 1, path) != 0;
     g_orders = (int)GetPrivateProfileIntA("orders", "enabled", 1, path) != 0;
+    g_orders_always = (int)GetPrivateProfileIntA("orders", "always", 0, path) != 0;
     g_artillery = (int)GetPrivateProfileIntA("artillery", "enabled", 1, path) != 0;
     g_panel_redraw = (int)GetPrivateProfileIntA("panel", "redraw", 1, path);
     g_panel_detail_always = (int)GetPrivateProfileIntA("panel", "fire_detail", 0, path) == 1;

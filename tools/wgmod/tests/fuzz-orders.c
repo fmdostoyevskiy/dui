@@ -70,7 +70,7 @@ static void put_alliance(void)
 #define R(x) {#x,(u8 *)&(x),sizeof(x)}
 static const struct region { const char *name; u8 *p; u32 n; } regions[] = {
     R(keys),R(tables),R(world),R(player),R(other_player),R(tokens),R(object_data),R(objects),R(banks),R(units),
-    R(spatial),R(visibility),R(state),R(groupable),R(group1),R(handler),R(link),R(move_params),R(attack_params),
+    R(spatial),R(visibility),R(state),R(groupable),R(group1),R(handler),R(link),R(company),R(move_params),R(attack_params),
     R(load_params),R(dest_params),R(waypoints),R(queue),R(cursor),R(selection),R(selected),R(span_data),
     R(collections),R(collection_vt),R(alliance),R(alliance_rows),R(alliance_cells),R(tokens_ptr),R(keys_ptr),R(world_ptr),R(multiplier)};
 #define NREGIONS (sizeof regions/sizeof regions[0])
@@ -169,6 +169,7 @@ static int fuzz_main(int argc, char **argv)
         rng_state = 0x9E3779B97F4A7C15ull ^ ((unsigned long long)seed * 0xD1B54A32D192ED03ull);
         for (u32 i = 0; i < 4; i++) rnd();
         reset_world();
+        g_orders_always = seed & 1;
         u32 hit_region = 0, hit_offset = 0, hit_value = 0;
         u32 words = 1 + rnd() % 3;
         for (u32 w = 0; w < words; w++) {

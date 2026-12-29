@@ -5,9 +5,9 @@
  * and its Shift-queued orders as lines on the ground: the current move follows the unit's real route, queued legs
  * are straight (the game only plans a route when an order starts). A unit that leaves the selection keeps its lines
  * for OD_HOLD_MS, then they fade over OD_FADE_MS (WARNO's StartFadeAlphaAfterTimeInSeconds 1 and
- * AlphaFadeDurationInSeconds 2). Each order type has WARNO's look (g_od_looks, from its OrderDisplay.ndf): colour,
- * arrowhead or reversed arrowhead or none, hatching, circles at the destination and start, and a line that fades in
- * from the unit.
+ * AlphaFadeDurationInSeconds 2). With [orders] always=1 every own unit shows its orders, selected or not. Each order
+ * type has WARNO's look (g_od_looks, from its OrderDisplay.ndf): colour, arrowhead or reversed arrowhead or none,
+ * hatching, circles at the destination and start, and a line that fades in from the unit.
  *
  * Threads, as the LoS overlay: the producer (od_update) runs inside the LoS cursor hooks on the IA thread, which
  * owns the sim objects it reads, and publishes values only (positions, colours) through a try-lock exchange. The
@@ -35,19 +35,26 @@
 #include "text.h"
 #include "sim_modules.h"
 
-#define OD_MAX_UNITS      128     /* tracked units (selected or fading) */
+#define OD_MAX_UNITS      512     /* tracked units (selected or fading; every own one with always=1) */
 #define OD_MAX_QUEUED     8       /* Shift orders drawn after the current one */
 #define OD_MAX_PATH       130     /* route points per leg: the unit, then waypoints */
 #define OD_MAX_SAMPLES    1024    /* ground samples per leg */
 #define OD_MAX_STRIPS     4096
-#define OD_MAX_POINTS     65536
+#define OD_MAX_POINTS     131072
 #define OD_MAX_TEXTS      64      /* artillery marker captions (artillery.h) */
 #define OD_HOLD_MS        1000
 #define OD_FADE_MS        2000
 #define OD_PERIOD_MS      33      /* producer refresh */
 #define OD_EXPIRY_MS      1000    /* the renderer drops a frame this old */
 #define OD_QUERIES        256     /* new terrain heights per refresh; the rest come from the cache */
-#define OD_CACHE          16384   /* power of two */
+#define OD_CACHE_BITS     16
+#define OD_CACHE          (1u << OD_CACHE_BITS)
+/* Kept from units that are not selected, so that always=1 with a whole army on the move cannot starve the selected
+ * units (drawn first) or the artillery markers (drawn last) of room or of terrain heights. */
+#define OD_SPARE_STRIPS   512
+#define OD_SPARE_POINTS   16384
+#define OD_SPARE_QUERIES  96
+#define OD_SCAN_MS        250     /* always=1: looking for own units; under OD_HOLD_MS, so they never start to fade */
 /* Display choices in tactical metres (los_units_per_metre), not game rules. WARNO's sizes are kept as ratios: its
  * LineThickness 2000 is OD_HALF_WIDTH_M*2, CircleDestinationThickness 1000 half of that, CircleDestinationRadius
  * 2000 OD_RING_M (3000 and 4000 scale it). */
@@ -119,7 +126,7 @@ static od_frame g_od_work, g_od_published, g_od_render;
 static volatile u32 g_od_exchange;
 static u32 g_od_sequence, g_od_last;
 
-typedef struct { u32 id, seen; const u8 *unit; } od_track;   /* unit: valid during one refresh only */
+typedef struct { u32 id, seen, picked; const u8 *unit; } od_track;   /* picked, unit: valid during one refresh only */
 static od_track g_od_track[OD_MAX_UNITS];
 static u32 g_od_tracked;
 
@@ -128,11 +135,13 @@ static od_height_entry g_od_heights[OD_CACHE];
 static const void *g_od_world;
 static float g_od_units;
 static u32 g_od_queries;
+static u32 g_od_unpicked;      /* 1 while drawing units that are not selected: OD_SPARE_* are kept back */
+static u32 g_od_scanned;       /* tick of the last od_scan */
 
 /* One line per milestone, as los_log_once. */
 enum { OD_DIAG_PRODUCER, OD_DIAG_RENDER, OD_DIAG_OWN, OD_DIAG_DRAWN, OD_DIAG_ROUTE, OD_DIAG_QUEUE,
        OD_DIAG_QUEUE_MISSING, OD_DIAG_TARGET, OD_DIAG_FULL, OD_DIAG_MARKER, OD_DIAG_PULL, OD_DIAG_NO_PULL,
-       OD_DIAG_QUEUE_UNIT, OD_DIAG_QUEUE_STACK, OD_DIAG_QUEUE_NO_STACK, OD_DIAG_PLACE, OD_DIAG_SLOT };
+       OD_DIAG_QUEUE_UNIT, OD_DIAG_QUEUE_STACK, OD_DIAG_QUEUE_NO_STACK, OD_DIAG_PLACE, OD_DIAG_SLOT, OD_DIAG_ALWAYS };
 static volatile u32 g_od_diagnostics;
 static void od_log_once(u32 stage, const char *message)
 {
@@ -335,13 +344,13 @@ static u32 od_height(float x, float y, float *z)
     int qx = (int)(fx+(fx >= 0 ? .5f : -.5f)), qy = (int)(fy+(fy >= 0 ? .5f : -.5f));
     if (qx < -32000 || qx > 32000 || qy < -32000 || qy > 32000) return 2;
     u32 key = ((u32)(qx+32768) << 16 | (u32)(qy+32768)) + 1;
-    u32 h = (key*2654435761u) >> 18, slot = OD_CACHE;
+    u32 h = (key*2654435761u) >> (32-OD_CACHE_BITS), slot = OD_CACHE;
     for (u32 i = 0; i < 8; i++) {
         od_height_entry *e = &g_od_heights[(h+i) & (OD_CACHE-1)];
         if (e->key == key) { *z = e->z; return e->state; }
         if (!e->key) { slot = (h+i) & (OD_CACHE-1); break; }
     }
-    if (g_od_queries >= OD_QUERIES) return 0;
+    if (g_od_queries >= OD_QUERIES-(g_od_unpicked ? OD_SPARE_QUERIES : 0)) return 0;
     if (slot == OD_CACHE) slot = (h+(g_od_queries & 7)) & (OD_CACHE-1);
     g_od_queries++;
     od_height_entry *e = &g_od_heights[slot];
@@ -354,7 +363,9 @@ static u32 od_height(float x, float y, float *z)
 
 static int od_room(const od_frame *f, u32 pairs)
 {
-    if (f->h.strips < OD_MAX_STRIPS && f->h.next+pairs*2 <= OD_MAX_POINTS) return 1;
+    u32 strips = OD_MAX_STRIPS-(g_od_unpicked ? OD_SPARE_STRIPS : 0);
+    u32 points = OD_MAX_POINTS-(g_od_unpicked ? OD_SPARE_POINTS : 0);
+    if (f->h.strips < strips && f->h.next+pairs*2 <= points) return 1;
     od_log_once(OD_DIAG_FULL,"dui: orders: frame full; some order lines dropped\n");
     return 0;
 }
@@ -750,16 +761,36 @@ static void od_unit(od_frame *f, const u8 *unit, u32 id, u32 alpha, u32 team)
     }
 }
 
-static void od_track_unit(const u8 *unit, u32 tick, const u8 *player)
+static void od_track_unit(const u8 *unit, u32 picked, u32 tick, const u8 *player)
 {
     if (!mapped_ptr(unit,0x24)) return;
     u32 id = *(const u32 *)(unit+0x20);
     for (u32 i = 0; i < g_od_tracked; i++)
-        if (g_od_track[i].id == id) { g_od_track[i].seen = tick; g_od_track[i].unit = unit; return; }
+        if (g_od_track[i].id == id) {
+            g_od_track[i].seen = tick; g_od_track[i].picked |= picked; g_od_track[i].unit = unit;
+            return;
+        }
     if (g_od_tracked == OD_MAX_UNITS || !player || od_owner(id) != player) return;
-    od_log_once(OD_DIAG_OWN,"dui: orders: own unit selected\n");
+    if (picked) od_log_once(OD_DIAG_OWN,"dui: orders: own unit selected\n");
     od_track *t = &g_od_track[g_od_tracked++];
-    t->id = id; t->seen = tick; t->unit = unit;
+    t->id = id; t->seen = tick; t->picked = picked; t->unit = unit;
+}
+
+/* always=1: every own unit joins the tracked ones, as if it had just been selected; turning the setting off then fades
+ * them like a deselection. Goes by the TCompanyUnitModules (ar_scan): each unit of a stack has one, the stack itself,
+ * which holds the same orders, has none. */
+static void od_scan(u32 tick, const u8 *player)
+{
+    module_span spans[2];
+    if (!module_spans(module_collection(0,OD_KEY_COMPANY_UNIT),spans)) return;
+    for (u32 s = 0; s < 2; s++)
+        for (u32 k = 0; k < spans[s].n && k < 65536; k++) {
+            const u8 *company = module_slot(&spans[s],k);
+            if (!mapped_ptr(company,0x14) || *(const u32 *)company != OD_VT_COMPANY_UNIT ||
+                *(const u32 *)(company+0x10) == 0xFFFFFFFFu) continue;
+            od_track_unit(od_object(*(const u32 *)(company+8)),0,tick,player);
+        }
+    if (g_od_tracked) od_log_once(OD_DIAG_ALWAYS,"dui: orders: showing every own unit's orders (always=1)\n");
 }
 
 #include "artillery.h"
@@ -814,29 +845,42 @@ static void od_round_begin(void)
     g_od_round.player = player;
 }
 
-/* The selected units join the tracked ones; every tracked unit's orders are emitted. */
+/* Emits the orders of the tracked units that are selected (picked 1) or are not (0). */
+static void od_emit_units(od_frame *f, u32 picked, u32 tick, u32 team)
+{
+    for (u32 i = 0; i < g_od_tracked; i++) {
+        const od_track *t = &g_od_track[i];
+        if (t->picked != picked) continue;
+        u32 age = tick-t->seen;
+        od_unit(f,t->unit,t->id,age <= OD_HOLD_MS ? 255 : 255-(age-OD_HOLD_MS)*255/OD_FADE_MS,team);
+    }
+}
+
+/* The selected units join the tracked ones (with always=1 all own units do); every tracked unit's orders are emitted. */
 static void od_orders(void *cursor, od_frame *f, u32 tick)
 {
     const u8 *player = g_od_round.player;
     u32 team = g_od_round.team;
-    for (u32 i = 0; i < g_od_tracked; i++) g_od_track[i].unit = 0;
+    for (u32 i = 0; i < g_od_tracked; i++) { g_od_track[i].unit = 0; g_od_track[i].picked = 0; }
     const u8 *selected = (const u8 *)*(const u32 *)((const u8 *)cursor+0x3C);
     if (mapped_ptr(selected,0x34)) {
         const u32 *list = (const u32 *)*(const u32 *)(selected+0x2C);
         u32 count = *(const u32 *)(selected+0x30);
         if (count <= 4096 && mapped_ptr(list,count*4))
-            for (u32 i = 0; i < count; i++) od_track_unit((const u8 *)list[i],tick,player);
+            for (u32 i = 0; i < count; i++) od_track_unit((const u8 *)list[i],1,tick,player);
     }
+    if (g_orders_always && tick-g_od_scanned >= OD_SCAN_MS) { g_od_scanned = tick; od_scan(tick,player); }
     for (u32 i = 0; i < g_od_tracked;) {
         od_track *t = &g_od_track[i];
         u32 age = tick-t->seen;
-        const u8 *unit = t->unit ? t->unit : od_object(t->id);
-        if (age >= OD_HOLD_MS+OD_FADE_MS || !unit || od_owner(t->id) != player) {   /* or given away */
+        if (!t->unit) t->unit = od_object(t->id);
+        if (age >= OD_HOLD_MS+OD_FADE_MS || !t->unit || od_owner(t->id) != player) {   /* or given away */
             *t = g_od_track[--g_od_tracked]; continue; }
-        u32 alpha = age <= OD_HOLD_MS ? 255 : 255-(age-OD_HOLD_MS)*255/OD_FADE_MS;
-        od_unit(f,unit,t->id,alpha,team);
         i++;
     }
+    od_emit_units(f,1,tick,team);
+    g_od_unpicked = 1;
+    od_emit_units(f,0,tick,team);
 }
 
 /* IA thread, inside the LoS cursor hooks: rebuild the order lines of the tracked units. Orders and artillery are
@@ -859,6 +903,7 @@ static void od_update(void *cursor)
     if (!g_od_round.player) { od_match_over(); od_publish(tick); return; }
     if (g_orders) { WG_GUARD(WF_ORDERS) { od_orders(cursor,f,tick); } }
     else g_od_tracked = 0;
+    g_od_unpicked = 0;   /* here, for od_orders may be left from the middle */
     f->h.orders = f->h.strips;
     if (g_artillery) {
         WG_GUARD(WF_ARTILLERY) { ar_update(f,g_od_round.world,g_od_round.player,g_od_round.team,tick); }
@@ -981,5 +1026,6 @@ static void install_orders(void)
     if (!g_view_camera_ok) log_s("dui: orders: camera layout fingerprint mismatch, lines not pulled toward the eye\n");
     if (g_artillery) log_s("dui: artillery: own and allied stacks' salvo markers on\n");
     if (!g_orders) return;
-    log_s("dui: orders: own units' current and queued orders shown while selected\n");
+    log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :
+                            "dui: orders: own units' current and queued orders shown while selected\n");
 }

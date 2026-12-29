@@ -244,7 +244,8 @@ An unload in place or an evacuate queued after a movement line puts its circle (
 that line's end in place of its arrowhead; an unload with no line before it keeps its circle where the unit stands,
 and an evacuate with none shows nothing (the game gives it no destination). Each line fades in from the unit (WARNO's start alpha 50 of 160) over its first 177 m. A target is followed only
 while your team sees it. A deselected unit keeps its lines for one second, then they fade over two (WARNO's
-timings). Enemy and allied units never show orders: every client holds them (lockstep), so drawing them would leak
+timings). With `[orders] always=1` (off by default; "Always show orders" on the options page, live) all your units show
+their orders all the time, selected or not; when lines run out of room, the selected units' are kept. Enemy and allied units never show orders: every client holds them (lockstep), so drawing them would leak
 them. Fast move is a move whose group has a zero in byte +1 of its order options, the test the game's own click effect
 uses; the road policy does not tell the two apart. `dui.log` records each distinct order the game sends (type, parameter class, road policy, how it is drawn).
 Native Windows validation is pending.

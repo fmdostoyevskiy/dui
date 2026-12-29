@@ -21,7 +21,7 @@ Hold down Alt to see a mesh showing the unit's exact line of sight. Double tap t
 Note: only works when a single unit is selected; having stacks or multiple units selected will not show any of the above.
 
 ### Visible orders
-Move/unload/attack/whatever orders will now visibly show on the ground, including queued orders. Styles/logic ported from Warno.
+Move/unload/attack/whatever orders will now visibly show on the ground, including queued orders. Styles/logic ported from Warno. By default only selected units show their orders; an option makes all your units show them all the time.
 
 ### Redesigned unit view UI
 Wargame's HUD is actually really good out of the box (unlike Warno's) but there are still certain things that are either arbitrarily hidden from the player, unclear, or require you to have a pre-existing understanding of game mechanics to interpret correctly. All that's been fixed:

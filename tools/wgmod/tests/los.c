@@ -42,7 +42,7 @@ static int g_los_overlay;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_alt_double_tap;
 static int g_artillery;
-static int g_orders;
+static int g_orders, g_orders_always;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #include "../src/fault_guard.h"
 #include "../src/los.h"

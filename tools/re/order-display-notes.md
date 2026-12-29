@@ -359,7 +359,10 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
   fast move sends and whether its options byte +1 is 0 (drawn as fast move when it is), and which parameter class Reverse and UnloadFromTransport arrive with;
 - what the state engine holds once a move is finished (expected StandBy/None: no line);
 - whether the cursor hooks keep running while the mouse is over the HUD (lines vanish after 1 s otherwise);
-- frame cost with large selections (128 tracked units at most).
+- frame cost with large selections (512 tracked units at most), and with `[orders] always=1` in a big match;
+- `[orders] always=1` (2026-12-29): every own unit, found through the TCompanyUnitModules as the artillery scan does
+  (`showing every own unit's orders (always=1)` in `dui.log`). Units never selected before now reach the drawing code:
+  whether passengers in a transport or planes in the airport keep an order that draws a stray line or circle.
 - **solid lines broke into dashes when zoomed out** (user, 2026-12-12). Cause taken to be depth, not hatching: the
   ribbons sit only 26 engine units (about 0.35 m) above the ground sampled every 15 m, and the farther camera's
   coarser terrain (and coarser depth precision) rises above that in stretches. Fix: the renderer pulls every vertex
