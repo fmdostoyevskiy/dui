@@ -198,6 +198,11 @@ and border colour are independent. All sampled interior islands survive the comp
 between probes can still be missed. This is a Wargame implementation informed by the WARNO notes,
 with Wargame terrain/forest rules; it does not establish WARNO-equivalent calculations or speed.
 
+The hidden-ground fill, grid, contour and rings are recorded once per published sweep or settings
+change (`los_record.h`) and replayed each frame, leaving out batches outside the camera. Grid-line
+pieces that follow each other are joined. Terrain heights of the lattice are kept from one sweep to
+the next, and a visibility query stops as soon as relief alone settles it.
+
 `[los]` exposes `enabled`, `cells` (even 16..512), `opacity` (1..100), `grid_m` (0, or 25..1000),
 `budget_us` (1000..10000), and optional `profile` (0/1). Opacity scales the white wash's
 alpha 48 and grid lines' alpha 160; strokes and detection rings retain their own colours.
@@ -430,6 +435,7 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `los*.h` | LOS input, native queries, progressive geometry and render-task ownership |
 | `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
 | `artillery.h` / `artillery_ring.h` | Artillery salvo marker: stack orders, guns and rounds; the ring's layout |
+| `los_record.h` | The LoS mesh kept as finished quads; joined grid lines; off-screen culling |
 | `panel*.h` | Selected-unit model, simulation snapshots, input, layout and rendering |
 | `events.h` / `event_queue.h` / `event_policy.h` | Native event collection, admission filters and bounded copied-data history |
 | `panel_glyphs.h` | Characters the panel font lacks (Chinese, Japanese, Korean, Cyrillic...), rendered through GDI from the installed fonts |

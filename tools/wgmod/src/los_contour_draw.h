@@ -62,10 +62,26 @@ static int los_contour_stroke(void *batch, const los_overlay_frame *frame,
 static u32 los_contour_grid_colour(void)
 { return ((g_los_overlay_opacity*160+50)/100) << 24 | 0x00FFFFFFu; }
 
+static float los_contour_grid_spacing(const los_overlay_frame *frame)
+{ return frame->header.units_per_metre*(float)g_los_overlay_grid_metres; }
+
+/* One stretch of the grid line at coordinate c of axis: {along, height} at both ends. */
+static int los_contour_grid_line(void *batch, const los_overlay_frame *frame, u32 axis, float c, const float *from,
+                                 const float *to, u32 *quads)
+{
+    los_overlay_point ends[2];
+    for (u32 i = 0; i < 2; i++) {
+        const float *at = i ? to : from;
+        ends[i].position[axis] = c; ends[i].position[1-axis] = at[0]; ends[i].position[2] = at[1];
+        ends[i].state = 2;
+    }
+    return los_contour_strip(batch,frame,&ends[0],&ends[1],frame->header.units_per_metre,6,los_contour_grid_colour(),quads);
+}
+
 static int los_contour_grid(void *batch, const los_overlay_frame *frame,
                             const los_overlay_point *polygon, u32 count, u32 *quads)
 {
-    float spacing = frame->header.units_per_metre*(float)g_los_overlay_grid_metres;
+    float spacing = los_contour_grid_spacing(frame);
     if (!(spacing > 0) || count < 3) return 1;
     for (u32 axis = 0; axis < 2; axis++) {
         float low = polygon[0].position[axis], high = low;
@@ -90,6 +106,14 @@ static int los_contour_grid(void *batch, const los_overlay_frame *frame,
                     ends[found].position[k] = p->position[k]+(q->position[k]-p->position[k])*t;
                 ends[found].position[axis] = c;
                 ends[found++].state = 2;
+            }
+            if (found == 2 && g_los_grid_joining) {
+                /* A full buffer is drawn and emptied; what the numbering cannot hold is drawn on its own. */
+                if (los_grid_add(axis,line,&ends[0],&ends[1])) continue;
+                if (g_los_grid.count == LOS_GRID_PIECES) {
+                    if (!los_grid_flush(batch,frame,los_contour_grid_line,quads)) return 0;
+                    if (los_grid_add(axis,line,&ends[0],&ends[1])) continue;
+                }
             }
             if (found == 2 && !los_contour_strip(batch,frame,&ends[0],&ends[1],
                     frame->header.units_per_metre,6,los_contour_grid_colour(),quads)) return 0;

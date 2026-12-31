@@ -74,7 +74,7 @@ static void los_contour_sample(los_overlay_frame *frame, const los_ground_contex
     los_overlay_point point;
     for (u32 axis = 0; axis < 3; axis++)
         point.position[axis] = a->position[axis]+(b->position[axis]-a->position[axis])*fraction;
-    los_overlay_classify_disk(&frame->header,&point,ground);
+    los_overlay_classify_disk(&frame->header,&point,ground,0);
     if (point.state == 3) {
         edge->fraction = -1; /* A known terrain hole must not be filled over. */
         frame->header.edge_next++; return;

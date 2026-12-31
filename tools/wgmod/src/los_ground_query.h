@@ -2,6 +2,7 @@
  * without creating or registering a target unit. All pointers are callback-local.
  * Layouts/call sites and guards are documented in tools/re/los-notes.md. */
 #define LOS_GARRISON_MAX_POINTS 256
+#define LOS_ENDPOINT_TOLERANCE 2.0f /* <8 cm, in engine units */
 typedef struct {
     u32 district, count;
     float eye[LOS_GARRISON_MAX_POINTS][3];
@@ -135,8 +136,12 @@ static void los_ground_vector_release(u8 *v, u32 capacity_offset)
         g_los_vector_free(0, (void *)*(u32 *)(v + capacity_offset + 8));
 }
 
-static float los_ground_test_from(const los_ground_context *context, const float *eye,
-                                   const float *endpoint, const float *target_offset, u8 *blocked)
+/* The sight range from eye towards endpoint. decide: the caller only asks whether the endpoint is within it, so a
+ * terrain hit that already settles that ends the query. The result is then the hit's distance, an upper bound: the
+ * rest could only shorten it, and the minimum range is allowed for. Hidden ground behind relief is the common case
+ * and the obstacle walk below is the expensive half of a query. */
+static float los_ground_trace(const los_ground_context *context, const float *eye,
+                              const float *endpoint, const float *target_offset, u8 *blocked, int decide)
 {
     float to[3], length_squared = 0, range = context->range, cutoff = range;
     *blocked = 0;
@@ -153,6 +158,10 @@ static float los_ground_test_from(const los_ground_context *context, const float
             for (u32 i = 0; i < 3; i++) { float d = hit[i]-eye[i]; squared += d*d; }
             float distance = wg_sqrt(squared);
             if (distance < cutoff) { cutoff = distance; *blocked = 1; }
+            float reach = cutoff, minimum = *g_los_overlay_minimum_range;
+            if (los_finite(minimum) && minimum > reach) reach = minimum;
+            reach += LOS_ENDPOINT_TOLERANCE;
+            if (decide && *blocked && length_squared > reach*reach) return cutoff;
         }
     }
     u8 cells[0x94], scratch[0x300], runs[0x90], totals[0x208];
@@ -212,15 +221,19 @@ static float los_ground_test_from(const los_ground_context *context, const float
     return range;
 }
 
+static inline float los_ground_test_from(const los_ground_context *context, const float *eye,
+                                   const float *endpoint, const float *target_offset, u8 *blocked)
+{ return los_ground_trace(context,eye,endpoint,target_offset,blocked,0); }
+
 static u32 los_ground_classify_from(const los_ground_context *ground, const float *eye,
                                     const float *endpoint, const float *offset)
 {
     u8 blocked;
-    float range = los_ground_test_from(ground,eye,endpoint,offset,&blocked);
+    float range = los_ground_trace(ground,eye,endpoint,offset,&blocked,1);
     if (!los_finite(range) || range < 0) return 3;
     float minimum = *g_los_overlay_minimum_range;
     if (los_finite(minimum) && minimum > range) range = minimum;
-    range += 2.0f; /* <8 cm endpoint tolerance, in engine units. */
+    range += LOS_ENDPOINT_TOLERANCE;
     float squared = 0;
     for (u32 axis = 0; axis < 3; axis++) {
         float delta = endpoint[axis]+offset[axis]-eye[axis];

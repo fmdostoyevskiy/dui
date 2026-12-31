@@ -37,6 +37,12 @@ static void los_mesh_quad_indices(const los_mesh_allocation *allocation, u32 qua
     }
 }
 
+static int los_mesh_allocated(const los_mesh_allocation *allocation, u32 quads)
+{
+    return allocation->vertices && allocation->indices &&
+        (!allocation->short_indices || allocation->base_vertex <= 65536u - quads * 4);
+}
+
 #include "los_overlay_draw.h"
 #include "los_extras_draw.h"
 #include "orders.h"

@@ -16,6 +16,7 @@ static u32 tick = 100000;
 static long long counter;
 static void *memset(void *d,int c,u32 n) { u8 *p=d; while(n--) *p++=(u8)c; return d; }
 static void *memcpy(void *d,const void *s,u32 n) { u8 *p=d; const u8 *q=s; while(n--) *p++=*q++; return d; }
+static int memcmp(const void *a,const void *b,u32 n) { const u8 *p=a,*q=b; for (; n--; p++,q++) if (*p!=*q) return *p-*q; return 0; }
 static void log_s(const char *s) { (void)s; }
 static void log_hex(const char *s,u32 v) { (void)s; (void)v; }
 #define IMAGE_LO 0x00400000u

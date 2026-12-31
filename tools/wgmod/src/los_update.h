@@ -43,7 +43,7 @@ static int los_watch_changed(const los_overlay_frame *frame, const los_ground_co
         const los_overlay_point *old = &published->points[index];
         if (old->state != 1 && old->state != 2) continue;
         los_overlay_point fresh = *old;
-        los_overlay_classify_disk(h,&fresh,ground);
+        los_overlay_classify_disk(h,&fresh,ground,1);   /* the ground itself does not move */
         probed++;
         if ((fresh.state == 1 || fresh.state == 2) && fresh.state != old->state && ++g_los_watch_changes >= 2) {
             g_los_watch_changes = 0;

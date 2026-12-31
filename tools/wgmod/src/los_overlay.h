@@ -190,6 +190,7 @@ static void los_overlay_reject(const char *reason)
 }
 
 static void los_overlay_ring_direction(u32 index, float *x, float *y);
+static void los_heights_begin(float step, float units);
 static void los_overlay_sample_marker(los_overlay_frame *frame)
 {
     float r = frame->header.units_per_metre*LOS_MARKER_RADIUS;
@@ -233,6 +234,7 @@ static void los_overlay_begin(const los_unit *unit, const float *origin, float s
         float cell = origin[i] / step;
         frame->header.grid[i] = (float)(int)(cell + (cell >= 0 ? .5f : -.5f)) * step;
     }
+    if (mesh) los_heights_begin(step,frame->header.units_per_metre);
     memset(frame->points, 0, los_overlay_mesh_points(frame) * sizeof frame->points[0]);
     memset(frame->ring, 0, sizeof frame->ring);
     memset(frame->labels, 0, sizeof frame->labels);
@@ -339,30 +341,75 @@ static void los_overlay_relabel(los_overlay_header *h, los_overlay_point *labels
 
 static void los_contour_track(los_overlay_frame *frame, u32 index);
 
+/* Terrain heights of the world-aligned lattice, kept across sweeps: a moving unit's sweeps and a stationary unit's
+ * two-second refreshes ask for the same ground points again and again, and terrain does not change during a match.
+ * Only heights: visibility depends on the eye, smoke and burning forest, and is always queried. Toroidal, one entry
+ * per point of the largest lattice; forgotten when the spacing, the distance scale or the battle changes. */
+#define LOS_HEIGHT_SIDE 512
+#define LOS_HEIGHT_NONE 2e9f   /* no terrain there: past los_finite */
+typedef struct { u32 key; float z; } los_height_entry;   /* key 0: empty */
+static los_height_entry g_los_heights[LOS_HEIGHT_SIDE*LOS_HEIGHT_SIDE];
+static struct { float step, units; const void *world, *battle; } g_los_heights_of;
+
+static void los_heights_begin(float step, float units)
+{
+    const void *world = *g_los_terrain_manager, *battle = g_los_battle;
+    if (g_los_heights_of.step == step && g_los_heights_of.units == units && g_los_heights_of.world == world &&
+        g_los_heights_of.battle == battle) return;
+    memset(g_los_heights,0,sizeof g_los_heights);
+    g_los_heights_of.step = step; g_los_heights_of.units = units;
+    g_los_heights_of.world = world; g_los_heights_of.battle = battle;
+}
+
+/* The height at lattice point (x,y) of the frame, whose position is p; 0 where there is no terrain. */
+static int los_overlay_lattice_height(const los_overlay_header *h, u32 x, u32 y, float *p)
+{
+    float cx = h->grid[0]/h->step, cy = h->grid[1]/h->step;
+    int half = (int)(h->cells/2);
+    int gx = (int)(cx+(cx >= 0 ? .5f : -.5f))+(int)x-half, gy = (int)(cy+(cy >= 0 ? .5f : -.5f))+(int)y-half;
+    if (gx <= -32768 || gx >= 32768 || gy <= -32768 || gy >= 32768)   /* past what a key can tell apart */
+        return los_ground_height(p[0],p[1],&p[2]);
+    los_height_entry *e = &g_los_heights[((u32)gy & (LOS_HEIGHT_SIDE-1))*LOS_HEIGHT_SIDE+((u32)gx & (LOS_HEIGHT_SIDE-1))];
+    u32 key = (u32)(gx+32768) << 16 | (u32)(gy+32768);
+    if (e->key != key) {
+        e->key = key;
+        if (!los_ground_height(p[0],p[1],&e->z)) e->z = LOS_HEIGHT_NONE;
+    }
+    if (!los_finite(e->z)) return 0;
+    p[2] = e->z;
+    return 1;
+}
+
 /* Shared by lattice and transition probes. No interpolation is used for the
  * height or visibility of a refined boundary point. */
-static void los_overlay_classify(los_overlay_point *point, const los_ground_context *ground)
+static void los_overlay_classify_at(los_overlay_point *point, const los_ground_context *ground)
 {
-    point->state = 3;
-    if (!los_ground_height(point->position[0], point->position[1], &point->position[2])) return;
     long long start = los_profile_begin();
     point->state = los_ground_classify(ground,point->position,g_los_ground_offset);
     los_profile_end(start,&g_los_profile_query.visibility_us,&g_los_profile_query.visibility_calls);
+}
+
+static void los_overlay_classify(los_overlay_point *point, const los_ground_context *ground)
+{
+    point->state = 3;
+    if (los_ground_height(point->position[0],point->position[1],&point->position[2])) los_overlay_classify_at(point,ground);
 }
 
 /* Disk-aware probe for lattice and boundary points. A point in the guard band
  * outside the radius keeps its real XY and terrain height, so the mesh around
  * the rim is real ground that the renderer clips to the circle. Its visibility
  * is the ground on the circle in the same direction: beyond the sight radius
- * the engine reports everything hidden, which would pull a false boundary in. */
+ * the engine reports everything hidden, which would pull a false boundary in.
+ * grounded: position[2] already is the terrain height there. */
 static void los_overlay_classify_disk(const los_overlay_header *h, los_overlay_point *point,
-                                      const los_ground_context *ground)
+                                      const los_ground_context *ground, int grounded)
 {
+    if (!grounded && !los_ground_height(point->position[0],point->position[1],&point->position[2])) {
+        point->state = 3; return;
+    }
     float x = point->position[0]-h->origin[0], y = point->position[1]-h->origin[1];
     float squared = x*x+y*y;
-    if (!(squared > h->radius*h->radius)) { los_overlay_classify(point,ground); return; }
-    point->state = 3;
-    if (!los_ground_height(point->position[0],point->position[1],&point->position[2])) return;
+    if (!(squared > h->radius*h->radius)) { los_overlay_classify_at(point,ground); return; }
     float length = wg_sqrt(squared);
     los_overlay_point rim = *point;
     rim.position[0] = h->origin[0]+x*(h->radius*.99999988f/length);
@@ -428,7 +475,9 @@ static void los_overlay_sample(los_overlay_frame *frame, u32 index, const los_gr
         los_overlay_label_corner(&frame->header,label_index/4,label_index%4,point->position);
     }
     if (index < count) {
-        los_overlay_classify_disk(&frame->header,point,ground);
+        if (los_overlay_lattice_height(&frame->header,index % (cells+1),index / (cells+1),point->position))
+            los_overlay_classify_disk(&frame->header,point,ground,1);
+        else point->state = 3;
         los_contour_track(frame,index);
     } else {
         point->state = los_ground_height(point->position[0],point->position[1],&point->position[2]) ? 1 : 3;

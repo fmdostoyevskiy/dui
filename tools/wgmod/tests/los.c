@@ -22,6 +22,7 @@ static u8 world[0x70], viewing_player[0x60];
 static void *manager = world;
 static void *memset(void *d,int c,u32 n) { u8 *p=d; while(n--) *p++=(u8)c; return d; }
 static void *memcpy(void *d,const void *s,u32 n) { u8 *p=d; const u8 *q=s; while(n--) *p++=*q++; return d; }
+static int memcmp(const void *a,const void *b,u32 n) { const u8 *p=a,*q=b; for (; n--; p++,q++) if (*p!=*q) return *p-*q; return 0; }
 static void log_s(const char *s) { (void)s; }
 static void log_hex(const char *s,u32 v) { (void)s; (void)v; }
 #define IMAGE_LO 0x00400000u
@@ -2271,6 +2272,142 @@ static void check_cursor_and_mesh(void)
     check_alt_double_tap();
 }
 
+/* The shortened query must answer as the full one: over random relief hits, obstacles, forest and minimum ranges, a
+ * point is visible exactly when the full range reaches it. And it must spare the obstacle walk where relief decides. */
+static void check_query_shortcut(void)
+{
+    los_ground_context context;
+    memset(&context,0,sizeof context);
+    context.relief = context.obstacles = 1; context.kind = 2; context.range = 13000; shooter_kind = 2;
+    context.eye[2] = 520;
+    float endpoint[3] = {0,0,0};
+    u32 rng = 12345, visible = 0, hidden = 0, spared = 0;
+    float saved = terrain_distance;
+    for (u32 i = 0; i < 20000; i++) {
+        #define ROLL(n) ((rng = rng*1103515245u+12345u) >> 16)%(n)
+        terrain_hit = ROLL(3) != 0; terrain_distance = (float)(ROLL(14000));
+        minimum_range = ROLL(4) ? 0 : (float)(ROLL(6000));
+        run_count = ROLL(4);
+        for (u32 k = 0; k < run_count; k++) { run_lengths[k] = (float)(ROLL(4000)); run_types[k] = ROLL(3); }
+        endpoint[0] = (float)(ROLL(14000));
+        u8 blocked;
+        float range = los_ground_test_from(&context,context.eye,endpoint,g_los_ground_offset,&blocked);
+        if (minimum_range > range) range = minimum_range;
+        u32 full = endpoint[0]*endpoint[0] <= (range+2)*(range+2) ? 1 : 2, before = ground_queries;
+        CHECK(los_ground_classify_from(&context,context.eye,endpoint,g_los_ground_offset) == full);
+        if (full == 1) visible++; else hidden++;
+        spared += before == ground_queries;
+    }
+    CHECK(visible > 3000 && hidden > 3000 && spared > 3000);
+    terrain_hit = run_count = 0; terrain_distance = saved; minimum_range = 0;
+    #undef ROLL
+}
+
+/* Lattice heights outlive a sweep: the next one over the same ground asks for none, also from a few cells away, and gets
+ * the same values. Another spacing or battle starts afresh. Visibility is always asked again. */
+static void check_height_reuse(void)
+{
+    los_ground_context ground;
+    CHECK(los_ground_prepare(&ground,shooter,0,LOS_MODE_SPOTTING));
+    los_unit unit; los_capture_unit(&unit,shooter,ground.snapshot);
+    los_overlay_frame *frame = &g_los_overlay_work;
+    static float first[65*65];
+    float origin[13]; memcpy(origin,ground.snapshot,sizeof origin);
+    height_cost = 4;
+    g_los_heights_of.step = 0;
+    for (u32 sweep = 0; sweep < 4; sweep++) {
+        if (sweep == 2) origin[0] += frame->header.step*3;
+        if (sweep == 3) g_los_battle = (u8 *)g_los_battle+4;
+        los_overlay_begin(&unit,origin,3000,64,tick,0,0,1);
+        u32 inside = 0, asked = 0, queries = ground_queries;
+        for (u32 i = 0; i < 65*65; i++) {
+            float x, y; los_overlay_lattice(frame,i%65,i/65,&x,&y);
+            if (x*x+y*y > 2900*2900) continue;   /* past the rim a second height is needed */
+            long long before = counter; u32 walks = ground_queries;
+            los_overlay_sample(frame,i,&ground);
+            inside++; asked += counter-before-(ground_queries-walks)*10 != 0;
+            if (!sweep) first[i] = frame->points[i].position[2];
+            else if (sweep == 1) CHECK(frame->points[i].position[2] == first[i]);
+            CHECK(los_close(frame->points[i].position[2],terrain_z(frame->points[i].position[0],frame->points[i].position[1]),.05f));
+        }
+        CHECK(inside > 2000 && inside-(ground_queries-queries) <= 1);   /* the eye itself needs no ray */
+        CHECK(sweep == 1 ? !asked : sweep == 2 ? asked > 0 && asked < inside/8 : asked == inside);
+    }
+    g_los_battle = (u8 *)g_los_battle-4;
+}
+
+/* A recorded mesh is replayed until something it was made of changes, and leaves out what the camera cannot see. */
+static void check_recorded_mesh(void)
+{
+    check_contour_islands();   /* leaves a finished frame with fill, grid and strokes on screen */
+    short_indices = 0;
+    emitted = 0; los_render_overlay(batch);
+    u32 all = emitted, tick_before = g_los_record.tick;
+    CHECK(all > 500 && g_los_record.valid && !g_los_record.overflow && g_los_record.count == all && !g_los_record.on);
+    u32 built = g_los_overlay_cache_sequence;
+    emitted = 0; los_render_overlay(batch);
+    CHECK(emitted == all && g_los_record.tick == tick_before && g_los_overlay_cache_sequence == built);
+    /* Settings apply at once. */
+    g_los_overlay_grid_metres = 0; emitted = 0; los_render_overlay(batch); u32 bare = emitted;
+    CHECK(bare < all && g_los_record.count == bare);
+    g_los_overlay_grid_metres = 100;
+    /* A camera looking elsewhere: clip x = x-5000, w = 1 puts everything far off the left edge. */
+    float m[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, -5000,0,0,1};
+    for (u32 i = 0; i < 16; i++) g_view_clip[i] = m[i];
+    g_view_eye_set = 1; g_view_eye_tick = tick;
+    emitted = 0; los_render_overlay(batch); CHECK(!emitted);
+    m[0] = m[5] = .001f; m[12] = 0; for (u32 i = 0; i < 16; i++) g_view_clip[i] = m[i];
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == all);
+    g_view_clip[12] = -5000; g_view_eye_tick = tick-1000;   /* an old camera hides nothing */
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == all);
+    g_view_eye_set = 0;
+    /* A fault left a recording open: the next frame's other quads still reach the screen. */
+    g_los_record.on = g_los_grid_joining = 1; g_los_record.valid = 0;
+    CHECK(los_render_enter() && !g_los_record.on && !g_los_grid_joining); g_los_overlay_render_busy = 0;
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == all);
+}
+
+/* Joining: pieces in any order become one line while its chord stays by the joints, and never bridge a gap. */
+static u32 joined; static float joined_length, joined_from[64][2], joined_to[64][2];
+static int joined_line(void *b, const los_overlay_frame *f, u32 axis, float c, const float *from, const float *to, u32 *quads)
+{
+    (void)b; (void)f; (void)quads;
+    CHECK(axis == 0 && c == 300 && joined < 64);
+    memcpy(joined_from[joined],from,8); memcpy(joined_to[joined],to,8);
+    joined++; joined_length += to[0]-from[0]; return 1;
+}
+static void check_grid_joining(void)
+{
+    los_overlay_header h;
+    memset(&h,0,sizeof h);
+    h.radius = 4000; h.origin[0] = h.origin[1] = 0;
+    static const float bends[4] = {0,3,30,400};   /* how far every other joint dips */
+    for (u32 test = 0; test < 5; test++) {
+        los_grid_begin(&h,100); joined = 0; joined_length = 0;
+        for (u32 i = 0; i < 40; i++) {
+            u32 k = i*17%40;   /* shuffled; test 4 leaves a hole */
+            if (test == 4 && k == 20) continue;
+            los_overlay_point p[2];
+            for (u32 e = 0; e < 2; e++) {
+                p[e].position[0] = 300; p[e].position[1] = -2000+(float)(k+e)*100;
+                p[e].position[2] = (k+e)&1 ? 1000-bends[test%4] : 1000;
+            }
+            CHECK(los_grid_add(0,3,&p[i&1],&p[!(i&1)]));
+        }
+        u32 quads = 0;
+        CHECK(los_grid_flush(0,0,joined_line,&quads) && !g_los_grid.count);
+        CHECK(los_close(joined_length,test == 4 ? 3900 : 4000,.1f));
+        CHECK(test < 3 ? joined <= 2 : test == 3 ? joined > 20 : joined == 2);
+        for (u32 i = 0; test < 3 && i < joined; i++)
+            for (float t = joined_from[i][0]; t <= joined_to[i][0]+.01f; t += 100) {
+                float z = joined_from[i][1]+(joined_to[i][1]-joined_from[i][1])*(t-joined_from[i][0])/(joined_to[i][0]-joined_from[i][0]);
+                int odd = (int)((t+2000)/100+.5f) & 1;
+                float ground_z = odd ? 1000-bends[test] : 1000;
+                CHECK(z >= ground_z-LOS_GRID_UNDER-.01f && z <= ground_z+LOS_GRID_OVER+.01f);
+            }
+    }
+}
+
 static int los_test_main(void)
 {
     g_los_overlay = alt = 1;
@@ -2507,6 +2644,10 @@ static int los_test_main(void)
     check_transition_capacity();
     check_world_lattice_and_grid();
     check_contour_islands();
+    check_recorded_mesh();
+    check_grid_joining();
+    check_height_reuse();
+    check_query_shortcut();
 
     /* Garrison changes refresh a stationary squad immediately, and the sweep
      * owns its coordinates after the engine vector has been released. */

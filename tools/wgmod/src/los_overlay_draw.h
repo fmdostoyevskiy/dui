@@ -5,11 +5,22 @@ static los_mesh_vertex g_los_overlay_vertices[64 * 4];
 /* Held while this thread draws; the value is the owner's thread id (a registered lock word, fault_guard.h): a
  * guarded render block that faults releases the hold it took, and no other thread's. */
 static volatile u32 g_los_overlay_render_busy;
-static int los_render_enter(void) { return __sync_bool_compare_and_swap(&g_los_overlay_render_busy,0,GetCurrentThreadId()); }
 typedef struct { u32 a,b,c,d; } los_overlay_quad;
 static los_overlay_quad g_los_overlay_quads[LOS_OVERLAY_MAX_CELLS * LOS_OVERLAY_MAX_CELLS + LOS_OVERLAY_MAX_RINGS * LOS_OVERLAY_RING];
 static u32 g_los_overlay_quad_count;
 static u32 g_los_overlay_cache_sequence;
+
+#include "los_record.h"
+/* While set, pieces of grid lines are collected and joined (los_record.h) instead of drawn one by one. */
+static int g_los_grid_joining;
+
+/* Also ends a recording a fault left open (fault_guard.h): the next quads belong on screen. */
+static int los_render_enter(void)
+{
+    if (!__sync_bool_compare_and_swap(&g_los_overlay_render_busy,0,GetCurrentThreadId())) return 0;
+    g_los_record.on = g_los_grid_joining = 0;
+    return 1;
+}
 
 static int los_overlay_flush(void *batch, u32 quads)
 {
@@ -18,8 +29,7 @@ static int los_overlay_flush(void *batch, u32 quads)
     los_mesh_allocation allocation;
     memset(&allocation, 0, sizeof allocation);
     ((fn_los_mesh_allocate)vtable[0])(batch, &allocation, quads * 4, quads * 6, 0, 0);
-    int valid = allocation.vertices && allocation.indices &&
-        (!allocation.short_indices || allocation.base_vertex <= 65536u - quads * 4);
+    int valid = los_mesh_allocated(&allocation, quads);
     if (valid) {
         memcpy((void *)allocation.vertices, g_los_overlay_vertices, quads * 4 * sizeof(los_mesh_vertex));
         for (u32 i = 0; i < quads; i++) los_mesh_quad_indices(&allocation, i);
@@ -44,9 +54,10 @@ static int los_overlay_add_quad(void *batch, const los_overlay_point *a, const l
                                 const los_overlay_point *c, const los_overlay_point *d,
                                 u32 ring_colour, u32 *quads)
 {
-    const los_overlay_point *points[4] = {a,b,c,d};
     /* Hidden ground: a faint white wash under the white grid lines. */
     u32 colour = ring_colour ? ring_colour : ((g_los_overlay_opacity * 48 + 50) / 100) << 24 | 0x00FFFFFFu;
+    if (g_los_record.on) return los_record_quad(a->position,b->position,c->position,d->position,colour);
+    const los_overlay_point *points[4] = {a,b,c,d};
     for (u32 i = 0; i < 4; i++) {
         const float *p = points[i]->position;
         los_mesh_point(&g_los_overlay_vertices[*quads * 4 + i], p[0], p[1], p[2] + 26, colour);
@@ -67,7 +78,8 @@ static void los_overlay_cache_quad(u32 a, u32 b, u32 c, u32 d)
 }
 
 /* Merge only when EVERY fine sample agrees, and its height fits the two parent
- * triangles within 13 engine units (half the mesh's ground clearance). A small
+ * triangles: at most 13 engine units above them (half the mesh's ground clearance),
+ * so no ground shows through, or LOS_GRID_OVER below, a dip the wash then spans. A small
  * hidden island or a ridge inside four agreeing corners must survive reduction. */
 static int los_overlay_uniform_patch(const los_overlay_frame *frame, u32 x, u32 y, u32 step, u32 state)
 {
@@ -83,7 +95,8 @@ static int los_overlay_uniform_patch(const los_overlay_frame *frame, u32 x, u32 
         float u = (float)i / (float)step, v = (float)j / (float)step;
         float expected = i+j <= step ? z00 + (z10-z00)*u + (z01-z00)*v :
             z11 + (z01-z11)*(1-u) + (z10-z11)*(1-v);
-        if (!los_close(point->position[2], expected, 13)) return 0;
+        float above = point->position[2]-expected;
+        if (!(above <= 13 && above >= -LOS_GRID_OVER)) return 0;
     }
     return 1;
 }
@@ -217,6 +230,65 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
     return 1;
 }
 
+/* Fill and rings, then grid, then stroke, so adjacent hidden faces cannot paint over the lines. */
+static int los_overlay_draw_layers(void *batch, const los_overlay_frame *frame, int mesh, int rings, u32 *quads)
+{
+    for (u32 i = 0; i < g_los_overlay_quad_count; i++) {
+        const los_overlay_quad *q = &g_los_overlay_quads[i];
+        if (q->a < LOS_OVERLAY_MAX_POINTS) {
+            if (mesh && !los_contour_draw_patch(batch,frame,q,LOS_DRAW_FILL,quads)) return 0;
+            continue;
+        }
+        if (rings && !los_overlay_draw_ring(batch,frame,q,los_detection_colour(frame->header.detection.mode,
+                                      (q->a-LOS_OVERLAY_MAX_POINTS)/(los_overlay_ring_segments(frame)*2)), quads)) return 0;
+    }
+    if (!mesh) return 1;
+    for (int pass = LOS_DRAW_GRID; pass >= LOS_DRAW_STROKE; pass--) {
+        g_los_grid_joining = pass == LOS_DRAW_GRID;
+        if (g_los_grid_joining) los_grid_begin(&frame->header,los_contour_grid_spacing(frame));
+        for (u32 i = 0; i < g_los_overlay_quad_count; i++) {
+            const los_overlay_quad *q = &g_los_overlay_quads[i];
+            if (q->a < LOS_OVERLAY_MAX_POINTS && !los_contour_draw_patch(batch,frame,q,pass,quads)) {
+                g_los_grid_joining = 0; return 0;
+            }
+        }
+        if (g_los_grid_joining && !los_grid_flush(batch,frame,los_contour_grid_line,quads)) { g_los_grid_joining = 0; return 0; }
+    }
+    return 1;
+}
+
+/* Records the frame's layers unless the recording already is of them. A sweep that refines publishes ten times a second:
+ * while a rebuild is slow (large, hilly, closely gridded views), the last one is shown a little longer, so rebuilding
+ * never takes more than about an eighth of the time. Another unit, mode or setting, and the finished sweep, never wait. */
+static void los_record_update(const los_overlay_frame *frame, u32 mode, int mesh, int rings)
+{
+    los_record_key key;
+    memset(&key,0,sizeof key);
+    key.shooter = frame->header.shooter_id; key.mode = mode; key.mesh = (u32)mesh; key.rings = (u32)rings;
+    key.opacity = g_los_overlay_opacity; key.grid = g_los_overlay_grid_metres; key.sequence = frame->header.sequence;
+    u32 now = GetTickCount();
+    los_record_key same = g_los_record.key;
+    int newer = same.sequence != key.sequence;
+    same.sequence = key.sequence;
+    if (g_los_record.valid && !memcmp(&same,&key,sizeof key) && (!newer ||
+        (!g_los_record.overflow && !frame->header.complete && now-g_los_record.tick < g_los_record.cost_ms*8))) return;
+    long long start, end;
+    QueryPerformanceCounter(&start);
+    if (g_los_overlay_cache_sequence != frame->header.sequence) {
+        long long mesh_start = los_profile_begin();
+        los_overlay_cache_mesh(frame);
+        los_profile_end(mesh_start,&g_los_profile_render.mesh_us,0);
+        g_los_overlay_cache_sequence = frame->header.sequence;
+    }
+    g_los_record.key = key; g_los_record.count = 0; g_los_record.overflow = 0;
+    g_los_record.valid = 0; g_los_record.on = 1;
+    u32 none = 0;
+    los_overlay_draw_layers(0,frame,mesh,rings,&none);
+    g_los_record.on = 0; g_los_record.valid = 1; g_los_record.tick = now;
+    QueryPerformanceCounter(&end);
+    g_los_record.cost_ms = los_elapsed_us(start,end)/1000;
+}
+
 static void los_render_overlay(void *batch)
 {
     if (!los_render_enter()) return;
@@ -246,35 +318,18 @@ static void los_render_overlay(void *batch)
     int mesh = (controls & LOS_CONTROL_MESH) && frame->header.mesh;
     int rings = (controls & (LOS_CONTROL_OPTICS | LOS_CONTROL_STEALTH)) != 0;
     los_log_once(LOS_DIAG_FRAME,"dui: LOS render received active frame\n");
-    /* Rebuild outside the exchange lock. Cache only value indices into our own
-     * copied frame; no game resources or pointers survive the render callback. */
-    if (g_los_overlay_cache_sequence != frame->header.sequence) {
-        long long mesh_start = los_profile_begin();
-        los_overlay_cache_mesh(frame);
-        los_profile_end(mesh_start,&g_los_profile_render.mesh_us,0);
-        g_los_overlay_cache_sequence = frame->header.sequence;
-    }
+    /* Rebuild outside the exchange lock. The quads kept are values of our own copied frame; no game resources or
+     * pointers survive the render callback. */
     long long draw_start = los_profile_begin();
     u32 submit_before = g_los_profile_render.submit_us;
     u32 quads = 0;
+    los_record_update(frame,mode,mesh,rings);
     if (!g_los_overlay_quad_count && frame->header.next >= los_overlay_ring_points(frame))
         los_log_once(LOS_DIAG_EMPTY,"dui: LOS waiting: sampled mesh contains no drawable surfaces\n");
-    for (u32 i = 0; i < g_los_overlay_quad_count; i++) {
-        const los_overlay_quad *q = &g_los_overlay_quads[i];
-        if (q->a < LOS_OVERLAY_MAX_POINTS) {
-            if (mesh && !los_contour_draw_patch(batch,frame,q,LOS_DRAW_FILL,&quads)) goto done;
-            continue;
-        }
-        if (rings && !los_overlay_draw_ring(batch,frame,q,los_detection_colour(frame->header.detection.mode,
-                                      (q->a-LOS_OVERLAY_MAX_POINTS)/(los_overlay_ring_segments(frame)*2)), &quads)) goto done;
-    }
-    /* Grid, then stroke, after every fill so adjacent hidden faces cannot paint over them. */
-    for (int pass = LOS_DRAW_GRID; pass >= LOS_DRAW_STROKE; pass--)
-    for (u32 i = 0; i < g_los_overlay_quad_count; i++) {
-        const los_overlay_quad *q = &g_los_overlay_quads[i];
-        if (mesh && q->a < LOS_OVERLAY_MAX_POINTS && !los_contour_draw_patch(batch,frame,q,pass,&quads)) goto done;
-    }
-    if (quads && !los_overlay_flush(batch, quads)) goto done;
+    if (g_los_record.overflow) {
+        if (!los_overlay_draw_layers(batch,frame,mesh,rings,&quads)) goto done;
+        if (quads && !los_overlay_flush(batch, quads)) goto done;
+    } else if (!los_record_replay(batch)) goto done;
     quads = 0;
     if (rings && !los_overlay_draw_labels(batch,frame,&quads)) goto done;
     if (!los_overlay_draw_marker(batch,frame,&quads)) goto done;
