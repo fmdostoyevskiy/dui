@@ -251,10 +251,17 @@ and an evacuate with none shows nothing (the game gives it no destination). Each
 arrowhead, circle and dashes grow with it. A route of more points than a line can have is thinned, not cut short. A target is followed only
 while your team sees it. A deselected unit keeps its lines for one second, then they fade over two (WARNO's
 timings). With `[orders] always=1` (off by default; "Always show orders" on the options page, live) all your units show
-their orders all the time, selected or not; when lines run out of room, the selected units' are kept. Enemy and allied units never show orders: every client holds them (lockstep), so drawing them would leak
+their orders all the time, selected or not; when lines run out of room, the selected units' are kept. `always_opacity` (10..100 percent, default 100)
+makes those of units that are not selected fainter. Enemy and allied units never show orders: every client holds them (lockstep), so drawing them would leak
 them. Fast move is a move whose group has a zero in byte +1 of its order options, the test the game's own click effect
 uses; the road policy does not tell the two apart. `dui.log` records each distinct order the game sends (type, parameter class, road policy, how it is drawn).
 Native Windows validation is pending.
+
+**Bought units on their way** (`[orders] incoming=1`, the default). From the purchase until the units appear, a dashed
+arrow runs from where they will enter the map to where you sent them: the player label's blue on the left team of the
+score, red on the right one (blue while `[rail] redraw=0` leaves the side unknown). It follows the way the game's path
+finder gives for the unit that will drive, straight when there is none. Your own purchases only, not planes. This is the
+one place the mod asks the simulation for a route; the call writes only to its caller's memory.
 
 **Artillery salvo marker** (`[artillery] enabled=1`, the default; needs `[los] enabled=1`). When your stack, or
 an ally's, gets an indirect-fire order, a ring lies on the ground around the aim point. Its size is the scatter
@@ -435,6 +442,7 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `weapon_icons.h` | Weapons-off icon prediction and installation |
 | `los*.h` | LOS input, native queries, progressive geometry and render-task ownership |
 | `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
+| `incoming.h` | Arrows for bought units that have not arrived: the purchase and its route |
 | `artillery.h` / `artillery_ring.h` | Artillery salvo marker: stack orders, guns and rounds; the ring's layout |
 | `los_record.h` | The LoS mesh kept as finished quads; joined grid lines; off-screen culling |
 | `panel*.h` | Selected-unit model, simulation snapshots, input, layout and rendering |

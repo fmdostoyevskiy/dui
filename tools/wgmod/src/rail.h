@@ -266,6 +266,7 @@ static int rh_collect(rh_model *m)
         }
     }
     if (sides == 2) m->own = own;
+    if (m->own >= 0) g_in_side = m->own;
     float margin = sides == 2 ? events_win_margin() : 0;
     if (margin) {
         int state = ep_score_state(m->score[0],m->score[1],margin);   /* team 0's standing */
@@ -355,6 +356,7 @@ static void rh_reset(void)
     g_rh_visible = g_rh_replacing = g_rh_open = g_rh_pressed = g_rh_hover = g_rh_custom_placing = 0;
     g_rh_los_open = 0;
     g_rh_clock_ran = 0;
+    g_in_side = -1;
     for (int i = 0; i < 20; i++) ar_team_name_put(i,"");   /* artillery tags: not the last match's players */
     g_rh_timer_view = 0;   /* a new match starts on the countdown */
     memset(&g_rh_roster,0,sizeof g_rh_roster);

@@ -39,7 +39,7 @@ for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK)\((.*)\),$', layo
     a = re.findall(rf'{text}|[^,]+', args)
     rows.append((kind, a[2].strip('"'), a[3].strip('"'), a[6:]))
 assert len(rows) == layout[layout.index('g_st_rows[] = {'):layout.index('#define ST_ROWS')].count('\n    ST_')
-kept = {'scale': lambda v: 75 <= v <= 200, 'menu_scale': lambda v: 100 <= v <= 200, 'opacity': lambda v: 1 <= v <= 100, 'budget_us': lambda v: 1000 <= v <= 10000,
+kept = {'scale': lambda v: 75 <= v <= 200, 'menu_scale': lambda v: 100 <= v <= 200, 'always_opacity': lambda v: 10 <= v <= 100, 'opacity': lambda v: 1 <= v <= 100, 'budget_us': lambda v: 1000 <= v <= 10000,
         'grid_m': lambda v: v == 0 or 25 <= v <= 1000, 'cells': lambda v: 16 <= v <= 512 and v % 2 == 0,
         'merge_ms': lambda v: v <= 60000, 'sound_cooldown_ms': lambda v: v <= 60000,
         'threshold_window_ms': lambda v: 1 <= v <= 60000, 'damage_threshold': lambda v: v <= 1000000,

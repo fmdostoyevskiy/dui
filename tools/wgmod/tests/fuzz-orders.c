@@ -68,10 +68,12 @@ static void put_alliance(void)
 
 /* Everything of the mock world a corruption may land in. */
 #define R(x) {#x,(u8 *)&(x),sizeof(x)}
+static u8 in_drive[0x2D0];
 static const struct region { const char *name; u8 *p; u32 n; } regions[] = {
     R(keys),R(tables),R(world),R(player),R(other_player),R(tokens),R(object_data),R(objects),R(banks),R(units),
     R(spatial),R(visibility),R(state),R(groupable),R(group1),R(handler),R(link),R(company),R(move_params),R(attack_params),
-    R(load_params),R(dest_params),R(waypoints),R(queue),R(cursor),R(selection),R(selected),R(span_data),
+    R(load_params),R(dest_params),R(waypoints),R(queue),R(cursor),R(selection),R(selected),R(span_data),R(ghost),R(production),R(purchase),
+    R(in_movement),R(in_descriptor),R(in_parts),R(in_part),R(in_part_keys),R(in_graphs),R(in_finder),R(in_drive),
     R(collections),R(collection_vt),R(alliance),R(alliance_rows),R(alliance_cells),R(tokens_ptr),R(keys_ptr),R(world_ptr),R(multiplier)};
 #define NREGIONS (sizeof regions/sizeof regions[0])
 static u8 snapshot[sizeof(regions)/sizeof(regions[0])][0x600];
@@ -121,7 +123,10 @@ static void reset_world(void)
     for (u32 i = 0; i < NREGIONS; i++) memset(regions[i].p,0,regions[i].n);
     multiplier = 26; banks = 2; keys_ptr = keys; world_ptr = world;   /* initialised statics of tests/orders.c */
     setup();
-    put_alliance();
+    put_alliance(); put_ghost();
+    /* The enemy's unit stands in for the stack a purchase brings: it has what the path finder is asked about. */
+    put_vehicle(1,0); *(u32 *)(company[1]+0x10) = STACK; *(u32 *)(units[1]+0x28) = (u32)in_descriptor;
+    put_module(K_HANDLER,ENEMY,in_drive,OD_VT_LAND_HANDLER); *(u32 *)(in_drive+4) = (u32)in_movement; in_forget();
     *(u32 *)(units[0]+0x24) = TEAM_ID; *(u32 *)(units[1]+0x24) = OTHER_TEAM_ID;   /* owner object, read by ar_corrected */
     batch_vt[0] = (u32)mock_allocate; batch_vt[2] = (u32)mock_commit; batch[0] = (u32)batch_vt;
 }
@@ -159,7 +164,7 @@ static int fuzz_main(int argc, char **argv)
     for (u32 i = 0; i < 8; i++) refresh();
     render();
     ar_correction base = ar_corrected(ENEMY,3);
-    if (published()->h.strips != 4 || !quads_submitted || base.relation != 2 || base.sight != 2 || base.corrected != 1) {
+    if (published()->h.strips != 6 || !quads_submitted || base.relation != 2 || base.sight != 2 || base.corrected != 1) {
         printf("fuzz orders: the uncorrupted world does not exercise the code (strips %u, quads %u, relation %u, sight %u)\n",
                published()->h.strips,quads_submitted,base.relation,base.sight);
         return 1;
@@ -200,7 +205,7 @@ static int fuzz_main(int argc, char **argv)
             for (u32 k = 0; k < n; k++)
                 if (regions[i].p[k] != snapshot[i][k]) { outcome = FAULT_WRITE; fault_rip = 0; fault_addr = (unsigned long)(regions[i].p+k); break; }
         }
-        if (outcome == OK) { runs_ok++; if (published()->h.strips == 4) drawn++; continue; }
+        if (outcome == OK) { runs_ok++; if (published()->h.strips >= 4) drawn++; continue; }
         runs_faulted++;
         if (outcome == HANG) { if (!hangs++) hang_seed = seed; continue; }
         if (outcome == FAULT_WRITE) { if (!writes++) writes_example_seed = seed; continue; }

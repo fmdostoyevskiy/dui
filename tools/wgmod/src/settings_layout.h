@@ -78,6 +78,8 @@ static const st_row g_st_rows[] = {
     ST_STEPS(ST_FIELD,0,"los","budget_us","Time per frame","More makes it follow faster and may lower the frame rate.",ST_THOUSANDTHS,g_los_overlay_budget,&g_los_overlay,0," ms",1000,10000,1000),
     ST_SWITCH(ST_FIELD,"ORDERS AND ARTILLERY","orders","enabled","Unit orders","The current order's route, then the queued ones.",ST_RESTART,g_orders,&g_los_overlay),
     ST_SWITCH(ST_FIELD,0,"orders","always","Always show orders","All your units. Off: selected ones, fading out once deselected.",ST_LIVE,g_orders_always,&g_orders),
+    ST_STEPS(ST_FIELD,0,"orders","always_opacity","Strength when not selected","Lower values make the orders of units that are not selected fainter.",ST_PERCENT,g_orders_always_opacity,&g_orders_always,0,0,20,100,10),
+    ST_SWITCH(ST_FIELD,0,"orders","incoming","Bought units on their way","A dashed arrow, blue or red as your side, from where they will enter to where you sent them.",ST_LIVE,g_orders_incoming,&g_orders),
     ST_SWITCH(ST_FIELD,0,"artillery","enabled","Artillery markers","Your own and allied salvos: aim, rounds in the air, rounds landed.",ST_RESTART,g_artillery,&g_los_overlay),
 
     ST_SWITCH(ST_EVENTS,"EVENT LOG","events","enabled","Event log","On the rail; replaces the game's alert sounds. Off: the game's notifications.",ST_RESTART,g_events_enabled,&g_rail_redraw),

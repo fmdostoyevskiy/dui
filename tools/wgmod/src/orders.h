@@ -135,7 +135,8 @@ static od_frame g_od_work, g_od_published, g_od_render;
 static volatile u32 g_od_exchange;
 static u32 g_od_sequence, g_od_last;
 
-typedef struct { u32 id, seen, picked; const u8 *unit; } od_track;   /* picked, unit: valid during one refresh only */
+/* chosen: last selected; seen also counts the scan for always=1. picked, unit: valid during one refresh only */
+typedef struct { u32 id, seen, chosen, picked; const u8 *unit; } od_track;
 static od_track g_od_track[OD_MAX_UNITS];
 static u32 g_od_tracked;
 
@@ -887,12 +888,14 @@ static void od_track_unit(const u8 *unit, u32 picked, u32 tick, const u8 *player
     for (u32 i = 0; i < g_od_tracked; i++)
         if (g_od_track[i].id == id) {
             g_od_track[i].seen = tick; g_od_track[i].picked |= picked; g_od_track[i].unit = unit;
+            if (picked) g_od_track[i].chosen = tick;
             return;
         }
     if (g_od_tracked == OD_MAX_UNITS || !player || od_owner(id) != player) return;
     if (picked) od_log_once(OD_DIAG_OWN,"dui: orders: own unit selected\n");
     od_track *t = &g_od_track[g_od_tracked++];
     t->id = id; t->seen = tick; t->picked = picked; t->unit = unit;
+    t->chosen = picked ? tick : tick-(OD_HOLD_MS+OD_FADE_MS);
 }
 
 /* always=1: every own unit joins the tracked ones, as if it had just been selected; turning the setting off then fades
@@ -913,6 +916,7 @@ static void od_scan(u32 tick, const u8 *player)
 }
 
 #include "artillery.h"
+#include "incoming.h"
 
 static void od_copy_frame(od_frame *to, const od_frame *from)
 {
@@ -939,7 +943,7 @@ static struct { const u8 *world, *player; u32 team; } g_od_round;
 /* Forgets everything that belongs to one match. The next can have its world at the same address, so an absent player
  * and a sim clock that went back mean a new one as well. */
 static int g_od_clock;
-static void od_match_over(void) { g_od_world = g_ar_world = 0; g_od_tracked = 0; g_od_clock = 0; }
+static void od_match_over(void) { g_od_world = g_ar_world = 0; g_od_tracked = 0; g_od_clock = 0; in_forget(); }
 
 /* The match's world, the local player and team; forgets tracked ids when the match or the distance scale changed.
  * Leaves g_od_round.player 0 when there is nothing to show. */
@@ -964,14 +968,23 @@ static void od_round_begin(void)
     g_od_round.player = player;
 }
 
+/* Of 255, this long after a unit was last seen. */
+static u32 od_fade(u32 age)
+{ return age <= OD_HOLD_MS ? 255 : age >= OD_HOLD_MS+OD_FADE_MS ? 0 : 255-(age-OD_HOLD_MS)*255/OD_FADE_MS; }
+
 /* Emits the orders of the tracked units that are selected (picked 1) or are not (0). */
 static void od_emit_units(od_frame *f, u32 picked, u32 tick, u32 team)
 {
     for (u32 i = 0; i < g_od_tracked; i++) {
         const od_track *t = &g_od_track[i];
         if (t->picked != picked) continue;
-        u32 age = tick-t->seen;
-        od_unit(f,t->unit,t->id,age <= OD_HOLD_MS ? 255 : 255-(age-OD_HOLD_MS)*255/OD_FADE_MS,team);
+        u32 alpha = od_fade(tick-t->seen);
+        if (g_orders_always) {   /* a deselected unit fades to the set strength, not away */
+            u32 rest = 255*g_orders_always_opacity/100, own = od_fade(tick-t->chosen);
+            if (own < rest) own = rest;
+            if (own < alpha) alpha = own;
+        }
+        if (!in_waiting(t->id)) od_unit(f,t->unit,t->id,alpha,team);
     }
 }
 
@@ -989,6 +1002,7 @@ static void od_orders(void *cursor, od_frame *f, u32 tick)
             for (u32 i = 0; i < count; i++) od_track_unit((const u8 *)list[i],1,tick,player);
     }
     if (g_orders_always && tick-g_od_scanned >= OD_SCAN_MS) { g_od_scanned = tick; od_scan(tick,player); }
+    if (g_orders_incoming && g_in_ok) in_scan(player,tick); else g_in_n = 0;
     for (u32 i = 0; i < g_od_tracked;) {
         od_track *t = &g_od_track[i];
         u32 age = tick-t->seen;
@@ -998,6 +1012,7 @@ static void od_orders(void *cursor, od_frame *f, u32 tick)
         i++;
     }
     od_emit_units(f,1,tick,team);
+    in_draw(f,player);
     g_od_unpicked = 1;
     od_emit_units(f,0,tick,team);
 }
@@ -1146,6 +1161,8 @@ static void install_orders(void)
         log_s("dui: artillery markers disabled (ammunition/projectile layout fingerprint mismatch)\n");
         g_artillery = 0;
     }
+    g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
+    if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
     /* Camera chain for the ribbons' pull toward the eye (camera.h): HUD getter, Space descriptor, camera
      * layouts and the world-to-clip matrix at camera +10. Without them lines keep the fixed lift only. */
     static const wg_fingerprint camera[] = {

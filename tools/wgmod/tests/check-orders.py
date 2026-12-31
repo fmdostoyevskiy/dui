@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE
 
 pe = PE(EXE)
-source = (Path(__file__).resolve().parents[1] / 'src/orders.h').read_text()
+src = Path(__file__).resolve().parents[1] / 'src'
+source = (src / 'orders.h').read_text() + (src / 'incoming.h').read_text()
 
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) >= 10
@@ -26,6 +27,7 @@ classes = {
     'OD_VT_LINK_TEAM': 'TLinkTeamModule', 'OD_VT_DESTINATION': 'TOrderWithDestinationParameters',
     'OD_VT_TARGET': 'TOrderWithTargetParameters', 'OD_VT_DEST_TARGET': 'TOrderWithDestinationOrTargetParameters',
     'OD_VT_MOVE': 'TMoveOrderParameters', 'OD_VT_ATTACK': 'TAttackOrderParameters',
+    'IN_VT_GHOST': 'TGhostManager', 'IN_VT_PRODUCTION': 'TProductionRenfort',
     'OD_VT_SHOOT': 'TShootOrderParameters', 'OD_VT_LOAD': 'TOrderLoadParameters',
 }
 for name, cls in classes.items():

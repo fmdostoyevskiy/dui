@@ -20,6 +20,8 @@ static int g_los_alt_double_tap = 1; /* [los] alt_double_tap: double-tapping lef
 static int g_artillery = 1;      /* [artillery] enabled: salvo markers for own and allied stacks (artillery.h) */
 static int g_orders = 1;         /* [orders] enabled: own selected units' current and queued orders (orders.h) */
 static int g_orders_always;      /* [orders] always: every own unit's, selected or not */
+static u32 g_orders_always_opacity = 100;   /* [orders] always_opacity: percent, of units that are not selected */
+static int g_orders_incoming = 1; /* [orders] incoming: arrows for bought units that have not come yet (incoming.h) */
 static int g_panel_redraw;      /* [panel] redraw: selected-unit panel replacement */
 static int g_panel_batch = 1;   /* one vertex batch per frame; 0 (one FillRect per rectangle) only as the fallback when the batch path does not match the exe */
 static int g_panel_detail_always;   /* [panel] fire_detail=1: fire detail above every weapon, not only engaged ones */
@@ -92,6 +94,9 @@ static void load_config(HANDLE self)
     g_los_alt_double_tap = (int)GetPrivateProfileIntA("los", "alt_double_tap", 1, path) != 0;
     g_orders = (int)GetPrivateProfileIntA("orders", "enabled", 1, path) != 0;
     g_orders_always = (int)GetPrivateProfileIntA("orders", "always", 0, path) != 0;
+    g_orders_always_opacity = GetPrivateProfileIntA("orders", "always_opacity", 100, path);
+    if (g_orders_always_opacity < 10 || g_orders_always_opacity > 100) g_orders_always_opacity = 100;
+    g_orders_incoming = (int)GetPrivateProfileIntA("orders", "incoming", 1, path) != 0;
     g_artillery = (int)GetPrivateProfileIntA("artillery", "enabled", 1, path) != 0;
     g_panel_redraw = (int)GetPrivateProfileIntA("panel", "redraw", 1, path);
     g_panel_detail_always = (int)GetPrivateProfileIntA("panel", "fire_detail", 0, path) == 1;

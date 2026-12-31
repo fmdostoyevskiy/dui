@@ -43,7 +43,7 @@ typedef void *HANDLE;
 static HANDLE GetModuleHandleA(const char *n) { (void)n; return 0; }
 static void *GetProcAddress(HANDLE h, const char *n) { (void)h; (void)n; return 0; }
 static int g_panel_redraw = 1;
-static u32 g_menu_scale = 150;
+static u32 g_menu_scale = 150, g_orders_always_opacity = 100;
 static int g_panel_batch = 1;
 #define PANEL_NO_GAME
 static int g_panel_detail_always;
@@ -58,7 +58,7 @@ static u32 g_panel_scale = 100;
 #include "../src/rail_layout.h"
 static int g_rail_redraw = 1, g_rail_timer = 1, g_los_overlay = 1, g_los_alt_double_tap = 1;
 static u32 g_los_overlay_opacity = 100, g_los_overlay_grid_metres = 100, g_los_overlay_cells = 512, g_los_overlay_budget = 3000;
-static int g_selection = 1, g_minimap_compass = 1, g_income_decimals = 1, g_countdown = 1, g_weapon_icons, g_orders = 1, g_orders_always, g_artillery = 1;
+static int g_selection = 1, g_minimap_compass = 1, g_income_decimals = 1, g_countdown = 1, g_weapon_icons, g_orders = 1, g_orders_always, g_orders_incoming = 1, g_artillery = 1;
 static int g_label_redesign = 1, g_label_tiles = 1, g_label_lock_tile = 1, g_label_crit_line = 1, g_label_stun_stripes = 1, g_label_morale_ring = 1;
 static int g_events_enabled = 1, g_events_offscreen = 1, g_events_match_start, g_events_match_end, g_events_score_margin = 1;
 static u32 g_events_merge_ms = 15000, g_events_sound_ms = 1500, g_events_damage_min = 2, g_events_suppression_min = 200, g_events_hit_ms = 6000;
