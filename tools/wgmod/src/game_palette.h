@@ -114,6 +114,9 @@
 #define GP_PLAYER_ALLY        0x4D693CC8u
 #define GP_PLAYER_ALLY_LIGHT  0x66B621FFu
 #define GP_TEAL               0x00D1FFFFu
+/* Not the game's: a dark, dull violet for reverse orders (user, 2026-12-30, from DUI-karolcha-edition; burnt orange
+ * was close to a hunt's orange). */
+#define GP_VIOLET             0x7A3D9CFFu
 /* The artillery ring's resting colour (user, 2026-12-12: "a much darker blue"): the label colours at 45% of their
  * brightness and a higher alpha, so the dark ring still reads on the ground. The one derived pair here: the game
  * has no such shade. */

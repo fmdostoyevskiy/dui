@@ -108,6 +108,25 @@ static float view_screen_distance(const float *a, const float *b, u32 now)
     return length;
 }
 
+/* How big things look, as of one moment: a pixel covers (x,y,z,1).w * k world units across the line of sight. */
+typedef struct { float w[4], k; int ok; } view_lens;
+static void view_lens_get(view_lens *o, u32 now)
+{
+    o->ok = 0;
+    if (!g_view_eye_set || now-g_view_eye_tick > 1000 || !(g_view_screen[1] > 0)) return;
+    float up = 0;
+    for (u32 i = 0; i < 4; i++) { o->w[i] = g_view_clip[i*4+3]; if (i < 3) up += g_view_clip[i*4+1]*g_view_clip[i*4+1]; }
+    if (!(up > 1e-20f)) return;
+    o->k = 2/(wg_sqrt(up)*g_view_screen[1]); o->ok = 1;
+}
+/* 0 when unknown or behind the camera. */
+static float view_pixel(const view_lens *l, float x, float y, float z)
+{
+    if (!l->ok) return 0;
+    float w = x*l->w[0]+y*l->w[1]+z*l->w[2]+l->w[3];
+    return w > 0 && w < 1e12f ? w*l->k : 0;
+}
+
 /* The newest eye if one was written within the last second. */
 static int view_eye(float *eye, u32 now)
 {

@@ -372,6 +372,21 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
   at full zoom-out, and `orders: lines pulled toward the camera eye` in `wgmod.log`; `no camera eye yet` means none
   of those hooks ran or the chain failed. If gaps remain, raise `OD_PULL`; if lines draw over hills in front, lower it.
 
+Ported from DUI-karolcha-edition (1edc8c9, eab9495, 6f86e28). The problems below were reported by that fork's author
+from their games; the fixes have not been tried in ours.
+
+- **lines broke up from afar** (fork, 2026-12-31). The log had no `frame full` and no failed mesh allocation. Causes found
+  by reading: 5 m is under a pixel from a high camera, and quads whose height was still waiting for `OD_QUERIES` were
+  skipped. Now `od_half`/`od_zoom` keep a width on screen and unknown heights are interpolated. The pull doubles between
+  1.5 and 3 km.
+- **a route turned into a straight line far away** (fork, 2026-12-31). `od_route` kept 129 points and then the last one. It
+  now reads the whole list and thins it (`od_thin`). `dui.log` has `a long route, points N`, and says once when a planned
+  route ends more than 600 m from its order's goal, which still gives a straight line.
+- **a landing helicopter's line ran to the edge of the map** (fork, 2026-12-31). `Land` has `TOrderWithDestinationParameters`;
+  the state code `0xD172F0` takes an unset (+inf) one as well, and a queued one has none, only its group's `+0xBC`, for which
+  a button gives no click. Land, GoUp and GoDown are now drawn in place. `dui.log` has `land/climb order of ...` with how
+  far away the stored points are.
+
 Not portable: anything relying on WARNO's NDF-driven configuration. The routes of queued (not yet
 started) orders do not exist until each order starts, so those legs are straight.
 

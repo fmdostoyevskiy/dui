@@ -228,7 +228,7 @@ shares). Your own selected units show what they have been told to do, drawn on t
 the current order follows the unit's planned route (road and detour included) to an arrowhead, and each
 Shift-queued order follows as a fainter straight leg from where the previous one ends. Queued legs are straight because the game plans a route
 only when an order starts; each becomes the real route once the unit begins it. Each order type has WARNO's look
-(its `OrderDisplay.ndf`), in the nearest game-palette colours, except supply, which keeps the game's supply yellow.
+(its `OrderDisplay.ndf`), in the nearest game-palette colours, except supply, which keeps the game's supply yellow, and reverse, in a violet of its own.
 A unit moving in its stack's formation shows its stack's order (move, fast move, reverse, hunt, supply, unload):
 
 | Order | Line | End |
@@ -236,18 +236,19 @@ A unit moving in its stack's formation shows its stack's order (move, fast move,
 | move, follow | cyan | arrowhead |
 | supply (resupply a unit, ask for or fetch supply) | supply yellow, as the LoS supply ring | arrowhead |
 | fast move | steel blue | arrowhead |
-| reverse | burnt orange, solid | two wide arrowheads (`<<`) pointing back towards the unit |
+| reverse | dark violet, solid | two wide arrowheads (`<<`) pointing back towards the unit |
 | hunt (attack-move) | orange, hatched (45 m dashes, 30 m gaps) | arrowhead |
 | attack, fire position | red, straight | circle on the target, no arrowhead |
 | unload | none in place; green if it has somewhere to go | green circle |
 | evacuate (aircraft) | none | gold circle, only when queued |
 | load | pale green | circles at both ends |
-| land, climb, descend | cyan | larger circle |
+| land, climb, descend | none: they happen in place | larger circle |
 | other orders | gray | arrowhead |
 
 An unload in place or an evacuate queued after a movement line puts its circle (green, or a larger gold one) at
 that line's end in place of its arrowhead; an unload with no line before it keeps its circle where the unit stands,
-and an evacuate with none shows nothing (the game gives it no destination). Each line fades in from the unit (WARNO's start alpha 50 of 160) over its first 177 m. A target is followed only
+and an evacuate with none shows nothing (the game gives it no destination). Each line fades in from the unit (WARNO's start alpha 50 of 160) over its first 177 m, or its first half if it is shorter. Seen from afar a line stays about three pixels wide, and its
+arrowhead, circle and dashes grow with it. A route of more points than a line can have is thinned, not cut short. A target is followed only
 while your team sees it. A deselected unit keeps its lines for one second, then they fade over two (WARNO's
 timings). With `[orders] always=1` (off by default; "Always show orders" on the options page, live) all your units show
 their orders all the time, selected or not; when lines run out of room, the selected units' are kept. Enemy and allied units never show orders: every client holds them (lockstep), so drawing them would leak
