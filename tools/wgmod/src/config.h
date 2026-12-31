@@ -103,7 +103,7 @@ static void load_config(HANDLE self)
     g_minimap_compass = (int)GetPrivateProfileIntA("minimap", "compass", 1, path);
     g_income_decimals = (int)GetPrivateProfileIntA("income", "decimals", 1, path);
     char names[8];
-    GetPrivateProfileStringA("objectives", "names", "0", names, sizeof names, path);
+    GetPrivateProfileStringA("objectives", "names", "blue", names, sizeof names, path);
     for (char *c = names; *c; c++) *c |= 0x20; /* BLUE = blue */
     g_zone_names = !memcmp(names, "blue", 5) ? 0 : !memcmp(names, "red", 4) ? 1 : -1;
     GetPrivateProfileStringA("panel", "font", "BOMBARD_.ttf", g_panel_font, sizeof g_panel_font, path);
