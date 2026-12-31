@@ -4,7 +4,10 @@
  * Two sorts of rows. ST_LIVE: the setting is read again on every use, so a click writes the live variable and shows at
  * once. ST_RESTART: hooks are installed by it, or not, when the game starts; the running variable is left alone, the
  * click goes to g_st_want and dui.ini, and the row says AFTER RESTART while the two differ. A value outside a row's
- * steps (typed into dui.ini) is shown as it is; the next click moves to the nearest step on that side.
+ * steps (typed into dui.ini) is shown as it is; the next click moves to the nearest step on that side. Numbers also have a
+ * slider over their steps; what it is dragged to counts when it is let go.
+ *
+ * The page keeps a readable size ([panel] menu_scale) and scrolls by whole rows when a sub-tab does not fit.
  * Requires panel.h, rail_layout.h (rh_click), and config.h's and events.h's variables. */
 #ifndef WGMOD_SETTINGS_LAYOUT_H
 #define WGMOD_SETTINGS_LAYOUT_H
@@ -52,6 +55,7 @@ static const st_row g_st_rows[] = {
     ST_SWITCH(ST_HUD,0,"rail","redraw","Right-side rail","Score, markers, players and event log. Off: the game's HUD.",ST_RESTART,g_rail_redraw,0),
     ST_SWITCH(ST_HUD,0,"rail","timer","Game clock on the rail","Click the clock to switch between time left and elapsed.",ST_LIVE,g_rail_timer,&g_rail_redraw),
     ST_STEPS(ST_HUD,0,"panel","scale","Panel and rail size","The unit panel and the right-side rail, on top of the game's HUD size.",ST_PERCENT,g_panel_scale,0,0,0,75,200,5),
+    ST_STEPS(ST_HUD,0,"panel","menu_scale","Size of this menu","On top of the game's HUD size. The page scrolls: mouse wheel or the bar on the right.",ST_PERCENT,g_menu_scale,0,0,0,100,200,10),
     ST_PICK(ST_HUD,0,"panel","font","Font","Bombardier is the game's font. Its file is not included; without it the built-in font is used.",g_st_font,g_st_font_names,g_st_font_ini,1),
     ST_SWITCH(ST_HUD,"DETAILS","minimap","compass","Compass on the minimap","N, E, S and W on the minimap's rim.",ST_RESTART,g_minimap_compass,0),
     ST_SWITCH(ST_HUD,0,"income","decimals","Points and income to a tenth","Shared zone income shows your exact share.",ST_RESTART,g_income_decimals,0),
@@ -89,7 +93,7 @@ static const st_row g_st_rows[] = {
 };
 #define ST_ROWS (sizeof g_st_rows/sizeof g_st_rows[0])
 
-#define ST_WIDTH  480
+#define ST_WIDTH  500
 #define ST_HEAD   36
 #define ST_SUB_H  32
 #define ST_GROUP  28
@@ -99,12 +103,21 @@ static const st_row g_st_rows[] = {
 #define ST_TAB_W  150
 #define ST_TAB_H  26
 #define ST_SUB_W  108
+#define ST_CONTROL 156   /* a row's buttons and slider, at least; up to ST_CONTROL_MAX where the page is wider */
+#define ST_CONTROL_MAX 250
+#define ST_VALUE  56     /* a number's value, left of them */
+#define ST_BAR_W  12     /* the scroll bar, in the right margin */
+#define ST_LEAST_ROWS 5  /* the page is never so large that fewer show */
 
-enum { ST_NONE, ST_TAB, ST_SUB0, ST_DOWN0 = ST_SUB0+ST_SUBS, ST_UP0 = ST_DOWN0+(int)ST_ROWS, ST_HITS = ST_UP0+(int)ST_ROWS };
+enum { ST_NONE, ST_TAB, ST_SUB0, ST_DOWN0 = ST_SUB0+ST_SUBS, ST_UP0 = ST_DOWN0+(int)ST_ROWS, ST_TRACK0 = ST_UP0+(int)ST_ROWS,
+       ST_SCROLL = ST_TRACK0+(int)ST_ROWS, ST_HITS };
 typedef struct {
     float s, tab[4], body[4], sub[ST_SUBS][4];
-    float row[ST_ROWS][4], down[ST_ROWS][4], up[ST_ROWS][4];   /* a toggle has only `up`: the whole control. All 0 on the other sub-tabs */
-    int open, shown;                                            /* shown: the sub-tab */
+    /* A toggle has only `up`: the whole control. track: a number's slider. All 0 on the other sub-tabs and scrolled away. */
+    float row[ST_ROWS][4], down[ST_ROWS][4], up[ST_ROWS][4], track[ST_ROWS][4];
+    float bar[4], thumb[4];             /* the scroll bar; 0 when everything fits */
+    int open, shown;                    /* shown: the sub-tab */
+    int scroll, scrolls;                /* rows scrolled away at the top, and how many can be */
 } st_layout;
 
 /* ST_RESTART rows: what dui.ini says now, and what it said when the game started. */
@@ -138,6 +151,21 @@ static int st_blocker(u32 i, int now)
     return -1;
 }
 
+/* A number's steps in order: how many, the k-th, and which is nearest to v. */
+static u32 st_steps(const st_row *r) { return r->listed ? r->listed : (r->hi-r->lo)/r->step+1; }
+static u32 st_step(const st_row *r, u32 k)
+{ u32 n = st_steps(r); if (k >= n) k = n-1; return r->listed ? r->list[k] : r->lo+k*r->step; }
+static u32 st_step_near(const st_row *r, u32 v)
+{
+    u32 best = 0, off = ~0u;
+    for (u32 k = 0; k < st_steps(r); k++) {
+        u32 at = st_step(r,k), d = at > v ? at-v : v-at;
+        if (d < off) { off = d; best = k; }
+    }
+    return best;
+}
+static int st_slides(const st_row *r) { return r->kind != ST_TOGGLE && r->kind != ST_CHOICE; }
+
 /* The next step from v upwards (dir 1) or downwards (-1); v itself at the end. */
 static u32 st_next(const st_row *r, u32 v, int dir)
 {
@@ -154,33 +182,39 @@ static u32 st_next(const st_row *r, u32 v, int dir)
 
 static float st_px(const st_layout *l, float v) { float p = snap(v*l->s); return p < 1 ? 1 : p; }
 
+/* The k-th row of the sub-tab, or -1. */
+static int st_row_of(int sub, int k)
+{
+    for (u32 i = 0; i < ST_ROWS; i++) if (g_st_rows[i].sub == sub && !k--) return (int)i;
+    return -1;
+}
+static float st_row_height(const st_layout *l, int i)
+{ return st_px(l,ST_ROW)+(g_st_rows[i].group ? st_px(l,ST_GROUP) : 0); }
+
 /* page: the native options page's rectangle, which ours covers and may outgrow; screen: the whole UI. The tab depends
- * on those alone, so it stays under the mouse when the page opens and closes. */
-static int st_arrange(st_layout *l, const float *page, const float *screen, float s, int open, int shown)
+ * on those alone, so it stays under the mouse when the page opens and closes. s: the wanted size, kept unless the page would
+ * be wider than the screen or show hardly any rows. scroll: rows scrolled away, limited to what makes sense. */
+static int st_arrange(st_layout *l, const float *page, const float *screen, float s, int open, int shown, int scroll)
 {
     memset(l,0,sizeof *l);
     float sw = screen[2]-screen[0], sh = screen[3]-screen[1];
-    /* room for the longest sub-tab, whichever is shown */
-    float used[ST_SUBS] = {0}, height = 0;
-    int parts[ST_SUBS] = {0}, most = 0;
-    for (u32 i = 0; i < ST_ROWS; i++) {
-        int k = g_st_rows[i].sub;
-        used[k] += ST_ROW+(g_st_rows[i].group ? ST_GROUP : 0);
-        parts[k] += 1+(g_st_rows[i].group != 0);
-        if (used[k] > height) height = used[k];
-        if (parts[k] > most) most = parts[k];
-    }
-    height += ST_HEAD+ST_SUB_H+ST_FOOT;
     if (!(s > 0) || !(sw > 0) || !(sh > 0)) return 0;
-    /* a window too small for the page at the HUD's size */
-    float round = 2*(most+5), extra = round+4;
-    if ((height+ST_TAB_H+8)*s+extra > sh) s = (sh-extra)/(height+ST_TAB_H+8);
+    float least = ST_TAB_H+8+ST_HEAD+ST_SUB_H+ST_FOOT+ST_GROUP+ST_LEAST_ROWS*ST_ROW;
+    if ((least+8)*s > sh) s = sh/(least+8);
     if (ST_WIDTH*s > sw) s = sw/ST_WIDTH;
     if (s < 0.5f) return 0;
     l->s = s; l->open = open; l->shown = shown;
+    /* room for the longest sub-tab, whichever is shown */
+    float height = 0;
+    for (int k = 0; k < ST_SUBS; k++) {
+        float used = 0;
+        for (u32 i = 0; i < ST_ROWS; i++) if (g_st_rows[i].sub == k) used += st_row_height(l,(int)i);
+        if (used > height) height = used;
+    }
     float gap = st_px(l,4), tw = st_px(l,ST_TAB_W), th = st_px(l,ST_TAB_H);
+    float h = height+st_px(l,ST_HEAD)+st_px(l,ST_SUB_H)+st_px(l,ST_FOOT), most = snap(sh-th-gap-1);
+    if (h > most) h = most;
     float right = page[2] < screen[2] ? page[2] : screen[2], top = page[1]-gap-th;
-    float h = snap(height*s)+round;   /* every part is rounded to a pixel on its own */
     if (right < screen[0]+tw) right = screen[0]+tw;
     if (top > screen[3]-h-gap-th) top = screen[3]-h-gap-th;   /* high enough for our page to fit under it */
     if (top < screen[1]) top = screen[1];               /* no room above: over the page's title line */
@@ -204,28 +238,72 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
         pl_set(l->sub[i],x,y+st_px(l,6),x+each,y+st_px(l,ST_SUB_H));
     }
     y += st_px(l,ST_SUB_H);
-    for (u32 i = 0; i < ST_ROWS; i++) {
-        if (g_st_rows[i].sub != shown) continue;
+    /* Whole rows only. The last scroll position is the first from which the rest fits. */
+    float room = y0+h-st_px(l,ST_FOOT)-y, total = 0, tail = 0;
+    int count = 0;
+    while (st_row_of(shown,count) >= 0) total += st_row_height(l,st_row_of(shown,count++));
+    int last = count;
+    while (last > 0 && tail+st_row_height(l,st_row_of(shown,last-1)) <= room) tail += st_row_height(l,st_row_of(shown,--last));
+    l->scrolls = last;
+    l->scroll = scroll < 0 ? 0 : scroll > last ? last : scroll;
+    float x1 = x0+w-pad, cw = st_px(l,ST_CONTROL)+w-st_px(l,ST_WIDTH), foot = y+room;
+    if (cw > st_px(l,ST_CONTROL_MAX)) cw = st_px(l,ST_CONTROL_MAX);
+    if (cw < st_px(l,ST_CONTROL)) cw = st_px(l,ST_CONTROL);
+    if (last) {
+        float width = st_px(l,ST_BAR_W), tall = snap(room-2*in), size = snap(tall*room/total);
+        if (size < st_px(l,24)) size = st_px(l,24);
+        pl_set(l->bar,x0+w-in-width,y+in,x0+w-in,y+in+tall);
+        float at = snap(l->bar[1]+(tall-size)*(float)l->scroll/(float)last);
+        pl_set(l->thumb,l->bar[0],at,l->bar[2],at+size);
+        x1 = l->bar[0]-st_px(l,8);
+    }
+    for (int k = l->scroll; k < count; k++) {
+        int i = st_row_of(shown,k);
+        if (y+st_row_height(l,i) > foot) break;
         if (g_st_rows[i].group) y += st_px(l,ST_GROUP);
-        float x1 = x0+w-pad, cw = st_px(l,130);
         pl_set(l->row[i],x0+pad,y,x1,y+rh);
         if (g_st_rows[i].kind == ST_TOGGLE) pl_set(l->up[i],x1-cw,y+in,x1,y+rh-in);
         else {
             pl_set(l->down[i],x1-cw,y+in,x1-cw+bw,y+rh-in);
             pl_set(l->up[i],x1-bw,y+in,x1,y+rh-in);
+            if (st_slides(&g_st_rows[i])) pl_set(l->track[i],l->down[i][2]+in,y+in,l->up[i][0]-in,y+rh-in);
         }
         y += rh;
     }
     return 1;
 }
 
+/* The slider's knob for step k of row i, and the step under x. */
+static void st_knob(const st_layout *l, u32 i, u32 k, float *o)
+{
+    const float *t = l->track[i];
+    float w = st_px(l,10), n = (float)(st_steps(&g_st_rows[i])-1), x = snap(t[0]+(t[2]-t[0]-w)*(n > 0 ? (float)k/n : 0));
+    pl_set(o,x,t[1],x+w,t[3]);
+}
+static u32 st_step_at(const st_layout *l, u32 i, float x)
+{
+    const float *t = l->track[i];
+    float w = st_px(l,10), n = (float)(st_steps(&g_st_rows[i])-1), at = (x-t[0]-w/2)/(t[2]-t[0]-w)*n+.5f;
+    return !(at > 0) ? 0 : at >= n ? (u32)n : (u32)at;
+}
+/* The scroll position with the thumb's middle at y. */
+static int st_scroll_at(const st_layout *l, float y)
+{
+    float size = l->thumb[3]-l->thumb[1], way = l->bar[3]-l->bar[1]-size;
+    if (!l->scrolls || !(way > 0)) return 0;
+    float at = (y-l->bar[1]-size/2)/way*(float)l->scrolls+.5f;
+    return !(at > 0) ? 0 : at >= (float)l->scrolls ? l->scrolls : (int)at;
+}
+
 static int st_hit(const st_layout *l, float x, float y)
 {
     if (pl_in(l->tab,x,y)) return ST_TAB;
     if (l->open) for (int i = 0; i < ST_SUBS; i++) if (pl_in(l->sub[i],x,y)) return ST_SUB0+i;
+    if (l->open && pl_in(l->bar,x,y)) return ST_SCROLL;
     if (l->open) for (u32 i = 0; i < ST_ROWS; i++) {
         if (pl_in(l->down[i],x,y)) return ST_DOWN0+(int)i;
         if (pl_in(l->up[i],x,y)) return ST_UP0+(int)i;
+        if (pl_in(l->track[i],x,y)) return ST_TRACK0+(int)i;
     }
     return ST_NONE;
 }
@@ -241,7 +319,7 @@ static int st_row_at(const st_layout *l, float x, float y)
 /* Applies a click on `hit` to the setting: the live one, or the one for the next start. The row that changed, or -1. */
 static int st_apply(int hit)
 {
-    if (hit < ST_DOWN0 || hit >= ST_HITS) return -1;
+    if (hit < ST_DOWN0 || hit >= ST_TRACK0) return -1;
     int up = hit >= ST_UP0, i = hit-(up ? ST_UP0 : ST_DOWN0);
     const st_row *r = &g_st_rows[i];
     u32 *value = st_value((u32)i), next = st_next(r,*value,up ? 1 : -1);
@@ -250,10 +328,17 @@ static int st_apply(int hit)
     return i;
 }
 
-static void st_value_text(sbuf *b, u32 i)
+/* A slider let go at step k: the row that changed, or -1. */
+static int st_slide(u32 i, u32 k)
 {
-    const st_row *r = &g_st_rows[i];
-    u32 v = *st_value(i);
+    u32 *value = st_value(i), next = st_step(&g_st_rows[i],k);
+    if (next == *value) return -1;
+    *value = next;
+    return (int)i;
+}
+
+static void st_number_text(sbuf *b, const st_row *r, u32 v)
+{
     if (r->kind == ST_TOGGLE) { sb_s(b,v ? "ON" : "OFF"); return; }
     if (r->kind == ST_CHOICE) { sb_s(b,r->names[v <= r->hi ? v : 0]); return; }
     if (!v && r->zero) { sb_s(b,r->zero); return; }
@@ -262,6 +347,8 @@ static void st_value_text(sbuf *b, u32 i)
     if (r->kind == ST_PERCENT) sb_s(b,"%");
     if (r->kind == ST_METRES) sb_s(b," m");
 }
+
+static void st_value_text(sbuf *b, u32 i) { st_number_text(b,&g_st_rows[i],*st_value(i)); }
 
 /* What dui.ini gets for row i. */
 static void st_ini_text(sbuf *b, u32 i)
@@ -306,8 +393,25 @@ static void st_button(pdraw *d, const pf_size *f, const float *r, const char *s,
 }
 
 #define ST_LATER "AFTER RESTART"
-/* hover: st_hit's; row: the row under the mouse or -1, whose hint is shown; unsaved: dui.ini could not be written. */
-static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsaved)
+/* Where s has to go on in a second line to fit the width: the last space the first has room for. 0: it fits. */
+static u32 st_break(const pf_size *f, char *s, float width)
+{
+    if (pl_text_w(f,s) <= width) return 0;
+    u32 best = 0;
+    for (u32 i = 1; s[i]; i++) {
+        if (s[i] != ' ') continue;
+        s[i] = 0;
+        int fits = pl_text_w(f,s) <= width;
+        s[i] = ' ';
+        if (!fits) break;
+        best = i;
+    }
+    return best;
+}
+
+/* hover: st_hit's; row: the row under the mouse or -1, whose hint is shown; unsaved: dui.ini could not be written. drag: the
+ * slider (or ST_SCROLL) being dragged, and to which step. */
+static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsaved, int drag, u32 drag_step)
 {
     float s = l->s, t = snap(s) < 1 ? 1 : snap(s), pad = st_px(l,ST_PAD);
     const pf_size *text = pf_pick(12*s), *value = pf_num(pf_pick(12*s)), *small = pf_pick(11*s), *title = pf_pick(15*s);
@@ -322,7 +426,7 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
         for (u32 i = 0; i < ST_ROWS; i++) {
             const st_row *r = &g_st_rows[i];
             const float *q = l->row[i];
-            if (r->sub != l->shown) continue;
+            if (r->sub != l->shown || q[2] <= q[0]) continue;
             u32 v = *st_value(i);
             int off = st_blocker(i,r->when == ST_LIVE) >= 0;
             if (r->group) {
@@ -331,7 +435,8 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             }
             if ((int)i == row) pd_rect(d,q[0]-pad/2,q[1],q[2]+pad/2,q[3],PL_HEAD);
             const float *up = l->up[i], *down = l->down[i];
-            float room = (r->kind == ST_TOGGLE ? up[0] : down[0])-q[0]-pad;
+            int slides = st_slides(r);
+            float room = (r->kind == ST_TOGGLE ? up[0] : down[0])-q[0]-pad-(slides ? st_px(l,ST_VALUE) : 0);
             if (st_pending(i)) {
                 float w = pl_text_w(small,ST_LATER);
                 pd_text(d,small,q[0]+room-w,pl_base(small,q[1],q[3]),ST_LATER,GP_BLOCK_30);
@@ -341,17 +446,45 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             sbuf b2 = SBUF(24);
             st_value_text(&b2,i);
             if (r->kind == ST_TOGGLE) { st_button(d,text,up,b2.b,t,v != 0,hover == ST_UP0+(int)i,v ? PL_TEXT : PL_MUTE); continue; }
-            float middle[4] = {down[2],q[1],up[0],q[3]};
             int choice = r->kind == ST_CHOICE;
             st_button(d,text,down,choice ? "<" : "-",t,0,hover == ST_DOWN0+(int)i,PL_TEXT);
             st_button(d,text,up,choice ? ">" : "+",t,0,hover == ST_UP0+(int)i,PL_TEXT);
-            st_text_c(d,choice ? small : value,middle,b2.b,off ? PL_OFF : PL_TEXT);
+            if (!slides) {
+                float middle[4] = {down[2],q[1],up[0],q[3]};
+                st_text_c(d,small,middle,b2.b,off ? PL_OFF : PL_TEXT);
+                continue;
+            }
+            /* The slider: a groove, filled up to the knob, and the value left of the buttons. */
+            int held = drag == ST_TRACK0+(int)i;
+            u32 k = held ? drag_step : st_step_near(r,v);
+            if (held) { sb_clear(&b2); st_number_text(&b2,r,st_step(r,k)); }
+            pl_text_fit(d,value,down[0]-pad/2-pl_text_w(value,b2.b),pl_base(value,q[1],q[3]),b2.b,st_px(l,ST_VALUE),off ? PL_OFF : PL_TEXT);
+            const float *g = l->track[i];
+            float knob[4], mid = snap((g[1]+g[3])/2), thick = st_px(l,2);
+            st_knob(l,i,k,knob);
+            pd_rect(d,g[0],mid-thick,g[2],mid+thick,PL_BTN);
+            pd_rect(d,g[0],mid-thick,knob[0],mid+thick,off ? PL_OFF : PL_TEXT);
+            pd_rect(d,knob[0],knob[1],knob[2],knob[3],off ? PL_OFF : PL_TEXT);
+            if (held || hover == ST_TRACK0+(int)i) pl_hover(d,knob[0],knob[1],knob[2],knob[3],t);
+        }
+        if (l->bar[2] > l->bar[0]) {
+            pd_rect(d,l->bar[0],l->bar[1],l->bar[2],l->bar[3],PL_BTN);
+            pd_rect(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],PL_EDGE);
+            if (drag == ST_SCROLL || hover == ST_SCROLL) pl_hover(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],t);
         }
         float fy = b[3]-st_px(l,ST_FOOT);
         pd_rect(d,b[0]+pad,fy,b[2]-pad,fy+t,PL_LINE);
         sbuf hint = SBUF(160);
         st_hint(&hint,row,unsaved);
-        pl_text_fit(d,small,b[0]+pad,pl_base(small,fy,b[3]),hint.b,b[2]-b[0]-2*pad,unsaved ? PL_BAD : PL_MUTE);
+        /* one line, or two */
+        float width = b[2]-b[0]-2*pad, mid = snap((fy+b[3])/2), in = st_px(l,4);
+        u32 cut = st_break(small,hint.b,width), color = unsaved ? PL_BAD : PL_TEXT;
+        if (!cut) pl_text_fit(d,small,b[0]+pad,pl_base(small,fy,b[3]),hint.b,width,color);
+        else {
+            hint.b[cut] = 0;
+            pl_text_fit(d,small,b[0]+pad,pl_base(small,fy+in,mid+in/2),hint.b,width,color);
+            pl_text_fit(d,small,b[0]+pad,pl_base(small,mid-in/2,b[3]-in),hint.b+cut+1,width,color);
+        }
     }
     st_button(d,text,l->tab,"DOSTOYEVSKY UI",t,l->open,hover == ST_TAB,PL_TEXT);
 }

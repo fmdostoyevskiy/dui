@@ -797,6 +797,9 @@ set up when the game starts: such a row says AFTER RESTART while the file and th
 belongs to a feature that is off; the line at the bottom names it. That line also tells when a feature is on in the file
 but was switched off by a failed check or a fault, and when the file can't be written.
 
+The page keeps a readable size (`[panel] menu_scale`, percent of the HUD size) and scrolls by whole rows, with the wheel or
+the bar on the right. Numbers have a slider between − and +. A dragged value is applied and saved on release.
+
 Choosing the built-in font writes an empty `[panel] font`. The way back restores the file name `dui.ini` had when the game
 started, or `BOMBARD_.ttf`.
 

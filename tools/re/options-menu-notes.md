@@ -40,6 +40,10 @@ The first four share the constructor `0x122C3E0`; the controls page's is `0x122C
   277,283 to 1196,1008 on the screen. The laptop's frame covers the outer 8 pixels, its shadow about 26.
 - Pages are laid out from the picture's corner, but input events carry screen coordinates. The container passes a
   converter down (`0x129AD70`): the point minus the corner of the container's parent.
+- Mouse input as the pages get it: the window message handler `10E5E00` sends moves and the wheel itself and buttons through
+  `10E4FC0`. `+2E` is 1 while the left button is held (also in moves), `+38` is 1 in the press and 2 in the release, and
+  `+28` is the wheel's turn, read and cleared by `10E2840`. `10E4200` runs before each of them for touch input: its
+  events carry the last touch's position and never `+2E`, and it sends a tap's press and release together.
 
 ## To check in the game
 

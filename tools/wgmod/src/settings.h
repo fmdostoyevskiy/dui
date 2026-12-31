@@ -19,6 +19,7 @@
 #define ST_LISTENER     0x01238C80
 #define ST_OFFSCREEN_VT 0x01A09B2C      /* TUIOutgameOffscreenContainer: its children are drawn into a picture */
 #define ST_BEZEL        28              /* the laptop's frame and its shadow lie over the picture's edges */
+#define ST_WHEEL_ROWS   3               /* rows per notch of the wheel */
 #define ST_TAB_IDS      5               /* ids 0..4 are the five pages; Credits, Apply and the rest follow */
 
 /* A page's vtable, where it keeps the menu's main container, and its own draw and input. */
@@ -37,7 +38,13 @@ typedef void (THISCALL *st_listener_fn)(void *, void *, u32);
 IMPORT BOOL WINAPI WritePrivateProfileStringA(const char *, const char *, const char *, const char *);
 
 /* UI thread only. page: compared, never followed. */
-static struct { const void *page; u32 tick; int open, sub, drawn, pressed, hover, row, unsaved; float at[2]; st_layout l; } g_st;
+static struct {
+    const void *page; u32 tick; int open, sub, drawn, pressed, hover, row, unsaved; float at[2]; st_layout l;
+    int scroll[ST_SUBS];                /* kept while the game runs */
+    int wheel;                          /* turned, not yet a whole row */
+    int drag; u32 drag_step;            /* the slider held (ST_TRACK0..) or ST_SCROLL, and the step it is at */
+    float rect[4], seen[4], s;          /* what the page was laid out in, to do it again after scrolling */
+} g_st;
 static int g_st_batch = 1;      /* the batched path works in this menu too; apart from the battle HUD's own switch */
 static u32 g_st_logged;
 
@@ -48,7 +55,13 @@ static u32 st_page_index(const void *w)
     return 0;
 }
 
-static void st_close(void) { g_st.open = g_st.pressed = g_st.hover = 0; g_st.row = -1; }
+static void st_close(void) { g_st.open = g_st.pressed = g_st.hover = g_st.drag = g_st.wheel = 0; g_st.row = -1; }
+static int st_lay_out(void)
+{
+    int ok = st_arrange(&g_st.l,g_st.rect,g_st.seen,g_st.s*(float)g_menu_scale/100,g_st.open,g_st.sub,g_st.scroll[g_st.sub]);
+    if (ok && g_st.open) g_st.scroll[g_st.sub] = g_st.l.scroll;
+    return ok;
+}
 
 /* Where the page can be seen, in its own coordinates, and where those start on the screen. The picture's container takes
  * its parent's corner off the mouse (0x129AD70); without one the page is on the screen itself. [w+8] is the parent's child
@@ -115,15 +128,17 @@ static void st_draw_page(u8 *w, void *ctx)
     void *drawer = ctx ? st_drawer(w,page,&s) : 0;
     const float *r = (const float *)(w+0x14);
     float seen[4];
-    if (!drawer || !(s > 0 && s <= 8) || !st_visible(w,s,seen,g_st.at) || !st_arrange(&g_st.l,r,seen,s,g_st.open,g_st.sub)) return;
+    if (!drawer || !(s > 0 && s <= 8) || !st_visible(w,s,seen,g_st.at)) return;
+    memcpy(g_st.rect,r,16); memcpy(g_st.seen,seen,16); g_st.s = s;
+    if (!st_lay_out()) return;
     st_log_page(page,r,seen,g_st.at,s);
     pf_load_once();
     pdraw d = {drawer,ctx,g_st.l.s,0,0};
     int batch = g_panel_batch;
     g_panel_batch = batch && g_st_batch;
     g_pb_n = 0;
-    st_draw(&d,&g_st.l,g_st.hover,g_st.row,g_st.unsaved);
-    if (pd_submit(&d,"options page")) { g_st_batch = 0; st_draw(&d,&g_st.l,g_st.hover,g_st.row,g_st.unsaved); }
+    st_draw(&d,&g_st.l,g_st.hover,g_st.row,g_st.unsaved,g_st.drag,g_st.drag_step);
+    if (pd_submit(&d,"options page")) { g_st_batch = 0; st_draw(&d,&g_st.l,g_st.hover,g_st.row,g_st.unsaved,g_st.drag,g_st.drag_step); }
     g_panel_batch = batch;
     g_st.drawn = 1;
 }
@@ -155,6 +170,35 @@ static void st_save(int row)
     sb_log(&b);
 }
 
+/* A slider or the scroll bar follows the mouse from the press on it to the release, wherever that is. held: the left button is
+ * down in this event. The game also passes on touch events, with the place of the last touch: those never have it. */
+static void st_drag(float x, float y, int held, int release)
+{
+    int bar = g_st.drag == ST_SCROLL;
+    u32 row = (u32)(g_st.drag-ST_TRACK0);
+    if (bar ? !g_st.l.scrolls : !(g_st.l.track[row][2] > 0)) { g_st.drag = 0; return; }     /* no longer there */
+    if (!held && !release) return;
+    if (bar) { g_st.scroll[g_st.sub] = st_scroll_at(&g_st.l,y); st_lay_out(); }
+    else { g_st.drag_step = st_step_at(&g_st.l,row,x); g_st.row = (int)row; }
+    if (!release) return;
+    g_st.drag = 0;
+    if (!bar && st_slide(row,g_st.drag_step) >= 0) st_save((int)row);
+}
+
+/* The wheel's turn since the last event, 120 a notch and less from fine wheels; read and cleared as 0x10E2840 does. */
+static void st_wheel(int *turn)
+{
+    int t = *turn;
+    *turn = 0;
+    if (t > 1200 || t < -1200) return;
+    g_st.wheel += t > -10 && t < 10 ? t*120 : t;       /* in case a notch is 1 */
+    int rows = g_st.wheel/(120/ST_WHEEL_ROWS);
+    if (!rows) return;
+    g_st.wheel -= rows*(120/ST_WHEEL_ROWS);
+    g_st.scroll[g_st.sub] = g_st.l.scroll-rows;
+    st_lay_out();
+}
+
 /* 1: the event is ours and the native page must not see it. The event's fields are as in rail.h. */
 static int st_input(const void *w, u8 *event)
 {
@@ -162,10 +206,20 @@ static int st_input(const void *w, u8 *event)
     u32 owner = *(u32 *)(event+0x34);
     int blocked = event[0x2C] || ((event[0x33] || owner) && owner != 2);
     float x = *(float *)(event+0x20)-g_st.at[0], y = *(float *)(event+0x24)-g_st.at[1];
-    int hit = st_hit(&g_st.l,x,y), action = rh_click(&g_st.pressed,hit,*(int *)(event+0x38),blocked);
+    int left = *(int *)(event+0x38), ours = st_over(&g_st.l,x,y);
+    if (g_st.drag && !blocked && left != 1) { st_drag(x,y,event[0x2E],left == 2); event[0x33] = 1; *(u32 *)(event+0x34) = 0; return 1; }
+    g_st.drag = 0;
+    if (!blocked && ours && g_st.open) st_wheel((int *)(event+0x28));
+    int hit = st_hit(&g_st.l,x,y);
+    if (!blocked && left == 1 && hit >= ST_TRACK0 && hit <= ST_SCROLL) {
+        g_st.drag = g_st.hover = hit; g_st.pressed = ST_NONE;
+        st_drag(x,y,1,0);
+        event[0x33] = 1; *(u32 *)(event+0x34) = 0;
+        return 1;
+    }
+    int action = rh_click(&g_st.pressed,hit,left,blocked);
     g_st.hover = blocked ? ST_NONE : hit;
     g_st.row = blocked ? -1 : st_row_at(&g_st.l,x,y);
-    int ours = st_over(&g_st.l,x,y);
     if (!blocked && ours) { event[0x33] = 1; *(u32 *)(event+0x34) = 0; }
     if (action == ST_TAB) { int open = !g_st.open; st_close(); g_st.open = open; g_st.drawn = 0; }
     else if (action >= ST_SUB0 && action < ST_DOWN0) { g_st.sub = action-ST_SUB0; g_st.row = -1; g_st.drawn = 0; }
@@ -211,6 +265,8 @@ static void install_settings(void)
         /* Rectangles: FillRect and the batch lookups. */
         {0x10DF610,0x5,0xD8E0D5EBu}, {0x10D7860,0x500,0x6CD3E98Fu}, {0x10E2F90,0x40,0xE45AAE27u}, {0x10E3370,0x40,0x59C96E6Du},
         {0x96DDF0,0x20,0x127275CAu},
+        /* An input event's wheel, and where mouse buttons, moves and the wheel become events. */
+        {0x10E2840,0xB,0x98B458E2u}, {0x10E4FC0,0x1C2,0xFB668F10u}, {0x10E5E00,0x2D0,0x4ED63CCAu},
     };
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: options page disabled (build/layout fingerprint mismatch)\n"); return;

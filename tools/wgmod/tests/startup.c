@@ -1214,6 +1214,21 @@ static void st_mouse(u8 *w, const float *r, int phase, int modal)
     ((st_input_fn)(*(void ***)w)[3])(w,0,event);
 }
 static void st_click(u8 *w, const float *r) { st_mouse(w,r,1,0); st_mouse(w,r,2,0); }
+/* A move to page coordinates with the button held or not, or the release there; and the wheel over a rectangle. */
+static void st_move(u8 *w, float x, float y, int phase, int held)
+{
+    u8 event[0x40] = {0};
+    *(float *)(event+0x20) = x+277; *(float *)(event+0x24) = y+283;
+    *(int *)(event+0x38) = phase; event[0x2E] = (u8)held;
+    ((st_input_fn)(*(void ***)w)[3])(w,0,event);
+}
+static int st_turn(u8 *w, const float *r, int wheel)
+{
+    u8 event[0x40] = {0};
+    *(float *)(event+0x20) = (r[0]+r[2])/2+277; *(float *)(event+0x24) = (r[1]+r[3])/2+283; *(int *)(event+0x28) = wheel;
+    ((st_input_fn)(*(void ***)w)[3])(w,0,event);
+    return *(int *)(event+0x28);
+}
 static void st_frame(u8 *w) { static u8 ctx[0x80]; ((fn_panel_draw)(*(void ***)w)[2])(w,ctx); }
 
 static void options_page_checks(void)
@@ -1271,15 +1286,43 @@ static void options_page_checks(void)
         float seen[4], at[2];
         *(void **)(w+8) = top+0x54; assert(st_visible(w,1,seen,at) && !at[0] && !at[1] && seen[2] == 1920 && seen[3] == 1200);
         *(void **)(w+8) = box+0x54;
+        /* a slider: nothing changes until it is let go, wherever that is; touch events in between do not move it */
+        assert(g_st.l.s > 1.4f && g_st.l.scrolls > 0);
+        const float *slide = g_st.l.track[scale];
+        saved[1][0] = 0;
+        st_mouse(w,slide,1,0); assert(g_st.drag == ST_TRACK0+(int)scale);
+        st_move(w,slide[2]+300,slide[1],0,1); assert(g_st.drag_step == 25 && g_panel_scale == 125 && !saved[1][0] && g_st.row == (int)scale);
+        st_move(w,0,0,0,0); assert(g_st.drag_step == 25);
+        st_frame(w); st_move(w,slide[2]+300,900,2,0); assert(!g_st.drag && g_panel_scale == 200 && !strcmp(saved[1],"scale") && !strcmp(saved[2],"200"));
+        st_mouse(w,slide,1,0); st_move(w,-50,0,2,0); assert(g_panel_scale == 75 && !strcmp(saved[2],"75"));
+        g_panel_scale = 125;
+        /* a modal window ends a drag without a change */
+        st_mouse(w,slide,1,0); st_mouse(w,slide,0,1); assert(!g_st.drag && g_panel_scale == 125);
+        /* the wheel: three rows a notch, cleared, and only over our page; fine wheels add up */
+        assert(!g_st.l.scroll && !st_turn(w,g_st.l.body,-120) && g_st.l.scroll == 3 && !g_st.l.row[detail][2]);
+        st_turn(w,g_st.l.body,-20); assert(g_st.l.scroll == 3); st_turn(w,g_st.l.body,-20); assert(g_st.l.scroll == 4);
+        assert(st_turn(w,(float[4]){-90,-90,-80,-80},120) == 120 && g_st.l.scroll == 4);
+        for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,-120);
+        assert(g_st.l.scroll == g_st.l.scrolls); st_frame(w); assert(g_st.l.scroll == g_st.l.scrolls);
+        st_turn(w,g_st.l.body,120); assert(g_st.l.scroll == g_st.l.scrolls-3);
+        /* the bar: dragged to both ends */
+        st_mouse(w,g_st.l.thumb,1,0); assert(g_st.drag == ST_SCROLL);
+        st_move(w,0,5000,0,1); assert(g_st.l.scroll == g_st.l.scrolls);
+        st_move(w,0,-5000,2,0); assert(!g_st.drag && !g_st.l.scroll);
+        assert(st_native_inputs == inputs);
         st_click(w,g_st.l.up[scale]); assert(g_panel_scale == 130 && !strcmp(saved[0],"panel") && !strcmp(saved[1],"scale") && !strcmp(saved[2],"130"));
         st_click(w,g_st.l.down[scale]); assert(g_panel_scale == 125 && !strcmp(saved[2],"125") && !g_st.unsaved);
         save_works = 0; st_click(w,g_st.l.up[detail]); assert(g_panel_detail_always == 1 && !strcmp(saved[1],"fire_detail") && g_st.unsaved);
         save_works = 1; st_click(w,g_st.l.up[detail]); assert(!g_panel_detail_always && !g_st.unsaved);
         /* for the next start: saved, and what runs is left alone */
+        for (int n = 0; n < 40 && !g_st.l.row[compass][2]; n++) st_turn(w,g_st.l.body,-40);
         st_click(w,g_st.l.up[compass]); assert(g_minimap_compass == 1 && !strcmp(saved[1],"compass") && !strcmp(saved[2],"0") && st_pending(compass));
         st_click(w,g_st.l.up[compass]); assert(!strcmp(saved[2],"1") && !st_pending(compass));
+        for (int n = 0; n < 40 && !g_st.l.row[font][2]; n++) st_turn(w,g_st.l.body,40);
         st_click(w,g_st.l.down[font]); assert(!strcmp(saved[1],"font") && !saved[2][0]);
         st_click(w,g_st.l.up[font]); assert(!strcmp(saved[2],"BOMBARD_.ttf"));
+        for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,120);
+        assert(!g_st.l.scroll);
         /* another sub-tab; nothing gets through before its first draw */
         st_click(w,g_st.l.sub[ST_EVENTS]); assert(g_st.open && g_st.sub == ST_EVENTS && g_st.l.shown == ST_HUD);
         st_mouse(w,r,1,0); assert(st_native_inputs == inputs);

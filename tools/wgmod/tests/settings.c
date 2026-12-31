@@ -14,7 +14,7 @@ typedef void *(*fn_ptr)(void *);
 typedef float (*fn_float)(void *);
 
 #define W 1280
-#define H 1500
+#define H 1600
 static float fb[H][W][3];
 
 static void blend(int x, int y, u32 argb)
@@ -43,6 +43,7 @@ typedef void *HANDLE;
 static HANDLE GetModuleHandleA(const char *n) { (void)n; return 0; }
 static void *GetProcAddress(HANDLE h, const char *n) { (void)h; (void)n; return 0; }
 static int g_panel_redraw = 1;
+static u32 g_menu_scale = 150;
 static int g_panel_batch = 1;
 #define PANEL_NO_GAME
 static int g_panel_detail_always;
@@ -155,9 +156,9 @@ static void clicks(void)
     float screen[4] = {0, 0, 1920, 1080}, page[4] = {710, 300, 1210, 780};
     st_layout l, o;
     u32 seen = 0;
-    CHECK(st_arrange(&l, page, screen, 1, 0, 0));
+    CHECK(st_arrange(&l, page, screen, 1, 0, 0, 0));
     for (int sub = 0; sub < ST_SUBS; sub++) {
-        CHECK(st_arrange(&o, page, screen, 1, 1, sub));
+        CHECK(st_arrange(&o, page, screen, 1, 1, sub, 0));
         CHECK(!memcmp(l.tab, o.tab, sizeof l.tab));      /* the tab stays under the mouse */
         CHECK(l.tab[3] <= page[1] && click(&l, l.tab) == ST_TAB && click(&o, o.tab) == ST_TAB);
         CHECK(!st_over(&l, 960, 500) && st_over(&o, 960, 500));
@@ -172,6 +173,7 @@ static void clicks(void)
             seen++;
             u32 *value = st_value(i), before = *value, running = *r->value;
             CHECK(click(&l, o.up[i]) == ST_NONE);        /* nothing of the page is live while it is closed */
+            CHECK(!!o.track[i][2] == st_slides(r));
             CHECK(o.row[i][3] <= o.body[3]-ST_FOOT && o.row[i][0] >= o.body[0] && o.up[i][2] <= o.body[2]);
             CHECK(o.row[i][1] >= (before_row ? before_row[3] : o.sub[0][3]));
             before_row = o.row[i];
@@ -231,6 +233,51 @@ static void words(void)
     u32 keep = g_events_merge_ms; g_events_merge_ms = 0; CHECK(shows(at("events","merge_ms"), "OFF")); g_events_merge_ms = keep;
 }
 
+static void sliders(void)
+{
+    float screen[4] = {0, 0, 1920, 1080}, page[4] = {710, 300, 1210, 780};
+    for (u32 i = 0; i < ST_ROWS; i++) {
+        const st_row *r = &g_st_rows[i];
+        if (!st_slides(r)) continue;
+        st_layout l;
+        CHECK(st_arrange(&l, page, screen, 1, 1, r->sub, 0));
+        u32 n = st_steps(r), *value = st_value(i), before = *value;
+        CHECK(n > 1 && st_step_at(&l, i, -100) == 0 && st_step_at(&l, i, 5000) == n-1);
+        for (u32 k = 0; k < n; k++) {
+            float knob[4];
+            st_knob(&l, i, k, knob);
+            CHECK(knob[0] >= l.track[i][0] && knob[2] <= l.track[i][2]+1);
+            CHECK(st_step_near(r, st_step(r, k)) == k);
+            CHECK(n > 40 || st_step_at(&l, i, (knob[0]+knob[2])/2) == k);       /* the knob is where dragging it puts it */
+            *value = before;
+            CHECK(st_slide(i, k) == (st_step(r, k) == before ? -1 : (int)i) && *value == st_step(r, k));
+        }
+        CHECK(st_step(r, 0) == (r->listed ? r->list[0] : r->lo) && st_step(r, n-1) == (r->listed ? r->list[r->listed-1] : r->hi));
+        *value = before;
+    }
+    CHECK(st_step_near(find("scale"), 127) == 10 && st_step_near(find("grid_m"), 0) == 0);
+}
+
+static void texts(void)     /* at the page's least width: two lines hold every hint, and a row its name and mark */
+{
+    static const float sizes[] = {0.75f, 1, 1.35f, 2, 3};
+    for (u32 k = 0; k < sizeof sizes/sizeof sizes[0]; k++) {
+        float s = sizes[k];
+        const pf_size *small = pf_pick(11*s), *text = pf_pick(12*s);
+        for (u32 i = 0; i < ST_ROWS; i++) {
+            const st_row *r = &g_st_rows[i];
+            sbuf b = SBUF(160);
+            float width = (ST_WIDTH-2*ST_PAD)*s;
+            st_hint(&b, (int)i, 0);
+            u32 cut = st_break(small, b.b, width);
+            if (pl_text_w(small, b.b+(cut ? cut+1 : 0)) > width) { printf("%s at %.2f: ", b.b, s); CHECK(!"the hint fits two lines"); }
+            float room = width-(ST_CONTROL+ST_PAD+20+(st_slides(r) ? ST_VALUE : 0))*s;
+            float name = pl_text_w(text, r->label)+(r->when == ST_RESTART ? pl_text_w(small, "AFTER RESTART")+8*s : 0);
+            if (name > room) { printf("%s at %.2f (%.0f of %.0f): ", r->label, s, name, room); CHECK(!"the name fits"); }
+        }
+    }
+}
+
 static void bounds(void)   /* odd windows and native rectangles: always on screen, or refused */
 {
     static const float screens[][2] = {{800,600},{1024,768},{1280,720},{1920,1080},{2560,1440},{3840,2160},{5120,1440}};
@@ -239,44 +286,90 @@ static void bounds(void)   /* odd windows and native rectangles: always on scree
         const float pages[5][4] = {{w/2-250,h/4,w/2+250,h*3/4}, {0,0,w,h}, {w/2-250,10,w/2+250,h-10},
                                    {w-120,h/3,w+300,h/2}, {-400,h-20,-10,h+300}};
         st_layout l;
-        if (!st_arrange(&l, pages[p], screen, s, 1, sub)) { CHECK(w < 1024); continue; }
-        CHECK(l.tab[0] >= 0 && l.tab[1] >= 0 && l.tab[2] <= w && l.tab[3] <= h);
-        CHECK(l.body[0] >= 0 && l.body[1] >= l.tab[3] && l.body[2] <= w+.5f && l.body[3] <= h+.5f);
-        for (u32 i = 0; i < ST_ROWS; i++) if (g_st_rows[i].sub == sub)
-            CHECK(l.row[i][3] <= l.body[3]-1 && l.row[i][1] >= l.sub[0][3] && l.row[i][0] >= l.body[0] && l.row[i][2] <= l.body[2]);
+        if (!st_arrange(&l, pages[p], screen, s, 1, sub, 0)) { CHECK(w < 1024); continue; }
+        CHECK(l.s == s || l.s*ST_WIDTH > w-1 || l.s*500 > h-ST_FOOT*l.s*4);     /* smaller than asked only if it must be */
+        u32 all = 0;
+        for (u32 i = 0; i < ST_ROWS; i++) all += g_st_rows[i].sub == sub;
+        int last = l.scrolls;
+        for (int at = 0; at <= last; at++) {
+            CHECK(st_arrange(&l, pages[p], screen, s, 1, sub, at) && l.scroll == at && l.scrolls == last);
+            CHECK(l.tab[0] >= 0 && l.tab[1] >= 0 && l.tab[2] <= w && l.tab[3] <= h);
+            CHECK(l.body[0] >= 0 && l.body[1] >= l.tab[3] && l.body[2] <= w+.5f && l.body[3] <= h+.5f);
+            u32 shown = 0;
+            for (u32 i = 0; i < ST_ROWS; i++) if (l.row[i][2] > 0) {
+                CHECK(g_st_rows[i].sub == sub);
+                CHECK(l.row[i][3] <= l.body[3]-(float)(int)(ST_FOOT*l.s) && l.row[i][1] >= l.sub[0][3] && l.row[i][0] >= l.body[0] && l.row[i][2] <= l.body[2]);
+                if (l.scrolls) CHECK(l.row[i][2] <= l.bar[0]);
+                shown++;
+            }
+            CHECK(shown >= 3 && (last || shown == all));
+            if (last) {
+                CHECK(l.bar[2] <= l.body[2] && l.thumb[1] >= l.bar[1] && l.thumb[3] <= l.bar[3]+1 && l.thumb[3]-l.thumb[1] >= 10);
+                CHECK(st_scroll_at(&l, (l.thumb[1]+l.thumb[3])/2) == at);       /* the thumb is where dragging it puts it */
+            } else CHECK(!l.bar[2]);
+            if (at == last) {
+                int end = -1;
+                for (u32 i = 0; i < ST_ROWS; i++) if (g_st_rows[i].sub == sub) end = (int)i;
+                CHECK(l.row[end][2] > 0);                                       /* the end can be reached */
+            }
+        }
+        CHECK(st_arrange(&l, pages[p], screen, s, 1, sub, 99) && l.scroll == last);
+        CHECK(st_arrange(&l, pages[p], screen, s, 1, sub, -5) && !l.scroll);
         CHECK(l.sub[ST_SUBS-1][2] <= l.body[2]);
     }
 }
 
+static int show_scroll, show_drag; static u32 show_step;
 static void show(const float *page, float s, int open, int sub, int hover, int row, int unsaved)
 {
     static float screen[4] = {0, 0, W, H};
     st_layout l;
-    CHECK(st_arrange(&l, page, screen, s, open, sub));
+    CHECK(st_arrange(&l, page, screen, s, open, sub, show_scroll));
     pdraw d = {0, 0, l.s, 0, 0};
     g_pb_n = g_pb_dropped = 0;
     if (!open) fill(page[0], page[1], page[2], page[3], 0x303828);
-    st_draw(&d, &l, hover, row, unsaved);
+    st_draw(&d, &l, hover, row, unsaved, show_drag, show_step);
     CHECK(!g_pb_dropped);
     flush();
+}
+
+static void save(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "P6\n%d %d\n255\n", W, H);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) for (int k = 0; k < 3; k++) fputc((int)(fb[y][x][k]*255+0.5f), f);
+    fclose(f);
 }
 
 int main(void)
 {
     st_remember("BOMBARD_.ttf", -1);
-    steps(); clicks(); words(); bounds();
+    steps(); clicks(); sliders(); texts(); words(); bounds();
     fill(0, 0, W, H, 0x5B6650);
     u32 compass = at("minimap","compass"), los = at("los","enabled"), opacity = at("los","opacity");
     g_st_want[compass] = 0; g_st_want[at("panel","font")] = 0;
     show((float[4]){20, 30, 620, 700}, 1, 1, ST_HUD, ST_UP0+(int)compass, (int)compass, 0);
     show((float[4]){650, 30, 1250, 700}, 1, 1, ST_LABELS, ST_SUB0+ST_FIELD, -1, 0);
     g_st_want[los] = 0; g_los_overlay = 0; g_los_overlay_grid_metres = 0;
-    show((float[4]){20, 740, 620, 1400}, 1, 1, ST_FIELD, ST_UP0+(int)opacity, (int)opacity, 0);
-    show((float[4]){650, 740, 1250, 1400}, 1, 1, ST_EVENTS, ST_NONE, -1, 1);
-    FILE *f = fopen("build/settings.ppm", "wb");
-    fprintf(f, "P6\n%d %d\n255\n", W, H);
-    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) for (int k = 0; k < 3; k++) fputc((int)(fb[y][x][k]*255+0.5f), f);
-    fclose(f);
+    show((float[4]){20, 840, 620, 1500}, 1, 1, ST_FIELD, ST_UP0+(int)opacity, (int)opacity, 0);
+    show((float[4]){650, 840, 1250, 1500}, 1, 1, ST_EVENTS, ST_NONE, -1, 1);
+    save("build/settings.ppm");
+    /* as in a 1600x1200 or so game: the picture of the laptop's screen is 777x602 at the HUD scale 0.9 */
+    static const float seen[4] = {25, 25, 802, 627}, whole[4] = {0, 0, 827, 652};
+    st_remember("BOMBARD_.ttf", -1); g_los_overlay = 1; g_st_want[los] = 1; g_los_overlay_grid_metres = 100;
+    for (int k = 0; k < 2; k++) {
+        fill(0, 0, W, H, 0x5B6650);
+        st_layout l;
+        CHECK(st_arrange(&l, whole, seen, 0.9f*(float)g_menu_scale/100, 1, k ? ST_EVENTS : ST_HUD, k ? 5 : 0));
+        CHECK(l.s > 1.3f);                                     /* readable */
+        pdraw d = {0, 0, l.s, 0, 0};
+        u32 merge = at("events","merge_ms");
+        g_pb_n = g_pb_dropped = 0;
+        st_draw(&d, &l, ST_NONE, k ? (int)merge : (int)at("panel","menu_scale"), 0, k ? ST_TRACK0+(int)merge : 0, 2);
+        CHECK(!g_pb_dropped);
+        flush();
+        save(k ? "build/settings-events.ppm" : "build/settings-hud.ppm");
+    }
     if (!fails) puts("options page: steps, clicks and bounds checked; render in build/settings.ppm");
     return fails ? 1 : 0;
 }
