@@ -10,14 +10,42 @@ static u32 los_weapon_ring_colour(const los_weapon_ring *ring)
     return 0xFF000000u | rgb[ring->weapon%4];
 }
 
-static int los_extras_draw_strip(void *batch, const los_extras_frame *frame,
-                                 u32 start, u32 pairs, u32 colour, int dashed, u32 *quads)
+/* The frame's points from the unit, x and y, and how they are shown: g_los_extras_shown has them where they are drawn. */
+static struct { u32 id, flags, total; long long last; float origin[2]; float at[LOS_EXTRA_MAX_POINTS][3]; u8 known[LOS_EXTRA_MAX_POINTS]; } g_los_extras_ease;
+static los_overlay_point g_los_extras_shown[LOS_EXTRA_MAX_POINTS];
+static void los_extras_step(const los_extras_frame *frame, const float *centre)
 {
-    for (u32 i = 0; i+1 < pairs && start+(i+2)*2 <= frame->header.next; i++) {
-        if (dashed && (i & 1)) continue;
-        const los_overlay_point *p = &frame->points[start+i*2];
-        if (p[0].state != 1 || p[1].state != 1 || p[2].state != 1 || p[3].state != 1) continue;
-        if (!los_overlay_add_quad(batch,&p[0],&p[1],&p[2],&p[3],colour,quads)) return 0;
+    const los_extras_header *h = &frame->header;
+    float part = los_ease_part(&g_los_extras_ease.last);
+    int same = g_los_extras_ease.id == h->id && g_los_extras_ease.flags == h->flags && g_los_extras_ease.total == h->total &&
+        los_way_near(h->origin,g_los_extras_ease.origin,h->units);
+    memcpy(g_los_extras_ease.origin,h->origin,sizeof g_los_extras_ease.origin);
+    u32 labels = los_extras_label_base(h);
+    g_los_extras_ease.id = h->id; g_los_extras_ease.flags = h->flags; g_los_extras_ease.total = h->total;
+    for (u32 i = 0; i < h->total && i < LOS_EXTRA_MAX_POINTS; i++) {
+        const los_overlay_point *p = &frame->points[i];
+        int known = i < h->next && p->state == 1, ease = same && known && g_los_extras_ease.known[i] && i < labels;
+        for (u32 k = 0; k < 3; k++) {
+            float target = p->position[k]-(k < 2 ? h->origin[k] : 0), *at = &g_los_extras_ease.at[i][k];
+            *at = ease ? *at+(target-*at)*part : target;
+            g_los_extras_shown[i].position[k] = *at+(k < 2 ? centre[k] : 0);
+        }
+        g_los_extras_ease.known[i] = (u8)known; g_los_extras_shown[i].state = i < h->next ? p->state : 0;
+    }
+}
+
+static int los_extras_draw_strip(const los_extras_frame *frame, u32 start, u32 pairs, u32 colour, int dashed)
+{
+    static los_ribbon_row row[LOS_EXTRA_SEGMENTS+1];
+    u32 from = 0, n = 0;
+    for (u32 i = 0; i < pairs; i++) {
+        const los_overlay_point *p = &g_los_extras_shown[start+i*2];
+        int known = start+(i+1)*2 <= frame->header.next && p[0].state == 1 && p[1].state == 1;
+        if (known) { los_ribbon_pair(&row[i],p,colour,2*LOS_PULL); n++; }
+        if (!known || i+1 == pairs || (dashed && (i & 1))) {     /* a stretch ends here */
+            if (n > 1 && !los_ribbon(&row[from],n,0)) return 0;
+            n = 0; from = i+1;
+        }
     }
     return 1;
 }
@@ -39,23 +67,28 @@ static void los_render_extras(void *batch)
         h->flags != flags || h->id != g_los_extras_authorized_id ||
         GetTickCount()-h->tick > 250) goto done;
     u32 quads = 0;
+    float centre[2] = {h->origin[0],h->origin[1]};
+    los_way_take(); los_way_centre(h->id,h->units,centre);
+    los_extras_step(frame,centre);
+    los_ribbon_begin(batch,h->units);
     if (h->armor) {
-        if (!los_extras_draw_strip(batch,frame,0,25,0xFFFFFFFFu,0,&quads) ||
-            !los_extras_draw_strip(batch,frame,50,9,0xFFFFFFFFu,0,&quads) ||
-            !los_extras_draw_strip(batch,frame,68,9,0xFFFFFFFFu,0,&quads)) goto done;
+        if (!los_extras_draw_strip(frame,0,25,0xFFFFFFFFu,0) ||
+            !los_extras_draw_strip(frame,50,9,0xFFFFFFFFu,0) ||
+            !los_extras_draw_strip(frame,68,9,0xFFFFFFFFu,0)) goto done;
     }
     for (u32 i = 0; i < h->count; i++) {
         u32 start = los_extras_ring_base(h)+i*LOS_EXTRA_RING_POINTS;
-        if (!los_extras_draw_strip(batch,frame,start,LOS_EXTRA_SEGMENTS+1,
+        if (!los_extras_draw_strip(frame,start,LOS_EXTRA_SEGMENTS+1,
                 i < h->supply ? 0xFF000000u | (GP_BLOCK_30 >> 8) : los_weapon_ring_colour(&h->rings[i]),
-                h->rings[i].minimum,&quads)) goto done;
+                h->rings[i].minimum)) goto done;
     }
+    if (!los_soft_flush()) goto done;
     /* Each weapon ring's name, as the detection rings' captions. */
     for (u32 i = h->supply; i < h->count; i++) {
         u32 start = los_extras_label_base(h)+(i-h->supply)*4;
         const char *name = h->names[h->rings[i].weapon];
         if (!*name || start+4 > h->next) continue;
-        if (!los_overlay_draw_label(batch,&frame->points[start],name,
+        if (!los_overlay_draw_label(batch,&g_los_extras_shown[start],name,
                 los_weapon_ring_colour(&h->rings[i]),&quads)) goto done;
     }
     if (quads) los_overlay_flush(batch,quads);

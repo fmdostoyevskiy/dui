@@ -49,33 +49,6 @@ static int los_overlay_add_quad(void *batch, const los_overlay_point *a, const l
 
 #include "los_labels_draw.h"
 
-/* Detached (cursor) observer: a small white dot with a dark rim at the shown
- * sweep's centre. While the mouse moves, the last finished sweep stays on
- * screen, so the cursor alone does not say where that sweep looks from. */
-static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, u32 *quads)
-{
-    const los_overlay_header *h = &frame->header;
-    if (h->shooter_id != LOS_CURSOR_ID || h->marker[0].state != 1) return 1;
-    static const float bands[3] = {0,LOS_MARKER_FILL,1};
-    for (u32 band = 0; band < 2; band++) {
-        u32 colour = band ? GP_ARGB(GP_BLOCK_4) : GP_ARGB(GP_TEXT_15);
-        for (u32 i = 0; i < LOS_MARKER_SEGMENTS; i++) {
-            /* Ring order: inner/outer at this angle, then at the next one. */
-            los_overlay_point p[4];
-            for (u32 k = 0; k < 4; k++) {
-                const los_overlay_point *rim = &h->marker[(i+k/2)%LOS_MARKER_SEGMENTS];
-                float t = bands[band+(k & 1)];
-                for (u32 axis = 0; axis < 3; axis++)
-                    p[k].position[axis] = h->origin[axis]+(rim->position[axis]-h->origin[axis])*t;
-                p[k].position[2] += 26; /* above the fill, like the ring captions */
-                p[k].state = 1;
-            }
-            if (!los_overlay_add_quad(batch,&p[0],&p[1],&p[2],&p[3],colour,quads)) return 0;
-        }
-    }
-    return 1;
-}
-
 /* ---- replaying the layers ---- */
 
 /* The camera the UI thread last wrote (view.h); it can be a frame old, so chunks count as visible up to a third past the
@@ -154,6 +127,85 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
 static int los_layer_replay(los_layer *layer, void *batch) { return los_layer_replay_faded(layer,batch,1,0); }
 
 #include "los_soft_draw.h"
+#include "los_ribbon.h"
+
+/* ---- what lies around the unit ---- */
+
+/* Rings and the cursor's dot come with a new position only now and then. Between that they go along with what they lie around:
+ * the moving picture's centre, or without one the unit's own way. */
+static u32 g_los_way_id = 0xFFFFFFFFu;
+static wg_glide g_los_way;
+static void los_way_take(void)
+{
+    if (!__sync_bool_compare_and_swap(&g_los_way_exchange,0,1)) return;
+    g_los_way_id = g_los_way_work.id; g_los_way = g_los_way_published;
+    __sync_lock_release(&g_los_way_exchange);
+}
+static int los_way_near(const float *a, const float *b, float units)
+{ float x = a[0]-b[0], y = a[1]-b[1]; return x*x+y*y <= units*units*GLIDE_JUMP*GLIDE_JUMP; }
+/* centre: of what was worked out around unit id. Where that is shown instead, x and y; a far jump waits for the new ground. */
+static void los_way_centre(u32 id, float units, float *centre)
+{
+    float at[3];
+    long long now;
+    if (id != g_los_way_id) return;
+    QueryPerformanceCounter(&now);
+    glide_at(&g_los_way,now,at);
+    if (los_way_near(at,centre,units)) { centre[0] = at[0]; centre[1] = at[1]; }
+}
+static void los_overlay_centre(const los_overlay_frame *frame, float *centre)
+{
+    centre[0] = frame->header.origin[0]; centre[1] = frame->header.origin[1];
+    if (g_los_soft.on) { centre[0] = g_los_soft.centre[0]; centre[1] = g_los_soft.centre[1]; }
+    else if (!frame->header.mesh) { los_way_take(); los_way_centre(frame->header.shooter_id,frame->header.units_per_metre,centre); }
+}
+
+/* Heights, and radii that change, follow in about this time. */
+#define LOS_EASE_MS 80.0f
+static float los_ease_part(long long *last)
+{
+    long long now;
+    QueryPerformanceCounter(&now);
+    float part = (float)los_elapsed_us(*last,now)/1000/LOS_EASE_MS;
+    *last = now;
+    return part < 1 ? part : 1;
+}
+
+/* Detached (cursor) observer: a small white dot with a dark rim at the shown
+ * sweep's centre. While the mouse moves, the last finished sweep stays on
+ * screen, so the cursor alone does not say where that sweep looks from. */
+static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, const float *shift, u32 *quads)
+{
+    const los_overlay_header *h = &frame->header;
+    if (h->shooter_id != LOS_CURSOR_ID || h->marker[0].state != 1) return 1;
+    static los_ribbon_row rim[LOS_MARKER_SEGMENTS+1];
+    float middle = (1+LOS_MARKER_FILL)*.5f, radius = h->units_per_metre*LOS_MARKER_RADIUS;
+    for (u32 i = 0; i < LOS_MARKER_SEGMENTS; i++) {
+        /* Ring order: inner/outer at this angle, then at the next one. */
+        los_overlay_point p[4];
+        for (u32 k = 0; k < 4; k++) {
+            const los_overlay_point *at = &h->marker[(i+k/2)%LOS_MARKER_SEGMENTS];
+            float t = k & 1 ? middle : 0;      /* to under the middle of the rim */
+            for (u32 axis = 0; axis < 3; axis++)
+                p[k].position[axis] = h->origin[axis]+(at->position[axis]-h->origin[axis])*t+(axis < 2 ? shift[axis] : 0);
+            p[k].position[2] += 26; /* above the fill, like the ring captions */
+            p[k].state = 1;
+        }
+        if (!los_overlay_add_quad(batch,&p[0],&p[1],&p[2],&p[3],GP_ARGB(GP_TEXT_15),quads)) return 0;
+    }
+    if (*quads && !los_overlay_flush(batch,*quads)) return 0;
+    *quads = 0;
+    for (u32 i = 0; i <= LOS_MARKER_SEGMENTS; i++) {
+        const float *at = h->marker[i%LOS_MARKER_SEGMENTS].position;
+        los_ribbon_row *r = &rim[i];
+        for (u32 axis = 0; axis < 3; axis++) r->at[axis] = h->origin[axis]+(at[axis]-h->origin[axis])*middle+(axis < 2 ? shift[axis] : 0);
+        r->at[2] += 26;
+        r->across[0] = (at[0]-h->origin[0])/radius; r->across[1] = (at[1]-h->origin[1])/radius;
+        r->half = radius*(1-LOS_MARKER_FILL)*.5f; r->tilt = (at[2]-h->origin[2])/radius; r->pull = 0; r->colour = GP_ARGB(GP_BLOCK_4);
+    }
+    los_ribbon_begin(batch,h->units_per_metre);
+    return los_ribbon(rim,LOS_MARKER_SEGMENTS+1,0) && los_soft_flush();
+}
 
 /* ---- the render thread's own building ---- */
 
@@ -163,8 +215,32 @@ static los_record_point g_los_ring_point[LOS_RING_QUADS*4];
 static u8 g_los_ring_quad[LOS_RING_QUADS][4];
 static los_record_chunk g_los_ring_chunk[LOS_RING_QUADS/LOS_BATCH_QUADS+LOS_OVERLAY_MAX_RINGS];
 static los_layer g_los_ring_layer = {g_los_ring_point,g_los_ring_quad,g_los_ring_chunk,LOS_RING_QUADS*4,LOS_RING_QUADS,
-                                     sizeof g_los_ring_chunk/sizeof g_los_ring_chunk[0],0,0,0,0,0,0,0,0,0,{0}};
+                                     sizeof g_los_ring_chunk/sizeof g_los_ring_chunk[0],0,0,0,0,0,LOS_DRAW_STROKE,0,0,0,{0}};   /* soft edges, as the boundary */
 static u32 g_los_ring_sequence;
+
+/* The ring layer's corners from the centre, as they should be and as they are shown. */
+static struct { u32 points, rings, mode, id; long long last; float origin[2]; float target[LOS_RING_QUADS*4][3], shown[LOS_RING_QUADS*4][3]; } g_los_ring_ease;
+static void los_rings_take(const los_overlay_frame *frame)
+{
+    const los_overlay_header *h = &frame->header;
+    u32 n = g_los_ring_layer.points;
+    int same = n == g_los_ring_ease.points && h->detection.count == g_los_ring_ease.rings && h->detection.mode == g_los_ring_ease.mode &&
+        h->shooter_id == g_los_ring_ease.id && los_way_near(h->origin,g_los_ring_ease.origin,h->units_per_metre);
+    memcpy(g_los_ring_ease.origin,h->origin,sizeof g_los_ring_ease.origin);
+    g_los_ring_ease.points = n; g_los_ring_ease.rings = h->detection.count; g_los_ring_ease.mode = h->detection.mode; g_los_ring_ease.id = h->shooter_id;
+    for (u32 i = 0; i < n; i++) for (u32 k = 0; k < 3; k++)
+        g_los_ring_ease.target[i][k] = g_los_ring_point[i].p[k]-(k < 2 ? h->origin[k] : 0);
+    if (!same) memcpy(g_los_ring_ease.shown,g_los_ring_ease.target,n*sizeof g_los_ring_ease.shown[0]);
+}
+static void los_rings_step(const float *centre)
+{
+    float part = los_ease_part(&g_los_ring_ease.last);
+    for (u32 i = 0; i < g_los_ring_ease.points; i++) for (u32 k = 0; k < 3; k++) {
+        float *at = &g_los_ring_ease.shown[i][k];
+        *at += (g_los_ring_ease.target[i][k]-*at)*part;
+        g_los_ring_point[i].p[k] = *at+(k < 2 ? centre[k] : 0);
+    }
+}
 
 /* Builds the frame's layers unless the front set already is of them: with our own mesh the workers did. An engine sweep
  * that refines publishes ten times a second: while building is slow (large, hilly, closely gridded views), the last one is
@@ -179,7 +255,7 @@ static void los_record_update(const los_overlay_frame *frame)
     u32 built = frame->header.sequence;
     for (u32 i = 0; i < LOS_LAYERS; i++) overflow |= set->layer[i].overflow;
     same.sequence = key.sequence;
-    if (frame->header.soft) newer = 0;           /* there is nothing exact to build; the last exact mesh fades out */
+    if (frame->header.soft) newer = 0;           /* there is nothing finished to build; the last finished mesh fades out */
     else if (!set->valid || memcmp(&same,&key,sizeof key) ||
         (newer && (overflow || frame->header.complete || now-set->tick >= set->cost_ms*8))) {
         long long start, end;
@@ -192,6 +268,7 @@ static void los_record_update(const los_overlay_frame *frame)
     }
     if (g_los_ring_sequence != built && (frame->header.soft || set->key.sequence == built)) {
         los_build_rings(frame,&g_los_ring_layer);
+        los_rings_take(frame);
         g_los_ring_sequence = frame->header.sequence;
     }
 }
@@ -265,12 +342,16 @@ static void los_render_overlay(void *batch)
     if (!g_los_sets[g_los_set.front].layer[LOS_DRAW_FILL].quads && !g_los_ring_layer.quads &&
         frame->header.next >= los_overlay_ring_points(frame))
         los_log_once(LOS_DIAG_EMPTY,"dui: LOS waiting: sampled mesh contains no drawable surfaces\n");
+    float centre[2], shift[2];
+    los_overlay_centre(frame,centre);
+    for (u32 i = 0; i < 2; i++) shift[i] = centre[i]-frame->header.origin[i];
+    if (rings) los_rings_step(centre);
     /* Fill and rings, then grid, then stroke, so adjacent hidden faces cannot paint over the lines. */
     if (mesh && !los_render_layer(batch,frame,LOS_DRAW_FILL)) goto done;
     if (rings && !los_layer_replay(&g_los_ring_layer,batch)) goto done;
     if (mesh && (!los_render_layer(batch,frame,LOS_DRAW_GRID) || !los_render_layer(batch,frame,LOS_DRAW_STROKE))) goto done;
-    if (rings && !los_overlay_draw_labels(batch,frame,&quads)) goto done;
-    if (!los_overlay_draw_marker(batch,frame,&quads)) goto done;
+    if (rings && !los_overlay_draw_labels(batch,frame,shift,&quads)) goto done;
+    if (!los_overlay_draw_marker(batch,frame,shift,&quads)) goto done;
     if (quads) los_overlay_flush(batch,quads);
     u32 draw_us = los_profile_end(draw_start,0,&g_los_profile_render.chunks);
     u32 submit_us = g_los_profile_render.submit_us-submit_before;

@@ -239,8 +239,9 @@ Every mesh knows the moment it belongs to, and the picture is played by an even 
 meshes' own pace): each frame the distances go their share of the way to the newest mesh's, and fill, grid and white line are cut where they
 pass 0. The white line and the grid get soft edges a screen pixel wide, so that they do not break up while the camera moves, in the
 finished mesh too. So the line slides instead of jumping from mesh to mesh, and nothing is shaded without a line round it. Patches smaller than a cell are left out
-meanwhile, and areas that are just coming or going are fainter. Once the view rests, one exact mesh is worked out, its
-boundary traced to one metre with single rays, and takes the picture's place within 0.2 s. The game's own answers, as
+meanwhile, and areas that are just coming or going are fainter. Once the view rests, one finished mesh is worked out from exactly
+there and takes the picture's place within 0.2 s. Its line runs where the distances pass 0 too (`los_overlay_drawn`), so it is as smooth as on the move;
+areas of fewer than eight points that are nowhere deep are left out of it (`los_soft_specks`): they are gaps narrower than a cell, and would show as rows of little squares. The game's own answers, as
 described above, still make the mesh while the copy is loading, on a map the copy or a job fails on, for the rings with
 MESH off, and with `sweep=0`. With `profile=1` every shown mesh, at most once per second, is logged as `LOS mesh`: its age when shown, the
 time from start to finish (`wall_ms`) and the time all threads spent on it (`work_ms`). `LOS motion` tells how often the unit's position changed
@@ -284,7 +285,8 @@ A unit moving in its stack's formation shows its stack's order (move, fast move,
 
 An unload in place or an evacuate queued after a movement line puts its circle (green, or a larger gold one) at
 that line's end in place of its arrowhead; an unload with no line before it keeps its circle where the unit stands,
-and an evacuate with none shows nothing (the game gives it no destination). Each line fades in from the unit (WARNO's start alpha 50 of 160) over its first 177 m, or its first half if it is shorter. Seen from afar a line stays about three pixels wide, and its
+and an evacuate with none shows nothing (the game gives it no destination). Each line fades in from the unit (WARNO's start alpha 50 of 160) over its first 177 m, or its first half if it is shorter. The line goes along with the unit in every frame. A helicopter's or plane's starts at
+the aircraft and comes down to the ground ahead of it. Seen from afar a line stays about three pixels wide, and its
 arrowhead, circle and dashes grow with it. A route of more points than a line can have is thinned, not cut short. A target is followed only
 while your team sees it. A deselected unit keeps its lines for one second, then they fade over two (WARNO's
 timings). With `[orders] always=1` (off by default; "Always show orders" on the options page, live) all your units show

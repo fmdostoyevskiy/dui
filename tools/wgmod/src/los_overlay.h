@@ -30,7 +30,7 @@ typedef struct {
 typedef struct {
     u32 sequence, active, tick, shooter_id, cells, next, complete, adaptive, started_tick;
     u32 sampled, edge_count, edge_next, edge_overflow, incremental, mesh;
-    u32 field, soft;                     /* depth and ground are filled; soft: and nothing exact came with it (los_soft.h) */
+    u32 field, soft;                     /* depth and ground are filled; soft: and no finished layers come with it (los_soft.h) */
     long long seen;                      /* performance counter: when the eye was at origin; with a field only */
     float origin[3], eye[3], radius, units_per_metre;
     /* World-aligned lattice: centre snapped to a multiple of the fine step and

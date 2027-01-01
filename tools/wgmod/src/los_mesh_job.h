@@ -1,6 +1,6 @@
 /* The sight mesh from our own copy of the map (los_world.h), at full detail however fast the unit moves: the radial sweep
- * (los_sweep.h) for the lattice, one traced ray per step for where the boundary crosses between two points, then the shapes
- * to draw (los_build.h; only the field of los_soft.h while the view moves), all on threads of our own (los_workers.h). [los] sweep=0 turns it off.
+ * (los_sweep.h) for the lattice, one traced ray per step for where the boundary crosses between two points, the distances
+ * to it (los_soft.h), and once the view rests the shapes to draw (los_build.h), all on threads of our own (los_workers.h). [los] sweep=0 turns it off.
  *
  * The query thread copies everything that goes in (the unit, smoke, the zones' rules), starts the work, and publishes the
  * finished frame in a later callback; meanwhile the last one stays on screen. The threads see neither game objects nor
@@ -18,7 +18,6 @@
 #define LOS_MESH_LOAD_US 1500            /* of the callback's time for copying the map, until that is done */
 #define LOS_MESH_SPOKES 32               /* per chunk */
 #define LOS_MESH_ROWS 8
-#define LOS_MESH_EDGES 32
 #define LOS_MESH_DENSITY 1               /* spokes per cell at the rim: what they get wrong, los_mesh_settle mends */
 
 /* All a mesh depends on. */
@@ -36,7 +35,7 @@ static struct {
     los_sweep_query query;
     u32 eyes, started, shown_started;    /* ticks: when frame was started, and the one published */
     int have, pending;                   /* frame holds a finished mesh; it has not been published yet */
-    int soft;                            /* frame was started while the view was moving: nothing exact (los_soft.h) */
+    int soft;                            /* frame was started while the view was moving: the field only, no layers (los_soft.h) */
     int built;                           /* the back set of layers is frame's: until it is published, once */
     los_build build;
     u32 refused;                         /* the map a job failed on */
@@ -187,48 +186,6 @@ static void los_mesh_cross(los_tracer *tracer, u32 from, u32 to)
     }
 }
 
-/* Where between its two points the boundary crosses an edge, to one displayed metre, as los_contour_sample asks the engine. */
-static void los_mesh_edge(los_tracer *tracer, los_contour_edge *edge)
-{
-    const los_overlay_frame *frame = &g_los_mesh_job.frame;
-    const los_overlay_header *h = &frame->header;
-    const los_overlay_point *a = &frame->points[edge->a], *b = &frame->points[edge->b];
-    u32 likely = g_los_mesh_job.seer[a->state == 1 ? edge->a : edge->b];
-    float dx = b->position[0]-a->position[0], dy = b->position[1]-a->position[1], squared = dx*dx+dy*dy, low = 0, high = 1;
-    for (u32 round = 0; round < 8; round++) {
-        float part = (low+high)*.5f, at[2] = {a->position[0]+dx*part,a->position[1]+dy*part};
-        float height = los_world_height(&g_los_mesh_job.world,at[0],at[1]), ground = height;
-        float rx = at[0]-h->origin[0], ry = at[1]-h->origin[1], far = rx*rx+ry*ry;
-        if (far > h->radius*h->radius) {
-            float scale = h->radius*.99999988f/wg_sqrt(far);
-            at[0] = h->origin[0]+rx*scale; at[1] = h->origin[1]+ry*scale;
-            ground = los_world_height(&g_los_mesh_job.world,at[0],at[1]);
-        }
-        float to[3] = {at[0],at[1],ground+g_los_ground_offset[2]};
-        u32 state = los_mesh_sees(tracer,to,likely,0);
-        if (!state) return;
-        edge->fraction = part; edge->height = height;
-        if (state == a->state) low = part; else high = part;
-        if ((high-low)*(high-low)*squared <= h->units_per_metre*h->units_per_metre) return;
-    }
-}
-
-/* The boundary's edges in the finest lattice: a finished frame draws no coarser patch that it crosses. */
-static u32 los_mesh_find_edges(void)
-{
-    los_overlay_frame *frame = &g_los_mesh_job.frame;
-    u32 cells = frame->header.cells, width = cells+1;
-    const u8 *state = g_los_mesh_job.state;
-    for (u32 y = 0; y < width; y++) for (u32 x = 0; x < width; x++) {
-        u32 i = y*width+x, other = 3-state[i];
-        if (!state[i]) continue;
-        if (x && state[i-1] == other) los_contour_enter(frame,i-1,i);
-        if (y && state[i-width] == other) los_contour_enter(frame,i-width,i);
-        if (y && x < cells && state[i-cells] == other) los_contour_enter(frame,i-cells,i);
-    }
-    return frame->header.edge_count;
-}
-
 static u32 los_mesh_chunks(u32 items, u32 size) { return (items+size-1)/size; }
 static u32 los_mesh_end(u32 number, u32 size, u32 items) { u32 end = (number+1)*size; return end < items ? end : items; }
 
@@ -238,7 +195,7 @@ enum {
     LOS_MESH_POINTS,                     /* the frame's points and rings */
     LOS_MESH_CROSS, LOS_MESH_SEED, LOS_MESH_SPREAD, LOS_MESH_FIELD = LOS_MESH_SPREAD+LOS_SOFT_SPREAD,
     LOS_MESH_SOFT_PHASES,
-    LOS_MESH_BOUNDARY = LOS_MESH_SOFT_PHASES, LOS_MESH_PATCHES, LOS_MESH_LAYERS,
+    LOS_MESH_PATCHES = LOS_MESH_SOFT_PHASES, LOS_MESH_LAYERS,
     LOS_MESH_PHASES
 };
 static u32 los_mesh_phase(u32 phase)
@@ -258,8 +215,7 @@ static u32 los_mesh_phase(u32 phase)
         h->next = los_overlay_point_count(&g_los_mesh_job.frame)+los_overlay_decoration_points(&g_los_mesh_job.frame);
         return los_soft_blocks(h->cells);
     }
-    if (phase == LOS_MESH_BOUNDARY) return los_mesh_chunks(los_mesh_find_edges(),LOS_MESH_EDGES);
-    if (phase == LOS_MESH_PATCHES) { h->edge_next = h->edge_count; return 1; }
+    if (phase == LOS_MESH_PATCHES) { los_soft_specks(&g_los_mesh_job.frame); return 1; }
     return LOS_LAYERS;
 }
 static int los_mesh_chunk(u32 worker, u32 phase, u32 number)
@@ -290,9 +246,6 @@ static int los_mesh_chunk(u32 worker, u32 phase, u32 number)
         u32 blocks = los_soft_blocks(q->cells), end = number+1 == blocks ? q->cells+1 : (number+1)*LOS_SOFT_BLOCK;
         for (u32 y = number*LOS_SOFT_BLOCK; y < end; y++) los_soft_row(frame,y);
         for (u32 x = 0; x < blocks; x++) los_soft_block(frame,x,number);
-    } else if (phase == LOS_MESH_BOUNDARY) {
-        u32 edges = g_los_mesh_job.frame.header.edge_count, end = los_mesh_end(number,LOS_MESH_EDGES,edges);
-        for (u32 i = number*LOS_MESH_EDGES; i < end; i++) los_mesh_edge(scratch->tracer,&g_los_mesh_job.frame.edges[i]);
     } else if (phase == LOS_MESH_PATCHES) los_overlay_cache_mesh(&g_los_mesh_job.build,&g_los_mesh_job.frame);
     else {
         /* One that does not fit is the render thread's (overflow). */
@@ -413,7 +366,6 @@ static void los_mesh_report(u32 tick)
     sb_s(&b," wall_ms="); sb_f(&b,(float)los_elapsed_us(g_los_work.began,g_los_work.ended)/1000,1);
     sb_s(&b," work_ms="); sb_f(&b,(float)LOS_GET(busy_us)/1000,1); sb_s(&b," threads="); sb_u(&b,g_los_work.threads);
     sb_s(&b," cells="); sb_u(&b,h->cells); sb_s(&b," eyes="); sb_u(&b,g_los_mesh_job.eyes);
-    sb_s(&b," edges="); sb_u(&b,h->edge_count); sb_s(&b," overflow="); sb_u(&b,h->edge_overflow);
     sb_s(&b," smoke="); sb_u(&b,g_los_mesh_job.world.obstacles);
     sb_log(&b);
 }
@@ -426,7 +378,7 @@ static int los_mesh_world(long long start)
     return g_los_mesh_job.refused != g_los_world_of.maps;
 }
 
-/* Whether the view has moved a little while ago: the exact mesh is for one that stays. */
+/* Whether the view has moved a little while ago: the finished mesh is for one that stays. */
 #define LOS_MESH_REST_MS 400             /* a helicopter that stops still changes its height for a while */
 static int los_mesh_moving(const los_mesh_input *want, u32 tick, int gliding)
 {
@@ -489,7 +441,7 @@ static int los_mesh_update(const los_unit *unit, const los_ground_context *groun
     want.reach = los_mesh_reach(&g_los_mesh_job.asked,&want,gliding);
     g_los_overlay_work.header.active = 0;        /* the engine's own sweep, if one was under way, is not continued */
     int follows = los_mesh_follows(&g_los_mesh_job.asked,&want), same = follows && los_mesh_same(&g_los_mesh_job.asked,&want);
-    if (g_los_mesh_job.soft && !moving) same = 0;          /* arrived: once more, from exactly there and with its boundary */
+    if (g_los_mesh_job.soft && !moving) same = 0;          /* arrived: once more, from exactly there and with its layers */
     const los_overlay_header *shown = &g_los_overlay_published.header;
     if (g_los_mesh_job.have && !follows) g_los_mesh_job.have = g_los_mesh_job.pending = 0;
     /* Taken down in between (Alt let go) or replaced by the engine's sweep (MESH off), and nothing changed since. */

@@ -145,6 +145,7 @@ static void los_update(void *cursor, const float *position)
             los_update_none(); return;
         }
         los_capture_unit(&unit,shooter,0);
+        los_way_step(&unit,start);
         int blind = unit.spatial_kind <= 4 && !(los_ground_optical_strength(unit.id) > 0);
         if (blind && !los_supply_module(unit.id)) {
             los_log_once(LOS_DIAG_NO_OPTICS,"dui: LOS unavailable: selected non-supply unit has no ground optics\n");

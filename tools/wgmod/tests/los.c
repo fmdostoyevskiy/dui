@@ -1587,12 +1587,12 @@ static void check_detection_modes(void)
     }
     u32 queries = ground_queries, snapshots = snapshot_calls, before_labels = emitted;
     u32 label_quads = 0;
-    CHECK(los_overlay_draw_labels(batch,frame,&label_quads));
+    CHECK(los_overlay_draw_labels(batch,frame,(const float [2]){0,0},&label_quads));
     if (label_quads) CHECK(los_overlay_flush(batch,label_quads));
     CHECK(emitted > before_labels+6 && queries == ground_queries && snapshots == snapshot_calls);
     for (u32 i = 0; i < 24; i++) frame->labels[i].state = 3;
     u32 prior = allocations; label_quads = 0;
-    CHECK(los_overlay_draw_labels(batch,frame,&label_quads) && !label_quads && allocations == prior);
+    CHECK(los_overlay_draw_labels(batch,frame,(const float [2]){0,0},&label_quads) && !label_quads && allocations == prior);
     /* Cover changes must refresh inner rings even though the outer sight
      * radius stays fixed; the last rings stay up until the new ones are done. */
     u32 sequence = frame->header.sequence;
@@ -1695,7 +1695,7 @@ static void check_supply_radius(void)
             CHECK(h->rings[0].radius == radii[k] && !h->rings[0].minimum && h->rings[0].weapon == LOS_SUPPLY_RING);
             const los_overlay_point *p = &g_los_extras_work.points[los_extras_ring_base(h)];
             CHECK(los_close(p[0].position[0]-h->origin[0],radii[k]-h->units*2,.1f));
-            if (!armor) CHECK(g_los_overlay_vertices[0].colour == yellow);
+            if (!armor) CHECK(g_los_soft_out.colour[0] == yellow);
         }
     }
     /* A changed live radius starts a fresh circle. */
@@ -2095,6 +2095,29 @@ static void check_extra_features(void)
         height_cost = 4; *x -= 5000;
         for (u32 i = 0; i < 20; i++) { tick += 10; los_update(cursor,0); }
         CHECK(f->header.next == f->header.total && g_los_extras_published.header.origin[0] == old);
+    }
+    /* On the move, a step every 66 ms: the rings go along evenly in every frame, whenever their new ground is ready. */
+    {
+        float *x = (float *)(shooter_spatial+0x30), kept = *x, kept_slack = ring_slack, pace = los_units_per_metre()*3, last = 0, least = 1e9f, most = 0;
+        long long now = counter;
+        u32 began = tick;
+        ring_slack = 5;
+        for (u32 ms = 0; ms < 1200; ms++) {
+            tick = began+ms; if (counter < now+ms*1000) counter = now+ms*1000;
+            if (ms%66 == 0 && ms < 900) *x += pace;
+            if (ms%11 == 0) los_update(cursor,0);
+            if (ms%5) continue;
+            emitted = 0; los_render_extras(batch); CHECK(emitted == 40+60+30);
+            const los_overlay_point *ring = &g_los_extras_shown[LOS_ARMOR_POINTS];
+            float centre = (ring[0].position[0]+ring[LOS_EXTRA_SEGMENTS].position[0])*.5f, d = centre-last;      /* opposite inner points */
+            if (ms > 400 && ms < 900) { if (d < least) least = d; if (d > most) most = d; }
+            last = centre;
+        }
+        printf("Weapon rings on the move: %.2f to %.2f of an even pace\n",least/(pace*5/66),most/(pace*5/66));
+        CHECK(least > pace*5/66*.6f && most < pace*5/66*1.4f && los_close(last,*x,.1f));
+        *x = kept;
+        for (u32 i = 0; i < 40; i++) { tick += 10; counter += 10000; los_update(cursor,0); }
+        emitted = 0; los_render_extras(batch); counter += 200000; los_render_extras(batch); ring_slack = kept_slack;
     }
     los_toggle_weapons(); emitted = 0; los_render_extras(batch); CHECK(!emitted);
     tick += 10; los_update(cursor,0);
@@ -3152,37 +3175,35 @@ static void mj_compare(const char *of)
         CHECK(ours->ring[i].state == engine->ring[i].state && los_close(ours->ring[i].position[k],engine->ring[i].position[k],1.5f));
     for (u32 i = 0; i < mj_rings.count*4; i++) for (u32 k = 0; k < 3; k++)
         CHECK(ours->labels[i].state == 1 && los_close(ours->labels[i].position[k],engine->labels[i].position[k],1.5f));
-    printf("Own mesh, %s: %u points, %u hidden, %u differ from the engine's, %u away from a boundary, %u edges\n",of,points,hidden,differ,inside,h->edge_count);
-    CHECK(hidden > points/20 && hidden < points*19/20 && differ < h->edge_count/60 && inside < points/5000+2);
-    /* Every pair of neighbours the boundary parts has its crossing, and the crossing is one: a metre on, the answer changes. */
-    u32 width = h->cells+1, exact = 0, tried = 0;
-    for (u32 i = 0; i < count; i++) for (u32 k = 0; k < 3; k++) {
-        u32 x = i%width, y = i/width, n;
-        if (k == 0 ? !x : k == 1 ? !y : !y || x == width-1) continue;
-        n = k == 0 ? i-1 : k == 1 ? i-width : i-width+1;
-        const los_overlay_point *a = &ours->points[n], *b = &ours->points[i];
-        if (a->state+b->state != 3 || a->state == 3 || b->state == 3) continue;
-        float ax = a->position[0]-h->origin[0], ay = a->position[1]-h->origin[1], bx = b->position[0]-h->origin[0], by = b->position[1]-h->origin[1];
-        float rim = h->radius*h->radius;
-        if (ax*ax+ay*ay > rim && bx*bx+by*by > rim) continue;
-        if (los_contour_off_map(h,a->position,b->position)) continue;
-        u32 record = ours->edge_hash[los_contour_slot(ours,n,i)];
-        CHECK(record && ours->edges[record-1].a == n && ours->edges[record-1].b == i);
-        if (!record) return;
-        const los_contour_edge *edge = &ours->edges[record-1];
-        CHECK(edge->fraction > 0 && edge->fraction < 1);
-        float length = wg_sqrt((ax-bx)*(ax-bx)+(ay-by)*(ay-by)), step = 1.01f*h->units_per_metre/length;
-        los_overlay_point at[2];
-        for (u32 s = 0; s < 2; s++) {
-            float f = edge->fraction+(s ? step : -step);
-            if (f < 0) f = 0;
-            if (f > 1) f = 1;
-            for (u32 j = 0; j < 2; j++) at[s].position[j] = a->position[j]+(b->position[j]-a->position[j])*f;
-            los_overlay_classify_disk(h,&at[s],&mj_ground,0);
+    /* It is drawn by its depths: the line runs where they pass 0, and only next to where the answers change does a point show
+     * as the other. No edges are traced. */
+    u32 width = h->cells+1, line = 0, other = 0, far = 0, off = 0, parted = 0;
+    CHECK(h->field && !h->edge_count);
+    for (u32 i = 0; i < count; i++) {
+        const los_overlay_point *b = &ours->points[i];
+        u32 x = i%width, y = i/width, drawn = los_overlay_drawn(ours,i);
+        CHECK(b->state == 4 ? drawn == 4 : drawn == (ours->depth[i] > 0 ? 2 : 1));
+        float bx = b->position[0]-h->origin[0], by = b->position[1]-h->origin[1], within = h->radius-2*h->step;
+        if (b->state == 4 || bx*bx+by*by > within*within) continue;
+        other += drawn != b->state; far += drawn != b->state && !los_mesh_boundary(ours,i);
+        for (u32 k = 0; k < 3; k++) {
+            if (k == 0 ? !x : k == 1 ? !y : !y || x == width-1) continue;
+            u32 n = k == 0 ? i-1 : k == 1 ? i-width : i-width+1;
+            parted += (ours->points[n].state == 1 && b->state == 2) || (ours->points[n].state == 2 && b->state == 1);
+            if (los_overlay_drawn(ours,n)+drawn != 3) continue;
+            const los_overlay_point *a = &ours->points[n];
+            los_overlay_point at;
+            CHECK(los_contour_crossing(ours,n,i,&at));
+            for (u32 j = 0; j < 3; j++) {
+                float low = a->position[j] < b->position[j] ? a->position[j] : b->position[j], high = a->position[j]+b->position[j]-low;
+                CHECK(at.position[j] >= low-.1f && at.position[j] <= high+.1f);
+            }
+            line++; off += !los_mesh_boundary(ours,n) && !los_mesh_boundary(ours,i);
         }
-        tried++; exact += at[0].state == a->state && at[1].state == b->state;
     }
-    CHECK(tried > 50 && exact > tried*9/10);
+    printf("Own mesh, %s: %u points, %u hidden, %u differ from the engine's, %u away from a boundary; line %u, %u drawn as the other, %u away from a boundary\n",of,points,hidden,differ,inside,line,other,far);
+    CHECK(hidden > points/20 && hidden < points*19/20 && differ < parted/60 && inside < points/5000+2);
+    CHECK(line > 50 && other < line/3 && far < line/100+2 && off < line/50+2);
     engine->header.active = 0;
 }
 /* The layers that came with the shown mesh are those the render thread would have built of it, and it builds none itself;
@@ -3353,6 +3374,32 @@ static void check_soft_field(void)
     for (u32 y = 0; y <= 20; y++) los_soft_seed(f,y);
     for (u32 r = 0; r < LOS_SOFT_SPREAD; r++) for (u32 y = 0; y <= 20; y++) los_soft_spread(f,r,y);
     for (u32 y = 0; y <= 20; y++) { los_soft_row(f,y); for (u32 x = 0; x <= 20; x++) CHECK(f->depth[y*21+x] == (short)(-LOS_SOFT_DEEP*LOS_SOFT_UNIT)); }
+    f->header = kept;
+}
+
+/* What the finished mesh leaves out: small shallow areas of either kind, not long ones, nor what hangs together with a deep one. */
+static void check_soft_specks(void)
+{
+    los_overlay_frame *f = &g_los_overlay_work;
+    los_overlay_header kept = f->header;
+    static short was[21*21];
+    const short deep = (short)(3*LOS_SOFT_UNIT), low = (short)(.3f*LOS_SOFT_UNIT);
+    f->header.cells = 20;
+    for (u32 y = 0; y <= 20; y++) for (u32 x = 0; x <= 20; x++) f->depth[y*21+x] = x < 10 ? -deep : deep;
+    f->depth[2*21+2] = f->depth[2*21+3] = low;                                  /* gone: two points */
+    for (u32 x = 1; x <= LOS_SOFT_SPECK; x++) f->depth[6*21+x] = low;           /* a slit long enough */
+    f->depth[10*21+9] = low; f->depth[10*21+8] = low;                           /* joined to the deep side */
+    f->depth[14*21+4] = deep;                                                   /* small, but deep */
+    f->depth[4*21+15] = -low; f->depth[5*21+14] = 0;                            /* open ones, joined across the diagonal: gone */
+    for (u32 y = 8; y < 8+LOS_SOFT_SPECK-1; y++) f->depth[y*21+16] = -low;      /* one too short */
+    memcpy(was,f->depth,sizeof was);
+    los_soft_specks(f);
+    for (u32 i = 0; i < 21*21; i++) {
+        u32 x = i%21, y = i/21;
+        int gone = (y == 2 && (x == 2 || x == 3)) || (y == 4 && x == 15) || (y == 5 && x == 14) || (x == 16 && y >= 8 && y < 8+LOS_SOFT_SPECK-1);
+        CHECK(gone ? (f->depth[i] > 0) != (was[i] > 0) : f->depth[i] == was[i]);
+    }
+    memcpy(was,f->depth,sizeof was); los_soft_specks(f); CHECK(!memcmp(was,f->depth,sizeof was));
     f->header = kept;
 }
 
@@ -3589,7 +3636,7 @@ static void check_mesh_job(void)
     mj_at(1234,-777,900);
     mj_settle(); CHECK(g_los_work.made && !g_los_work.threads);
     mj_compare("standing");
-    check_glide(); check_fade_colours(); check_soft_field(); check_soft_shapes(); check_soft_resample(); mj_settle(); mj_journey(); mj_climb();
+    check_glide(); check_fade_colours(); check_soft_field(); check_soft_specks(); check_soft_shapes(); check_soft_resample(); mj_settle(); mj_journey(); mj_climb();
     /* Nothing changes: nothing is worked out or copied again, and the overlay stays alive. */
     u32 sequence = g_los_overlay_published.header.sequence, started = g_los_mesh_job.started;
     for (u32 i = 0; i < 400; i++) CHECK(mj_update());
@@ -3660,7 +3707,7 @@ static void check_mesh_job(void)
         if (i % 10) continue;
         mj_at(-5000,4000,900); mj_settle(); mj_layers();
         const los_overlay_header *h = &g_los_overlay_published.header;
-        CHECK(h->edge_count == mj_kept.header.edge_count && !memcmp(g_los_overlay_published.edges,mj_kept.edges,h->edge_count*sizeof mj_kept.edges[0]));
+        CHECK(h->field && !memcmp(g_los_overlay_published.depth,mj_kept.depth,129*129*sizeof mj_kept.depth[0]));
         for (u32 k = 0; k < 129*129; k++) CHECK(g_los_overlay_published.points[k].state == mj_kept.points[k].state &&
             (mj_kept.points[k].state == 4 || !memcmp(g_los_overlay_published.points[k].position,mj_kept.points[k].position,12)));
         CHECK(!memcmp(g_los_overlay_published.ring,mj_kept.ring,sizeof mj_kept.ring));

@@ -387,6 +387,19 @@ from their games; the fixes have not been tried in ours.
   a button gives no click. Land, GoUp and GoDown are now drawn in place. `dui.log` has `land/climb order of ...` with how
   far away the stored points are.
 
+- **helicopters' lines: jagged, not starting at the helicopter, jumping forward** (user, 2026-12-31). Read from the code, not yet
+  seen fixed in game. Lines were hard-edged ribbons on the ground, so they started under a helicopter that can be 84 m up, and
+  they were redrawn from the unit's raw position, which changes about every 66 ms. Now:
+  - ribbons have edges a pixel wide (`los_ribbon.h`); so have the circles, artillery rings, OPT/SLT/WPN rings and the FA cone;
+  - the renderer moves a line's first leg in every frame (`glide.h`, `od_relay`): at most about one step behind the unit, 91-107%
+    of an even pace in `tests/orders.c`. Circles, attack lines and artillery rings on a moving target go with the target;
+  - a flying unit's line (spatial kind >= 4) starts at its height and is on the ground 6 times that height ahead (`od_fly`),
+    past that over small dips. The factor is a display choice;
+  - a unit's step brings the next refresh forward (`od_due`), 10 ms after the last one at the earliest.
+  Host, 64-bit: 100 lines of 2 km take 0.64 ms a frame, 0.15-0.2 before; the batches rise from 210 to 715.
+  To check in game: whether the line meets the helicopter while it flies (the model may be drawn elsewhere than spatial +30),
+  faint seams between an artillery ring's bands, and the frame rate with `[orders] always=1`.
+
 Not portable: anything relying on WARNO's NDF-driven configuration. The routes of queued (not yet
 started) orders do not exist until each order starts, so those legs are straight.
 

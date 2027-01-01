@@ -14,6 +14,10 @@
  * renderer (od_render) runs in the LoS render task and submits quads through the same line batch, under the same
  * render lock. No game pointer crosses threads and nothing is written to game memory.
  *
+ * Between two refreshes the renderer moves what belongs to a unit along with it (glide.h): a line's first leg runs from where
+ * the unit is shown in this very frame, circles and artillery rings on a unit go with it. A flying unit's line starts at
+ * the unit and comes down to the ground ahead of it (od_fly). Edges are soft (los_ribbon.h).
+ *
  * Sim state read (all lockstep state every client holds, hence the own-units-only rule):
  *  - module lookup: key [201E6A0]+k, collection [2026F10 + bank*404 + key*4], its virtual +40 fills two spans
  *    indexed by id & FFFF (0xB36D10 does exactly this for both modules below); a module's +8 is its owner's id;
@@ -46,6 +50,11 @@
 #define OD_HOLD_MS        1000
 #define OD_FADE_MS        2000
 #define OD_PERIOD_MS      33      /* producer refresh */
+#define OD_PROBE_US       4000    /* between two looks at whether a unit has moved ... */
+#define OD_STEP_US        10000   /* ... which brings the next refresh forward, to this long after the last */
+#define OD_MAX_FOLLOW     1024    /* things of a frame that move */
+#define OD_MAX_AIMS       64      /* targets that do */
+#define OD_FLY_SLOPE      6.0f    /* a flying unit's line is on the ground this many times its height ahead */
 #define OD_EXPIRY_MS      1000    /* the renderer drops a frame this old */
 #define OD_QUERIES        384     /* new terrain heights per refresh; the rest come from the cache */
 #define OD_FINE_QUERIES   256     /* of them, all that a line may use up between its every OD_COARSEth sample */
@@ -122,23 +131,31 @@ static u32 *g_od_object_banks = (u32 *)0x020381F8;
 enum { OD_NONE, OD_MOVE, OD_QUICK_MOVE, OD_REVERSE, OD_HUNT, OD_ATTACK, OD_UNLOAD, OD_LOAD, OD_ALTITUDE, OD_EVACUATE,
        OD_SUPPLY, OD_OTHER, OD_STYLES };
 
-typedef struct { u32 start, pairs, colour; } od_strip;
-typedef struct { u32 tick, strips, next, sequence, texts, orders; } od_header;   /* strips [0,orders) are orders', the rest artillery's */
-typedef struct { los_overlay_point c[4]; u32 plate, rgb[3]; char s[24]; u8 colour[24]; } od_text;
+/* A strip's left/right pairs are as of the refresh. from, to: the od_follow (number + 1, 0 none) its start and its end move with.
+ * lead: how many pairs its first, straight leg has; 0: no line but a thing that moves as a whole, with `to`. half, px: a line's
+ * half width in world units, and its least in pixels; 0: what the pairs say. air: its start is as high as `from`. */
+typedef struct { u32 start, pairs, colour, lead; float half, px; unsigned short from, to; u8 air, caps; } od_strip;
+typedef struct { wg_glide way; float base[2]; } od_follow;      /* base: where it was when the strips were laid out */
+typedef struct { u32 tick, strips, next, sequence, texts, orders, follows; } od_header;   /* strips [0,orders) are orders', the rest artillery's */
+typedef struct { los_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; } od_text;
 typedef struct {
     od_header h;
     od_strip strip[OD_MAX_STRIPS];
     los_overlay_point p[OD_MAX_POINTS];    /* each strip: left/right pairs, state 1 = drawable */
     od_text text[OD_MAX_TEXTS];
+    od_follow follow[OD_MAX_FOLLOW];
 } od_frame;
 static od_frame g_od_work, g_od_published, g_od_render;
 static volatile u32 g_od_exchange;
 static u32 g_od_sequence, g_od_last;
 
 /* chosen: last selected; seen also counts the scan for always=1. picked, unit: valid during one refresh only */
-typedef struct { u32 id, seen, chosen, picked; const u8 *unit; } od_track;
+typedef struct { u32 id, seen, chosen, picked; const u8 *unit; wg_glider glide; } od_track;
 static od_track g_od_track[OD_MAX_UNITS];
 static u32 g_od_tracked;
+static struct { wg_glider glide; u32 refresh; } g_od_aim[OD_MAX_AIMS];   /* in use: of the last refresh */
+static u32 g_od_refresh;
+static long long g_od_now;             /* this refresh's moment */
 
 typedef struct { u32 key; float z; u32 state; } od_height_entry;   /* state 1 terrain, 2 none (water/off map) */
 static od_height_entry g_od_heights[OD_CACHE];
@@ -179,6 +196,47 @@ static int od_unit_position(const u8 *unit, u32 id, float out[3])
     if (!mapped_ptr(spatial,0x3C)) return 0;
     memcpy(out,spatial+0x30,12);
     return los_finite(out[0]) && los_finite(out[1]) && los_finite(out[2]);
+}
+
+/* A helicopter or plane (spatial kind, los-notes.md). */
+static int od_flies(const u8 *unit)
+{
+    const u8 *spatial = (const u8 *)(*(const u32 *)(unit+0xE4) & ~3u);   /* of a unit od_unit_position has read */
+    return mapped_ptr(spatial,0xE8) && *(const u32 *)(spatial+0xE4) >= 4;
+}
+
+/* Notes what strips laid out around base (x, y) move with; the number for od_strip, 0 when there is no room. */
+static u32 od_follow_add(od_frame *f, const wg_glide *way, const float *base)
+{
+    if (f->h.follows == OD_MAX_FOLLOW) return 0;
+    od_follow *o = &f->follow[f->h.follows++];
+    o->way = *way; o->base[0] = base[0]; o->base[1] = base[1];
+    return f->h.follows;
+}
+
+/* The way of the target id, which is at `at` now; 0 when there are too many. */
+static const wg_glide *od_aim_way(u32 id, const float *at)
+{
+    u32 slot = OD_MAX_AIMS;
+    for (u32 i = 0; i < OD_MAX_AIMS; i++) {
+        if (g_od_aim[i].glide.id == id && g_od_aim[i].refresh && g_od_refresh-g_od_aim[i].refresh <= 1) { slot = i; break; }
+        if (slot == OD_MAX_AIMS && (!g_od_aim[i].refresh || g_od_refresh-g_od_aim[i].refresh > 1)) slot = i;
+    }
+    if (slot == OD_MAX_AIMS) return 0;
+    if (!g_od_aim[slot].refresh || g_od_refresh-g_od_aim[slot].refresh > 1) g_od_aim[slot].glide.id = 0xFFFFFFFFu;
+    g_od_aim[slot].refresh = g_od_refresh;
+    glider_step(&g_od_aim[slot].glide,id,at,g_od_units,g_od_now);
+    return &g_od_aim[slot].glide.way;
+}
+
+/* Strips first .. last laid out so far move with from and to (od_strip). */
+static void od_bind(od_frame *f, u32 first, u32 from, u32 to, int air)
+{
+    for (u32 i = first; i < f->h.strips; i++) {
+        od_strip *s = &f->strip[i];
+        s->to = (unsigned short)(!s->lead || s->lead == s->pairs ? to : 0);
+        if (s->lead) { s->from = (unsigned short)from; s->air = (u8)(from && air); }
+    }
 }
 
 /* The team object of the player who owns unit id, or 0. */
@@ -398,6 +456,14 @@ static int od_room(const od_frame *f, u32 pairs)
     return 0;
 }
 
+static od_strip *od_strip_new(od_frame *f, u32 pairs, u32 colour)
+{
+    od_strip *s = &f->strip[f->h.strips++];
+    memset(s,0,sizeof *s);
+    s->start = f->h.next; s->pairs = pairs; s->colour = colour;
+    return s;
+}
+
 static void od_point(los_overlay_point *p, float x, float y, float z, int known)
 { p->position[0] = x; p->position[1] = y; p->position[2] = z; p->state = known ? 1u : 0u; }
 
@@ -410,8 +476,7 @@ static void od_emit_ring(od_frame *f, float x, float y, float base_z, float radi
     u32 pairs = OD_RING_SEGMENTS+1;
     if (!od_room(f,pairs)) return;
     float r = g_od_units*radius_m*od_zoom(x,y,base_z), w = od_half(x,y,base_z,g_od_units*OD_RING_HALF_M,OD_MIN_STROKE_PX);
-    od_strip *s = &f->strip[f->h.strips++];
-    s->start = f->h.next; s->pairs = pairs; s->colour = colour;
+    od_strip_new(f,pairs,colour);
     float at[OD_RING_SEGMENTS+1][3], last = base_z;
     u32 state[OD_RING_SEGMENTS+1], first = pairs;
     for (u32 i = 0; i < pairs; i++) {
@@ -470,7 +535,7 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
     float total = 0, reach = step*(float)(OD_MAX_SAMPLES-n-2);
     for (u32 i = 0; i+1 < n; i++) total += od_length(path[i+1][0]-path[i][0],path[i+1][1]-path[i][1]);
     if (total > reach) step *= total/reach;
-    u32 m = 0;
+    u32 m = 0, lead = 0;
     for (u32 i = 0; i+1 < n && m < OD_MAX_SAMPLES; i++) {
         float ax = path[i][0], ay = path[i][1], bx = path[i+1][0], by = path[i+1][1];
         float dx = bx-ax, dy = by-ay, l = od_length(dx,dy);
@@ -482,6 +547,7 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
             c[m][0] = bx-dx/l*step*(float)k; c[m][1] = by-dy/l*step*(float)k; m++;
         }
         c[m][0] = bx; c[m][1] = by; m++;
+        if (!lead) lead = m;
     }
     if (m < 2 || !od_room(f,m)) return;
     /* Heights. Ground with no terrain (water) takes the nearest terrain height before it on this ribbon, else the
@@ -519,8 +585,9 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
     u32 full = colour >> 24, low = full*look->start_alpha/OD_WARNO_ALPHA;
     float ramp = units*OD_GRADIENT_M, dash = units*OD_DASH_M*dashes, period = units*(OD_DASH_M+OD_GAP_M)*dashes;
     if (ramp > along[m-1]/2) ramp = along[m-1]/2;       /* a short line reaches its colour too */
-    od_strip *s = &f->strip[f->h.strips++];
-    s->start = f->h.next; s->pairs = m; s->colour = colour;
+    od_strip *s = od_strip_new(f,m,colour);
+    s->lead = lead; s->half = w; s->px = OD_MIN_HALF_PX;
+    s->caps = (u8)(LOS_RIBBON_START | (arrow ? 0 : LOS_RIBBON_END));
     for (u32 i = 0; i < m; i++) {
         const float *a = c[i ? i-1 : 0], *b = c[i+1 < m ? i+1 : m-1];
         float tx = b[0]-a[0], ty = b[1]-a[1], l = od_length(tx,ty);
@@ -549,8 +616,7 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
         if (st == 1) to[2] = z;
         const float *wide = arrow == 2 ? to : from, *point = arrow == 2 ? from : to;
         int ok = from_ok;
-        s = &f->strip[f->h.strips++];
-        s->start = f->h.next; s->pairs = 2; s->colour = colour;
+        od_strip_new(f,2,colour)->caps = LOS_RIBBON_START;
         od_point(&f->p[f->h.next++],wide[0]+nx,wide[1]+ny,wide[2],ok);
         od_point(&f->p[f->h.next++],wide[0]-nx,wide[1]-ny,wide[2],ok);
         od_point(&f->p[f->h.next++],point[0],point[1],point[2],ok);
@@ -661,11 +727,14 @@ static void od_altitude_say(u32 id, const od_params *p, const od_order *o, const
     sb_log(&b);
 }
 
+/* What the place a leg starts from moves with (od_follow_add), and whether that flies. */
+typedef struct { u32 follow; int air; } od_start;
+
 /* One order of unit id, from end (where the previous one leaves the unit), which it advances; alpha is the line's
  * full alpha (WARNO's 160). cap is the next order's marker style (od_end_marker) and cap_alpha its alpha: a line with
  * an arrowhead ends in that order's circle instead, and 1 is returned. marked: this order is such a circle, already
  * drawn by the previous one. */
-static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], float base_z, u32 team, u32 cap, u32 cap_alpha,
+static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start *start, float base_z, u32 team, u32 cap, u32 cap_alpha,
                   int marked)
 {
     static float path[OD_MAX_PATH][2];
@@ -683,11 +752,13 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], float ba
     const od_look *look = &g_od_looks[style];
     float target[3], goal[2];
     int in_place = 0;
-    u32 unit_target;
+    u32 unit_target, aim = 0;
     /* Landing, climbing and descending happen where the helicopter is. What such an order carries as a destination or click
      * point is no place to go to: drawn, the line ran to the edge of the map (user, 2026-12-31). */
     if (style == OD_ALTITUDE) { goal[0] = end[0]; goal[1] = end[1]; in_place = 1; od_altitude_say(id,&p,o,end); }
     else if (p.target != 0xFFFFFFFFu && od_aim_point(p.target,team,target,&unit_target)) {
+        const wg_glide *way = unit_target ? od_aim_way(p.target,target) : 0;
+        if (way) { glide_at(way,g_od_now,target); aim = od_follow_add(f,way,target); }
         goal[0] = target[0]; goal[1] = target[1];
         od_log_once(OD_DIAG_TARGET,"dui: orders: drawing an order to a visible target\n");
     } else if (p.has_dest) { goal[0] = p.dest[0]; goal[1] = p.dest[1]; }
@@ -707,7 +778,10 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], float ba
         path[1][0] = goal[0]; path[1][1] = goal[1];
         n = 2;
     }
+    if (n > 2) aim = 0;      /* a route ends where it was planned to */
+    else if (in_place) aim = start->follow;
     float last[2] = {path[n-1][0],path[n-1][1]};
+    u32 first = f->h.strips;
     int away = od_length(last[0]-end[0],last[1]-end[1]) > g_od_units*3 || n > 2;
     int capped = 0;
     if (look->line && away) {
@@ -715,6 +789,8 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], float ba
         float cap_radius = OD_RING_M*(float)marker->radius/2;
         capped = cap && look->arrow;
         od_emit_path(f,path,n,base_z,colour,look,capped ? 0 : look->arrow,capped ? cap_radius : 0);
+        od_bind(f,first,start->follow,aim,start->air);
+        first = f->h.strips;
         od_log_once(OD_DIAG_DRAWN,"dui: orders: order line drawn\n");
         if (capped) {
             u32 a = cap_alpha*marker->circle_alpha/OD_WARNO_ALPHA;
@@ -728,11 +804,19 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], float ba
         u32 a = alpha*circle/OD_WARNO_ALPHA;
         u32 rc = (a > 255 ? 255 : a) << 24 | look->rgb;
         float radius = OD_RING_M*(float)look->radius/2;
-        if (look->circle_start && away) od_emit_ring(f,end[0],end[1],base_z,radius,rc);
+        if (look->circle_start && away) {
+            od_emit_ring(f,end[0],end[1],base_z,radius,rc);
+            od_bind(f,first,0,start->follow,0);
+            first = f->h.strips;
+        }
         od_emit_ring(f,last[0],last[1],base_z,radius,rc);
     }
+    od_bind(f,first,0,aim,0);
     /* An attack leaves the unit where it is (it closes in only as far as it must). */
-    if (style != OD_ATTACK) { end[0] = last[0]; end[1] = last[1]; }
+    if (style != OD_ATTACK) {
+        end[0] = last[0]; end[1] = last[1];
+        if (!in_place) { start->follow = aim; start->air = 0; }
+    }
     return capped;
 }
 
@@ -825,10 +909,16 @@ static int od_group_slot(const u8 *g, u32 id, float place[3])
     return 0;
 }
 
-static void od_unit(od_frame *f, const u8 *unit, u32 id, u32 alpha, u32 team)
+static void od_unit(od_frame *f, od_track *t, u32 alpha, u32 team)
 {
+    const u8 *unit = t->unit;
+    u32 id = t->id;
     float position[3];
     if (!od_unit_position(unit,id,position)) return;
+    /* From where it is shown now, which it leaves towards where it is. */
+    glider_step(&t->glide,id,position,g_od_units,g_od_now);
+    glide_at(&t->glide.way,g_od_now,position);
+    od_start start = {od_follow_add(f,&t->glide.way,position),od_flies(unit)};
     float end[2] = {position[0],position[1]};
     od_order orders[OD_MAX_QUEUED+1];
     u32 n = 0;
@@ -877,7 +967,7 @@ static void od_unit(od_frame *f, const u8 *unit, u32 id, u32 alpha, u32 team)
         const char *name;
         /* a second landing in the same place: one circle */
         if (i && od_style(orders[i].token,&offset,&name) == OD_ALTITUDE && od_style(orders[i-1].token,&offset,&name) == OD_ALTITUDE) marked = 1;
-        marked = od_leg(f,id,&orders[i],end,position[2],team,cap,cap ? orders[i+1].alpha : 0,marked);
+        marked = od_leg(f,id,&orders[i],end,&start,position[2],team,cap,cap ? orders[i+1].alpha : 0,marked);
     }
 }
 
@@ -894,6 +984,7 @@ static void od_track_unit(const u8 *unit, u32 picked, u32 tick, const u8 *player
     if (g_od_tracked == OD_MAX_UNITS || !player || od_owner(id) != player) return;
     if (picked) od_log_once(OD_DIAG_OWN,"dui: orders: own unit selected\n");
     od_track *t = &g_od_track[g_od_tracked++];
+    t->glide.id = 0xFFFFFFFFu;
     t->id = id; t->seen = tick; t->picked = picked; t->unit = unit;
     t->chosen = picked ? tick : tick-(OD_HOLD_MS+OD_FADE_MS);
 }
@@ -924,6 +1015,7 @@ static void od_copy_frame(od_frame *to, const od_frame *from)
     memcpy(to->strip,from->strip,from->h.strips*sizeof from->strip[0]);
     memcpy(to->p,from->p,from->h.next*sizeof from->p[0]);
     memcpy(to->text,from->text,from->h.texts*sizeof from->text[0]);
+    memcpy(to->follow,from->follow,from->h.follows*sizeof from->follow[0]);
 }
 
 static void od_publish(u32 tick)
@@ -976,7 +1068,7 @@ static u32 od_fade(u32 age)
 static void od_emit_units(od_frame *f, u32 picked, u32 tick, u32 team)
 {
     for (u32 i = 0; i < g_od_tracked; i++) {
-        const od_track *t = &g_od_track[i];
+        od_track *t = &g_od_track[i];
         if (t->picked != picked) continue;
         u32 alpha = od_fade(tick-t->seen);
         if (g_orders_always) {   /* a deselected unit fades to the set strength, not away */
@@ -984,7 +1076,7 @@ static void od_emit_units(od_frame *f, u32 picked, u32 tick, u32 team)
             if (own < rest) own = rest;
             if (own < alpha) alpha = own;
         }
-        if (!in_waiting(t->id)) od_unit(f,t->unit,t->id,alpha,team);
+        if (!in_waiting(t->id)) od_unit(f,t,alpha,team);
     }
 }
 
@@ -1020,17 +1112,50 @@ static void od_orders(void *cursor, od_frame *f, u32 tick)
 /* IA thread, inside the LoS cursor hooks: rebuild the order lines of the tracked units. Orders and artillery are
  * guarded apart (a faulting one is skipped, or switched off, without the other), and publishing is not guarded:
  * it only copies our own buffers under the exchange flag. */
+/* Whether anything the last refresh drew has moved since. Lines follow a step at once then: taken up only at the next refresh,
+ * steps of 66 ms came after 33 one time and 99 the other. */
+static int g_od_stepped;
+static void od_steps(long long now)
+{
+    float at[3];
+    for (u32 i = 0; i < g_od_tracked; i++) {
+        od_track *t = &g_od_track[i];
+        if (t->glide.id != t->id) continue;
+        const u8 *unit = od_object(t->id);
+        if (unit && od_unit_position(unit,t->id,at)) g_od_stepped |= glider_step(&t->glide,t->id,at,g_od_units,now);
+    }
+    for (u32 i = 0; i < OD_MAX_AIMS; i++) {
+        if (!g_od_aim[i].refresh || g_od_aim[i].refresh != g_od_refresh) continue;
+        u32 id = g_od_aim[i].glide.id;
+        const u8 *unit = od_object(id);
+        if (unit && od_unit_position(unit,id,at)) g_od_stepped |= glider_step(&g_od_aim[i].glide,id,at,g_od_units,now);
+    }
+}
+static int od_due(u32 tick)
+{
+    static long long probed;
+    long long now;
+    QueryPerformanceCounter(&now);
+    if (los_elapsed_us(probed,now) >= OD_PROBE_US) {
+        probed = now;
+        WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { od_steps(now); }
+    }
+    if (tick-g_od_last < OD_PERIOD_MS && !(g_od_stepped && los_elapsed_us(g_od_now,now) >= OD_STEP_US)) return 0;
+    g_od_last = tick; g_od_now = now; g_od_stepped = 0;
+    if (!++g_od_refresh) g_od_refresh = 2;
+    return 1;
+}
+
 static void (*g_od_also)(void);   /* selection_sim.h's share of this thread; guards itself */
 static void od_update(void *cursor)
 {
     if (g_od_also) g_od_also();
     if (!g_orders && !g_artillery) return;
     u32 tick = GetTickCount();
-    if (tick-g_od_last < OD_PERIOD_MS) return;
-    g_od_last = tick;
+    if (!od_due(tick)) return;
     od_log_once(OD_DIAG_PRODUCER,"dui: orders: producer reached\n");
     od_frame *f = &g_od_work;
-    f->h.strips = f->h.next = f->h.texts = f->h.orders = 0;
+    f->h.strips = f->h.next = f->h.texts = f->h.orders = f->h.follows = 0;
     view_lens_get(&g_od_lens,tick);
     g_od_queries = 0;   /* one budget per refresh, shared by both producers */
     g_od_round.player = 0;
@@ -1057,34 +1182,117 @@ static float od_pull(const float *v)
     return !(from > 0) || !(far > from) ? OD_PULL : far > 2*from ? 2*OD_PULL : OD_PULL*far/from;
 }
 
-/* One quad with its own vertex colours, otherwise as los_overlay_add_quad (same buffer, lift and flush), pulled
- * toward the eye by OD_PULL. */
-static int od_add_quad(void *batch, const los_overlay_point *p, const u32 *colour, u32 *quads)
+static view_lens g_od_render_lens;   /* as g_od_lens, for the frame being drawn */
+static long long g_od_render_now;
+static los_ribbon_row g_od_row[OD_MAX_SAMPLES+1];      /* the strip being drawn, and its points' states */
+static u32 g_od_row_state[OD_MAX_SAMPLES+1];
+
+/* Where follower n (number + 1) is in this frame; off: how far that is from where the strips were laid out. */
+static int od_followed(const od_frame *f, u32 n, float *at, float *off)
 {
-    for (u32 i = 0; i < 4; i++) {
-        float v[3] = {p[i].position[0],p[i].position[1],p[i].position[2]+26};
-        if (g_od_pull) {
-            float pull = od_pull(v);
-            for (u32 k = 0; k < 3; k++) v[k] += (g_od_eye[k]-v[k])*pull;
-        }
-        los_mesh_point(&g_los_overlay_vertices[*quads*4+i],v[0],v[1],v[2],colour[i]);
-    }
-    return los_overlay_quad_added(batch,quads);
+    off[0] = off[1] = 0;
+    if (!n || n > f->h.follows) return 0;
+    glide_at(&f->follow[n-1].way,g_od_render_now,at);
+    for (u32 k = 0; k < 2; k++) off[k] = at[k]-f->follow[n-1].base[k];
+    return 1;
 }
 
-static int od_draw_strip(void *batch, const od_frame *f, const od_strip *s, u32 *quads)
+/* A line's first leg between where its ends are now: its places keep their distances from the far end, those the unit has
+ * passed go. Returns the row the line begins with. */
+static u32 od_relay(const od_strip *s, const float *from, const float *to)
 {
-    for (u32 i = 0; i+1 < s->pairs; i++) {
-        const los_overlay_point *p = &f->p[s->start+i*2];
-        if (p[0].state & OD_POINT_GAP) continue;
-        u32 colour[4];
-        for (u32 k = 0; k < 4; k++) {
-            u32 st = p[k].state;
-            if ((st & 0xFF) != 1) goto next;
-            colour[k] = st & OD_POINT_ALPHA ? ((st >> 8) & 0xFF) << 24 | (s->colour & 0xFFFFFF) : s->colour;
+    los_ribbon_row *r = g_od_row;
+    u32 far = s->lead-1, k = 1;
+    float bx = r[far].at[0], by = r[far].at[1], px = r[0].at[0]+from[0], py = r[0].at[1]+from[1];
+    float ex = bx+to[0], ey = by+to[1], dx = px-ex, dy = py-ey, l = od_length(dx,dy), behind = od_length(r[0].at[0]-bx,r[0].at[1]-by);
+    if (!(l > g_od_units*.01f)) { r[far].at[0] = ex; r[far].at[1] = ey; return far; }
+    dx /= l; dy /= l;
+    for (; k < far; k++) {
+        float off = od_length(r[k].at[0]-bx,r[k].at[1]-by);
+        if (off < l-g_od_units*.5f) break;
+        behind = off;
+    }
+    for (u32 i = k; i <= far; i++) {
+        float off = od_length(r[i].at[0]-bx,r[i].at[1]-by);
+        if (i == k) {        /* the unit's own place, on the ground between the ones around it */
+            float t = behind > off ? (l-off)/(behind-off) : 1;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            r[k-1].at[2] = r[k].at[2]+(r[k-1].at[2]-r[k].at[2])*t;
         }
-        if (!od_add_quad(batch,p,colour,quads)) return 0;
-    next:;
+        r[i].at[0] = ex+dx*off; r[i].at[1] = ey+dy*off;
+        if (i < far || s->lead == s->pairs) { r[i].across[0] = -dy; r[i].across[1] = dx; }
+    }
+    r[k-1].at[0] = px; r[k-1].at[1] = py; r[k-1].across[0] = -dy; r[k-1].across[1] = dx; r[k-1].colour = r[0].colour;
+    return k-1;
+}
+
+/* Rows first .. n-1 of a flying unit's line: from the height it is at down to the ground, which the curve meets level. There it
+ * passes over small dips instead of following each, never under the ground. */
+static void od_fly(u32 first, u32 n, float height)
+{
+    static float over[OD_MAX_SAMPLES+1];      /* the highest of a row and the two beside it */
+    los_ribbon_row *r = g_od_row;
+    float above = height-r[first].at[2], total = 0, reach, along = 0, ground = r[n-1].at[2];
+    if (!(above > g_od_units)) return;
+    for (u32 i = first; i < n; i++) {
+        over[i] = r[i].at[2];
+        if (i > first && r[i-1].at[2] > over[i]) over[i] = r[i-1].at[2];
+        if (i+1 < n && r[i+1].at[2] > over[i]) over[i] = r[i+1].at[2];
+    }
+    for (u32 i = first+1; i+1 < n; i++) r[i].at[2] = (over[i-1]+over[i]+over[i+1])/3;
+    for (u32 i = first; i+1 < n; i++) total += od_length(r[i+1].at[0]-r[i].at[0],r[i+1].at[1]-r[i].at[1]);
+    reach = above*OD_FLY_SLOPE < total ? above*OD_FLY_SLOPE : total;
+    if (!(reach > 0)) return;
+    for (u32 i = first; i+1 < n; i++) {
+        float l = od_length(r[i+1].at[0]-r[i].at[0],r[i+1].at[1]-r[i].at[1]);
+        if (along+l >= reach && l > 0) { ground = r[i].at[2]+(r[i+1].at[2]-r[i].at[2])*(reach-along)/l; break; }
+        along += l;
+    }
+    along = 0;
+    for (u32 i = first; i < n && along < reach; i++) {
+        float left = 1-along/reach, z = ground+(height-ground)*left*left;
+        if (i+1 < n) along += od_length(r[i+1].at[0]-r[i].at[0],r[i+1].at[1]-r[i].at[1]);
+        if (z > r[i].at[2]) r[i].at[2] = z;
+    }
+}
+
+static int od_row_drawn(u32 i)   /* the stretch from row i to the next */
+{ return !(g_od_row_state[i] & OD_POINT_GAP) && (g_od_row_state[i] & 0xFF) == 1 && (g_od_row_state[i+1] & 0xFF) == 1; }
+
+static int od_draw_strip(const od_frame *f, const od_strip *s)
+{
+    u32 n = s->pairs, first = 0;
+    los_ribbon_row *r = g_od_row;
+    if (n < 2 || n > sizeof g_od_row/sizeof g_od_row[0]) return 1;
+    for (u32 i = 0; i < n; i++) {
+        const los_overlay_point *p = &f->p[s->start+i*2];
+        u32 st = p[0].state;
+        g_od_row_state[i] = (st & ~0xFFu) | ((st & 0xFF) == 1 && (p[1].state & 0xFF) == 1);
+        los_ribbon_pair(&r[i],p,st & OD_POINT_ALPHA ? ((st >> 8) & 0xFF) << 24 | (s->colour & 0xFFFFFF) : s->colour,0);
+    }
+    for (u32 i = 0; i < n; i++) if (!(r[i].half > 0)) {      /* an arrowhead's point */
+        const los_ribbon_row *beside = &r[i ? i-1 : 1];
+        r[i].across[0] = beside->across[0]; r[i].across[1] = beside->across[1];
+    }
+    float from[3], to[3], start[2], end[2];
+    int moving = od_followed(f,s->from,from,start);
+    moving |= od_followed(f,s->to,to,end);
+    if (moving && !s->lead) for (u32 i = 0; i < n; i++) { r[i].at[0] += end[0]; r[i].at[1] += end[1]; }
+    if (moving && s->lead > 1 && s->lead <= n) first = od_relay(s,start,end);
+    if (moving && s->air) od_fly(first,n,from[2]);
+    for (u32 i = first; i < n; i++) {
+        const float *at = r[i].at;
+        if (s->half > 0) {
+            float need = view_pixel(&g_od_render_lens,at[0],at[1],at[2])*s->px;
+            r[i].half = !(need > s->half) ? s->half : need > s->half*OD_MAX_ZOOM ? s->half*OD_MAX_ZOOM : need;
+        }
+        if (g_od_pull) r[i].pull = od_pull((const float [3]){at[0],at[1],at[2]+26});
+    }
+    for (u32 i = first, j; i+1 < n; i = j > i ? j : i+1) {
+        for (j = i; j+1 < n && od_row_drawn(j); j++) {}
+        /* A dash's ends are soft as well. */
+        u32 caps = (i > first ? LOS_RIBBON_START : s->caps & LOS_RIBBON_START) | (j+1 < n ? LOS_RIBBON_END : s->caps & LOS_RIBBON_END);
+        if (j > i && !los_ribbon(&r[i],j-i+1,caps)) return 0;
     }
     return 1;
 }
@@ -1109,22 +1317,32 @@ static void od_render(void *batch)
          * The count lives in memory: a block that faults is left from the middle. */
         static u32 quads;
         quads = 0;
+        view_lens_get(&g_od_render_lens,GetTickCount());
+        QueryPerformanceCounter(&g_od_render_now);
         if (g_artillery) {
             WG_GUARD(WF_ARTILLERY) {
-                for (u32 i = f->h.strips; i-- > f->h.orders;)
-                    if (!od_draw_strip(batch,f,&f->strip[i],&quads)) { quads = 0; break; }
+                los_ribbon_begin(batch,g_od_units);
+                for (u32 i = f->h.strips; i-- > f->h.orders;) if (!od_draw_strip(f,&f->strip[i])) break;
+                los_soft_flush();
             }
         }
         if (g_orders) {
             WG_GUARD(WF_ORDERS) {
-                for (u32 i = f->h.orders; i-- > 0;)
-                    if (!od_draw_strip(batch,f,&f->strip[i],&quads)) { quads = 0; break; }
+                los_ribbon_begin(batch,g_od_units);
+                for (u32 i = f->h.orders; i-- > 0;) if (!od_draw_strip(f,&f->strip[i])) break;
+                los_soft_flush();
             }
         }
         if (g_artillery) {
             WG_GUARD(WF_ARTILLERY) {
-                for (u32 i = 0; i < f->h.texts; i++)
-                    if (!ar_draw_text(batch,&f->text[i],&quads)) { quads = 0; break; }
+                for (u32 i = 0; i < f->h.texts; i++) {
+                    static od_text text;
+                    float at[3], off[2];
+                    text = f->text[i];
+                    if (od_followed(f,text.to,at,off))
+                        for (u32 k = 0; k < 4; k++) { text.c[k].position[0] += off[0]; text.c[k].position[1] += off[1]; }
+                    if (!ar_draw_text(batch,&text,&quads)) { quads = 0; break; }
+                }
             }
         }
         if (quads) { WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { los_overlay_flush(batch,quads); } }

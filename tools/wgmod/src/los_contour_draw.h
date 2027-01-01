@@ -2,10 +2,23 @@
  * visibility edge is geometry, not a transparent-to-opaque gradient. Triangles
  * use the same diagonal as the existing terrain mesh and conservative reduction.
  * This preserves all classified interior islands, including saddle cells. */
+static void los_clip_lerp(const los_overlay_point *p, const los_overlay_point *q, float t,
+                          los_overlay_point *out)
+{
+    for (u32 axis = 0; axis < 3; axis++)
+        out->position[axis] = p->position[axis]+(q->position[axis]-p->position[axis])*t;
+    out->state = 2;
+}
+
 static int los_contour_crossing(const los_overlay_frame *frame, u32 a, u32 b, los_overlay_point *out)
 {
     if (a > b) { u32 swap = a; a = b; b = swap; }
     const los_overlay_point *pa = &frame->points[a], *pb = &frame->points[b];
+    if (frame->header.field) {                                  /* where the depth passes 0, as los_soft_cross */
+        float from = (float)frame->depth[a], to = (float)frame->depth[b];
+        los_clip_lerp(pa,pb,from/(from-to),out);
+        return 1;
+    }
     u32 record = frame->edge_hash[los_contour_slot(frame,a,b)];
     const los_contour_edge *edge = record ? &frame->edges[record-1] : 0;
     if (edge && edge->fraction < 0) return 0;
@@ -158,14 +171,6 @@ static int los_clip_roots(const los_overlay_frame *frame, const los_overlay_poin
     return *t0 < *t1;
 }
 
-static void los_clip_lerp(const los_overlay_point *p, const los_overlay_point *q, float t,
-                          los_overlay_point *out)
-{
-    for (u32 axis = 0; axis < 3; axis++)
-        out->position[axis] = p->position[axis]+(q->position[axis]-p->position[axis])*t;
-    out->state = 2;
-}
-
 /* Height on the plane of the source lattice triangle, for arc points. */
 static float los_clip_plane(const los_overlay_point *t, float x, float y)
 {
@@ -301,11 +306,12 @@ static int los_contour_triangle(los_layer *out, const los_overlay_frame *frame, 
         u32 previous = indices[(i+2)%3], current = indices[i];
         const los_overlay_point *p = &frame->points[previous], *q = &frame->points[current];
         if (!los_overlay_surface(p) || !los_overlay_surface(q)) return 1;
-        if (p->state != q->state) {
+        u32 side = los_overlay_drawn(frame,current);
+        if (los_overlay_drawn(frame,previous) != side) {
             if (!los_contour_crossing(frame,previous,current,&polygon[count])) return 1;
             cross[crossings++] = polygon[count++];
         }
-        if (q->state == 2) polygon[count++] = *q;
+        if (side == 2) polygon[count++] = *q;
     }
     if (pass == LOS_DRAW_STROKE) {
         if (crossings != 2) return 1;
@@ -351,7 +357,8 @@ static int los_contour_draw_patch(los_layer *out, const los_overlay_frame *frame
         cut |= b->position[i] < low || c->position[i] > high;
     }
     /* Whole hidden faces inside the disk; rim faces take the clipped path. */
-    if (!cut && a->state == 2 && b->state == 2 && c->state == 2 && d->state == 2 &&
+    if (!cut && los_overlay_drawn(frame,q->a) == 2 && los_overlay_drawn(frame,q->b) == 2 &&
+        los_overlay_drawn(frame,q->c) == 2 && los_overlay_drawn(frame,q->d) == 2 &&
         los_clip_inside(frame,a) && los_clip_inside(frame,b) &&
         los_clip_inside(frame,c) && los_clip_inside(frame,d)) {
         if (pass == LOS_DRAW_STROKE) return 1;

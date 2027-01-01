@@ -158,6 +158,7 @@ typedef u8 (THISCALL *fn_los_terrain)(void *, const float *, const float *, floa
 static fn_los_terrain g_los_terrain = (fn_los_terrain)0xBAED80;
 static void **g_los_terrain_manager = (void **)0x201D31C;
 #include "los_profile.h"
+#include "glide.h"
 
 static void **g_los_floor_root = (void **)0x201D318;     /* +1C the world, +2C its terrain (a TWorldFloor) */
 static const u8 *los_floor_object(void)

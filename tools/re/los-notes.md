@@ -639,7 +639,17 @@ Stopping with a height that swings out: 6 and 25 frames in which a tenth of them
 In game (2026-12-31, evening): "perfect", but the white boundary flickered slightly, as the grid had. Same cause: further off it was a plain ribbon of 4 m with hard
 edges, and the finished mesh's was one everywhere. Now both have soft edges a pixel wide, 1.4 m at least (`los_soft_line_end`, `los_line_replay`, shared
 with the grid). Simulated, camera along with the unit: the light along the line changed by 4-9% from frame to frame, now 2-4%; up to 9% of it was missing, now none; as bright
-on the whole. 0.1-0.2 ms more a frame. The rings are still hard-edged. Not yet seen in game.
+on the whole. 0.1-0.2 ms more a frame. Not yet seen in game.
+
+The rings had hard edges still and jumped with each new frame. Since 2026-12-31 they have soft ones too, and lie around the moving picture's centre, or
+without MESH around the unit's own way (`los_way_centre`, `glide.h`); new heights and radii come in over some 80 ms. The cursor's dot goes along with the
+picture as well. Weapon rings in `tests/los.c`: 90-110% of an even pace. Not yet seen in game.
+
+User, 2026-12-31 (22:25): the LoS "horizon" is jagged, "a bunch of squares". Reproduced in the simulator with a unit that has stopped: the finished mesh still
+went by yes and no per lattice point (crossings traced to a metre). A gap narrower than a cell then is a row of little squares, and a boundary that
+jumps to and fro from column to column has right-angled steps; the moving picture, from distances, had neither. Now the finished mesh is cut from the
+same distances, without its small shallow areas. The points' own answers stay as they were, for `check=1`; tracing the finished mesh's edges
+is gone. Given up: lines of sight or shadows narrower than about a cell (some 14 m at 3.5 km range) no longer show at rest. Not yet seen in game.
 
 **Terrain mesh.** A TWorldFloorStreamedMeshKdTree (vtable 19E1DE8) has room for two triangle trees, +A8 and +AC, but the
 maps' two meshes use only +A8. A ray (F98380) takes the nearer hit of the two; a height batch (F99FD0) takes

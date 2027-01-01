@@ -28,6 +28,17 @@ typedef struct {
 static los_extras_frame g_los_extras_work, g_los_extras_published;
 static volatile u32 g_los_extras_exchange;
 static volatile u32 g_los_extras_authorized_id = 0xFFFFFFFFu;
+/* The way of the selected unit (glide.h), for everything drawn around it. */
+static wg_glider g_los_way_work = {0xFFFFFFFFu,{{0,0,0},{0,0,0},0,0},0,0};
+static wg_glide g_los_way_published;
+static volatile u32 g_los_way_exchange;
+static void los_way_step(const los_unit *unit, long long now)
+{
+    if (!unit->has_position || !__sync_bool_compare_and_swap(&g_los_way_exchange,0,1)) return;
+    glider_step(&g_los_way_work,unit->id,unit->position,los_units_per_metre(),now);
+    g_los_way_published = g_los_way_work.way;
+    __sync_lock_release(&g_los_way_exchange);
+}
 static const float *g_los_front_threshold = (const float *)0x1DA7C50;
 
 /* A80408 registers ModernWarfareSupplyControllerName at +1B0. The instance

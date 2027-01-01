@@ -90,7 +90,7 @@ static u32 tokens_ptr;
 static u32 object_data[32];
 static u8 objects[0x50*15];
 static u32 banks = 2;
-static u8 units[2][0x150], spatial[2][0x40], visibility[2][0x200];
+static u8 units[2][0x150], spatial[2][0xE8], visibility[2][0x200];
 static u8 state[2][0x50], groupable[0x30], group0[0xF4], group1[0xF4], handler[0x2D0], link[2][0x18], company[2][0x18];
 static u8 move_params[0x18], attack_params[0x10], load_params[0x1C], dest_params[0x10];
 static u8 waypoints[4*0x34];
@@ -282,21 +282,21 @@ static struct { u32 vertices[64*4*10]; u32 indices[64*6]; } buffers;
 static void THISCALL mock_allocate(void *b, los_mesh_allocation *out, u32 v, u32 n, u32 a, u32 c)
 {
     (void)b; (void)a; (void)c;
-    CHECK(v && v <= 256 && n == v/4*6);
+    CHECK(v && v <= 256 && n && n <= 64*6 && !(n%6));
     out->vertices = (u32)buffers.vertices; out->indices = (u32)buffers.indices;
-    out->short_indices = 0; out->base_vertex = 0; out->handle = v/4;
+    out->short_indices = 0; out->base_vertex = 0; out->handle = v | n/6 << 16;
 }
 static void THISCALL mock_commit(void *b, u32 handle)
 {
     (void)b;
     const los_mesh_vertex *v = (const los_mesh_vertex *)buffers.vertices;
-    for (u32 i = 0; i < handle*4 && submitted_vertices < 4096; i++) {
+    for (u32 i = 0; i < (handle & 0xFFFF) && submitted_vertices < 4096; i++) {
         submitted[submitted_vertices++] = v[i];
         u32 k = 0;
         while (k < colour_count && submitted_colours[k] != v[i].colour) k++;
         if (k == colour_count && colour_count < 64) submitted_colours[colour_count++] = v[i].colour;
     }
-    quads_submitted += handle;
+    quads_submitted += handle >> 16;
 }
 static void render(void)
 {
@@ -964,6 +964,7 @@ static int orders_test_main(void)
         CHECK(view_eye_from_matrix(m,solved));
         for (u32 k = 0; k < 3; k++) CHECK(los_close(solved[k],eye[k],.5f));
         view_set_camera(m,tick);
+        tick += LOS_CULL_FRESH_MS+1;     /* too old to measure pixels by: ribbons stay plain */
         render();
         CHECK(submitted_vertices == count);
         for (u32 i = 0; i < count; i++)
@@ -986,6 +987,88 @@ static int orders_test_main(void)
     }
     tick += OD_EXPIRY_MS+1;
     render(); CHECK(!quads_submitted);
+
+    /* Soft edges, a pixel wide, and what is drawn of a unit on the move: counter is the time in microseconds here. */
+    {
+        g_los_frequency = 1000000;
+        float *at = (float *)(spatial[0]+0x30), *enemy = (float *)(spatial[1]+0x30);
+        const float keep[3] = {at[0],at[1],at[2]}, keep_enemy[3] = {enemy[0],enemy[1],enemy[2]};
+        /* Straight down from 20000 up, 1 unit to a pixel. */
+        float down[16] = {0};
+        down[0] = 2*20000/1920.f; down[5] = 2*20000/1080.f; down[11] = -1; down[10] = -.5f; down[14] = 100; down[15] = 20000;
+        g_view_screen[0] = 1920; g_view_screen[1] = 1080;
+        set_selection(1,(u32)units[0],0);
+        *(u32 *)(handler+0x260) = 0;                       /* straight, as helicopters go */
+        for (u32 i = 0; i < 4; i++) { counter += 33000; refresh(); }
+        view_set_camera(down,tick); render();
+        CHECK(quads_submitted);
+        u32 clear = 0;
+        for (u32 i = 0; i < submitted_vertices; i++) clear += !(submitted[i].colour >> 24);
+        CHECK(clear*2 >= submitted_vertices);              /* the outer two of each four, and the ends */
+        /* across the line's start: clear, full, full, clear, one pixel from the first to the second */
+        g_od_pull = 0;
+        {
+            const od_strip *line = &g_od_render.strip[0];
+            los_ribbon_begin(batch,1); submitted_vertices = 0;
+            CHECK(od_draw_strip(&g_od_render,line) && los_soft_flush());
+            float y[4], scale;
+            for (u32 i = 0; i < 4; i++) y[i] = od_length(submitted[i].position[0]-submitted[3].position[0],submitted[i].position[1]-submitted[3].position[1]);
+            scale = y[0]-y[1];
+            CHECK(!(submitted[0].colour >> 24) && submitted[1].colour >> 24 && submitted[2].colour == submitted[1].colour && !(submitted[3].colour >> 24));
+            CHECK(scale > .7f && scale < 1.3f && los_close(y[2]-y[3],scale,.05f) && los_close(y[0],2*OD_HALF_WIDTH_M+scale,.1f));
+        }
+        /* A step every 66 ms, seen by a producer that is called every 7 ms, drawn every 5: the line's start goes evenly along, and
+         * the circle on a moving target stays with the line's end. */
+        g_view_eye_set = 0;
+        *(u32 *)(groupable+0x20) = 2;
+        float speed = 5, last_x = 0, least = 1e9f, most = 0, worst = 0;
+        for (u32 ms = 0; ms < 1400; ms++) {
+            tick++; counter = (counter/1000+1)*1000;
+            if (ms%66 == 0 && ms < 1000) { at[0] += speed; enemy[1] += speed; at[2] = terrain(at[0],at[1]); }
+            if (ms%7 == 0) od_update(cursor);
+            if (ms%5) continue;
+            render();
+            const od_frame *shown = &g_od_render;
+            submitted_vertices = 0; g_od_pull = 0; los_ribbon_begin(batch,1);
+            CHECK(od_draw_strip(shown,&shown->strip[0]) && los_soft_flush());
+            float x = (submitted[0].position[0]+submitted[1].position[0])*.5f;
+            if (ms > 400 && ms < 1000) { float d = x-last_x; if (d < least) least = d; if (d > most) most = d; }
+            last_x = x;
+            /* the attack: its line and its circle */
+            submitted_vertices = 0; los_ribbon_begin(batch,1);
+            CHECK(shown->h.strips == 4 && od_draw_strip(shown,&shown->strip[2]) && los_soft_flush());
+            float ex = (submitted[submitted_vertices-1].position[0]+submitted[submitted_vertices-2].position[0])*.5f;
+            float ey = (submitted[submitted_vertices-1].position[1]+submitted[submitted_vertices-2].position[1])*.5f;
+            submitted_vertices = 0; los_ribbon_begin(batch,1);
+            CHECK(od_draw_strip(shown,&shown->strip[3]) && los_soft_flush());
+            float cx = 0, cy = 0;
+            for (u32 i = 0; i < OD_RING_SEGMENTS*2; i++) { cx += submitted[i].position[0]; cy += submitted[i].position[1]; }
+            float apart = od_length(cx/(OD_RING_SEGMENTS*2)-ex,cy/(OD_RING_SEGMENTS*2)-ey);
+            if (apart > worst) worst = apart;
+            if (ms > 1300) CHECK(los_close(x,at[0],.01f) && los_close(ey,enemy[1],.05f));      /* at rest: exactly there */
+        }
+        float even = speed*5/66;
+        printf("Line's start: %.2f to %.2f of an even pace; circle %.3f m off its target's line\n",least/even,most/even,worst);
+        CHECK(least > even*.7f && most < even*1.3f && worst < .05f);
+        /* A helicopter: the line starts at it, comes down all the way, never under the ground, and ends on it. */
+        *(u32 *)(spatial[0]+0xE4) = 4;
+        memcpy(at,keep,8); at[2] = terrain(at[0],at[1])+40;
+        for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; od_update(cursor); }
+        render(); submitted_vertices = 0; g_od_pull = 0; los_ribbon_begin(batch,1);
+        CHECK(g_od_render.strip[0].air && !g_od_render.strip[2].air && od_draw_strip(&g_od_render,&g_od_render.strip[0]) && los_soft_flush());
+        CHECK(los_close(submitted[0].position[2],at[2]+26,.01f) && los_close((submitted[0].position[0]+submitted[1].position[0])*.5f,at[0],.01f));
+        float above = 1e9f;
+        for (u32 i = 0; i < submitted_vertices; i += 2) {
+            float h = submitted[i].position[2]-26-terrain((submitted[i].position[0]+submitted[i+1].position[0])*.5f,(submitted[i].position[1]+submitted[i+1].position[1])*.5f);
+            CHECK(h > -.6f && h < above+.01f); above = h;
+        }
+        CHECK(above < .6f);
+        *(u32 *)(spatial[0]+0xE4) = 0;
+        memcpy(at,keep,12); memcpy(enemy,keep_enemy,12);
+        *(u32 *)(handler+0x260) = 3;
+        g_view_eye_set = 0; g_view_screen[0] = g_view_screen[1] = 0;
+        tick += OD_EXPIRY_MS; counter += 1000000; refresh(); tick += OD_EXPIRY_MS+1;
+    }
 
     /* A long route over unseen ground fills in over several refreshes (bounded queries), then stays cached. Past
      * x = 5000 there is no terrain: those samples keep the last ground height instead of vanishing. */

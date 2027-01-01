@@ -764,8 +764,7 @@ static void ar_ribbon(od_frame *f, const ar_ring_geo *g, float a0, float a1, flo
 {
     u32 steps = (u32)((a1-a0)/AR_SEGMENT_DEG)+1;
     if (!od_room(f,steps+1)) return;
-    od_strip *s = &f->strip[f->h.strips++];
-    s->start = f->h.next; s->pairs = steps+1; s->colour = colour;
+    od_strip_new(f,steps+1,colour);
     for (u32 i = 0; i <= steps; i++) {
         float a = a0+(a1-a0)*(float)i/(float)steps, sn, cs;
         ar_sincos(a,&sn,&cs);
@@ -785,8 +784,7 @@ static void ar_emit_notch(od_frame *f, const ar_ring_geo *g, float angle, float 
     float dx = sn, dy = -cs, tx = cs*g->notch_half, ty = sn*g->notch_half;
     int known;
     float z = ar_ground(g->x+dx*g->r,g->y+dy*g->r,g->z,&known)+lift;
-    od_strip *s = &f->strip[f->h.strips++];
-    s->start = f->h.next; s->pairs = 2; s->colour = colour;
+    od_strip_new(f,2,colour)->caps = LOS_RIBBON_START | LOS_RIBBON_END;
     float r0 = g->r-length/2, r1 = g->r+length/2;
     if (r0 < g->notch_floor) r0 = g->notch_floor;
     od_point(&f->p[f->h.next++],g->x+dx*r0+tx,g->y+dy*r0+ty,z,known);
@@ -806,7 +804,7 @@ static void ar_text(od_frame *f, const ar_ring_geo *g, float down_screen, float 
     for (; text[n] && n+1 < sizeof t->s; n++) { t->s[n] = text[n]; t->colour[n] = colour[n] < 3 ? colour[n] : 0; }
     t->s[n] = 0;
     for (u32 i = 0; i < 3; i++) t->rgb[i] = rgb[i] & 0xFFFFFF;
-    t->plate = plate;
+    t->plate = plate; t->to = 0;
     float width = los_overlay_label_width(t->s), height = LOS_OVERLAY_LABEL_HEIGHT;
     float x = g->x+down_screen*axes[2], y = g->y+down_screen*axes[3];
     for (u32 i = 0; i < 4; i++) {
@@ -1008,7 +1006,14 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
             if (!m->tag[0] && ar_once(AR_DIAG_NAME)) log_s("dui: artillery: an ally's name is not known yet (roster); tag shows ALLY\n");
         }
         if (m->hidden && !layout.in_air) continue;   /* nothing of ours is on its way to where it was last seen */
+        u32 strips = f->h.strips, texts = f->h.texts;
         ar_emit(f,m,&layout,radius,0);
+        const wg_glide *way = m->unit_target && !m->hidden ? od_aim_way(m->target,m->aim) : 0;
+        if (way) {      /* the ring goes with its target */
+            u32 to = od_follow_add(f,way,m->aim);
+            od_bind(f,strips,0,to,0);
+            for (u32 k = texts; k < f->h.texts; k++) f->text[k].to = to;
+        }
         if (ar_once(AR_DIAG_DRAWN)) log_s("dui: artillery: marker drawn\n");
     }
 }

@@ -1,6 +1,6 @@
 /* The moving picture (los_soft.h), on the render thread: its depths follow the newest mesh in every frame, and fill,
- * grid and boundary are made from them there and then, cut where the depth passes 0. When the view has come to rest the finished mesh with its exact
- * boundary takes its place, and nothing is made any more. */
+ * grid and boundary are made from them there and then, cut where the depth passes 0. When the view has come to rest the finished mesh
+ * (los_build.h), cut at the same depths, takes its place, and nothing is made any more. */
 #ifndef WGMOD_LOS_SOFT_DRAW_H
 #define WGMOD_LOS_SOFT_DRAW_H
 
@@ -12,7 +12,6 @@
 #define LOS_SOFT_REST_MS 180.0f          /* the finished mesh comes in */
 #define LOS_SOFT_LEAVE_MS 90.0f          /* and goes */
 #define LOS_SOFT_POINTS 256
-#define LOS_SOFT_FULL .7f                /* cells: what nowhere gets so deep (or so far into the open) is drawn fainter */
 #define LOS_STROKE 2.0f                  /* metres each side of the boundary, to the middle of the line's soft edges */
 #define LOS_STROKE_SOFT 1.4f             /* how wide those are at least; else a pixel */
 enum { LOS_SOFT_OPEN, LOS_SOFT_HIDDEN, LOS_SOFT_SOLID, LOS_SOFT_BOTH };   /* a block: solid is hidden at full strength */
@@ -455,7 +454,7 @@ static void los_line_quads(u32 from, u32 to, u32 points, u32 axis)
     }
 }
 
-/* The finished mesh's grid or boundary: its pieces, recorded as plain ribbons, drawn with such edges. */
+/* The finished mesh's grid or boundary, or the detection rings (as the boundary): its pieces, recorded as plain ribbons, drawn with such edges. */
 static int los_line_replay(const los_layer *layer, void *batch, float part, int leaving)
 {
     /* In halves of a piece's own width. */
@@ -472,7 +471,7 @@ static int los_line_replay(const los_layer *layer, void *batch, float part, int 
         for (u32 i = 0; i < c->quads; i++) {
             const u8 *q = layer->quad[c->quad+i];
             const los_record_point *corner = &layer->point[c->point];
-            float end[2][3], half[2] = {0,0}, pixel[2];
+            float end[2][3], half[2] = {0,0}, tilt[2], pixel[2];
             for (u32 e = 0; e < 2; e++) for (u32 k = 0; k < 3; k++)
                 end[e][k] = (corner[q[e*2]].p[k]+corner[q[e*2+1]].p[k])*.5f;
             float dx = end[1][0]-end[0][0], dy = end[1][1]-end[0][1], length = wg_sqrt(dx*dx+dy*dy);
@@ -481,6 +480,7 @@ static int los_line_replay(const los_layer *layer, void *batch, float part, int 
             for (u32 e = 0; e < 2; e++) {
                 const float *one = corner[q[e*2]].p, *two = corner[q[e*2+1]].p;
                 half[e] = ((one[0]-two[0])*nx+(one[1]-two[1])*ny)*.5f;
+                tilt[e] = half[e] > 0 || half[e] < 0 ? (one[2]-two[2])*.5f/half[e] : 0;
                 if (half[e] < 0) half[e] = -half[e];
                 pixel[e] = los_line_pixel_across(end[e],nx,ny,half[e]*most);
                 if (cull && pixel[e] < half[e]*least) pixel[e] = half[e]*least;
@@ -492,7 +492,7 @@ static int los_line_replay(const los_layer *layer, void *batch, float part, int 
                 row[e] = g_los_soft_out.points;
                 for (u32 k = 0; k < points; k++) {
                     float off = los_line_off(&edge,points,k);
-                    los_soft_point(0,end[e][0]+nx*off,end[e][1]+ny*off,end[e][2],los_soft_colour(los_line_clear(points,k) ? 0 : edge.part*alpha));
+                    los_soft_point(0,end[e][0]+nx*off,end[e][1]+ny*off,end[e][2]+tilt[e]*off,(los_soft_colour(los_line_clear(points,k) ? 0 : edge.part*alpha) & 0xFF000000u) | (c->colour & 0xFFFFFF));
                 }
             }
             los_line_quads(row[0],row[1],points,0);

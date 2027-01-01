@@ -1,4 +1,4 @@
-/* While the view moves, hidden ground is a field instead of a shape: every lattice point has a depth, its distance to the
+/* Hidden ground is a field instead of a shape, and once the view rests a finished mesh is cut from it (los_build.h): every lattice point has a depth, its distance to the
  * boundary in cells, above 0 when hidden and below when seen. The render thread lets the depths follow the newest mesh a
  * little in every frame and draws the boundary where they pass 0 (los_soft_draw.h). The lattice lies still in the world
  * however the unit moves, so the boundary slides over the ground instead of jumping from mesh to mesh, and it can lie
@@ -12,6 +12,8 @@
 #define LOS_SOFT_SPREAD 3                /* phases that carry the distance one cell further each */
 #define LOS_SOFT_DEEP (LOS_SOFT_SPREAD+1.0f)   /* no depth is more */
 #define LOS_SOFT_UNIT 4096.0f
+#define LOS_SOFT_FULL .7f                /* cells: what nowhere gets so deep (or so far into the open) is drawn fainter, at rest not at all if also small */
+#define LOS_SOFT_SPECK 8                 /* lattice points: small */
 static struct {
     /* Where the boundary crosses towards the next point of the row and of the column, in 256ths of a cell; 0: nowhere. */
     u8 right[LOS_OVERLAY_MAX_POINTS], up[LOS_OVERLAY_MAX_POINTS];
@@ -100,6 +102,47 @@ static void los_soft_row(los_overlay_frame *frame, u32 y)
         }
         if (!(all > 0)) { depth = -LOS_SOFT_DEEP; all = 1; }
         frame->depth[i] = (short)(depth/all*LOS_SOFT_UNIT);
+    }
+}
+
+/* For the finished mesh, which has one strength only: small areas that are nowhere deep, hidden ones first, go over to
+ * what is around them. Else a gap narrower than a cell ends in a row of specks. What hangs together with more stays whole. */
+static void los_soft_specks(los_overlay_frame *frame)
+{
+    u32 cells = frame->header.cells, width = cells+1, count = width*width;
+    const short full = (short)(LOS_SOFT_FULL*LOS_SOFT_UNIT);
+    u8 *met = g_los_soft_work.right;                            /* both are free again by now */
+    u32 *area = (u32 *)g_los_soft_work.far[0];
+    short *depth = frame->depth;
+    memset(met,0,count);
+    for (int hidden = 1; hidden >= 0; hidden--) for (u32 first = 0; first < count; first++) {
+        #define SHALLOW(i) (hidden ? depth[i] > 0 && depth[i] < full : depth[i] <= 0 && depth[i] > -full)
+        if (met[first] == 1+hidden || !SHALLOW(first)) continue;
+        u32 size = 1;
+        int keep = 0;
+        area[0] = first; met[first] = (u8)(1+hidden);
+        for (u32 n = 0; n < size; n++) {
+            /* The neighbours it is drawn joined to: along the row, the column and the cells' diagonal. */
+            u32 i = area[n], x = i%width, y = i/width, next[6], ways = 0;
+            if (x) next[ways++] = i-1;
+            if (x < cells) next[ways++] = i+1;
+            if (y) next[ways++] = i-width;
+            if (y < cells) next[ways++] = i+width;
+            if (y && x < cells) next[ways++] = i-cells;
+            if (y < cells && x) next[ways++] = i+cells;
+            for (u32 k = 0; k < ways; k++) {
+                u32 j = next[k];
+                if ((depth[j] > 0) != hidden) continue;
+                if (!SHALLOW(j)) { keep = 1; continue; }
+                if (met[j] == 1+hidden) continue;
+                met[j] = (u8)(1+hidden); area[size++] = j;
+            }
+        }
+        if (!keep && size < LOS_SOFT_SPECK) for (u32 n = 0; n < size; n++) {
+            short *d = &depth[area[n]];
+            *d = (short)(*d ? -*d : 1);
+        }
+        #undef SHALLOW
     }
 }
 

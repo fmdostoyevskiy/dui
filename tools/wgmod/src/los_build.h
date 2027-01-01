@@ -13,6 +13,13 @@ typedef struct {
 
 static int los_overlay_surface(const los_overlay_point *point)
 { return point->state == 1 || point->state == 2; }
+/* A point as it is drawn. Our own mesh goes by its depth (los_soft.h), at rest as on the move: the answers alone make steps of
+ * an uneven boundary, and a row of little squares of a gap narrower than a cell. The engine's sweep has only the answers. */
+static u32 los_overlay_drawn(const los_overlay_frame *frame, u32 index)
+{
+    u32 state = frame->points[index].state;
+    return frame->header.field && (state == 1 || state == 2) ? (frame->depth[index] > 0 ? 2 : 1) : state;
+}
 
 #include "los_contour_draw.h"
 
@@ -35,7 +42,7 @@ static int los_overlay_uniform_patch(const los_overlay_frame *frame, u32 x, u32 
     for (u32 j = 0; j <= step; j++) for (u32 i = 0; i <= step; i++) {
         const los_overlay_point *point = &frame->points[base + j*stride + i];
         if (point->state == 4) continue; /* Off the disk: clipped away anyway. */
-        if (point->state != state) return 0;
+        if (los_overlay_drawn(frame,base + j*stride + i) != state) return 0;
         if (state == 1) continue;
         float u = (float)i / (float)step, v = (float)j / (float)step;
         float expected = i+j <= step ? z00 + (z10-z00)*u + (z01-z00)*v :
@@ -50,12 +57,13 @@ static void los_overlay_cache_patch(los_build *build, const los_overlay_frame *f
 {
     u32 stride = frame->header.cells + 1, b = y*stride+x, a = b+step*stride;
     u32 d = b+step, c = a+step;
+    u32 drawn[4] = {los_overlay_drawn(frame,a),los_overlay_drawn(frame,b),los_overlay_drawn(frame,c),los_overlay_drawn(frame,d)};
     int surface = los_overlay_surface(&frame->points[a]) && los_overlay_surface(&frame->points[b]) &&
         los_overlay_surface(&frame->points[c]) && los_overlay_surface(&frame->points[d]);
     if (step > 1) {
-        u32 state = frame->points[b].state, half = step/2;
-        if (surface && frame->points[a].state == state && frame->points[c].state == state &&
-            frame->points[d].state == state && los_overlay_uniform_patch(frame,x,y,step,state)) {
+        u32 state = drawn[1], half = step/2;
+        if (surface && drawn[0] == state && drawn[2] == state && drawn[3] == state &&
+            los_overlay_uniform_patch(frame,x,y,step,state)) {
             if (state == 2) los_overlay_cache_quad(build,a,b,c,d);
             return;
         }
@@ -80,8 +88,7 @@ static void los_overlay_cache_patch(los_build *build, const los_overlay_frame *f
         for (u32 j = 0; j <= step; j++) for (u32 i = 0; i <= step; i++)
             if (frame->points[b+j*stride+i].state == 3) return;
     }
-    if (surface && (frame->points[a].state == 2 || frame->points[b].state == 2 ||
-                   frame->points[c].state == 2 || frame->points[d].state == 2))
+    if (surface && (drawn[0] == 2 || drawn[1] == 2 || drawn[2] == 2 || drawn[3] == 2))
         los_overlay_cache_quad(build,a,b,c,d);
 }
 
