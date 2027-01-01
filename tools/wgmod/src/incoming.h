@@ -21,8 +21,6 @@
 #define IN_VT_PRODUCTION 0x019AD28Cu
 #define IN_MAX           64
 #define IN_SCAN_MS       250
-#define IN_BLUE          (GP_PLAYER_SELF_LIGHT >> 8)
-#define IN_RED           (GP_LINE_3 >> 8)
 
 /* mover: the unit that will drive there, or ~0. */
 static struct { u32 ghost, production, stack[3], mover; } g_in[IN_MAX];
@@ -243,7 +241,7 @@ static void in_draw(od_frame *f, const u8 *player)
             memcpy(path[1],r->p,r->n*sizeof r->p[0]);
             if (od_length(to[0]-path[n-1][0],to[1]-path[n-1][1]) > g_od_units) { path[n][0] = to[0]; path[n++][1] = to[1]; }
         }
-        od_emit_path(f,path,n,los_finite(to[2]) ? to[2] : 0,OD_ALPHA_CURRENT << 24 | (g_in_side == 1 ? IN_RED : IN_BLUE),&look,1,0);
+        od_emit_path(f,path,n,los_finite(to[2]) ? to[2] : 0,co_argb(OD_ALPHA_CURRENT,g_in_side == 1 ? CO_BOUGHT_RED : CO_BOUGHT_BLUE),&look,1,0);
         if (logged < 12 && g_in[i].stack[0] > last) {   /* each purchase once: stacks are numbered upwards */
             logged++; last = g_in[i].stack[0];
             sbuf b = SBUF(200);

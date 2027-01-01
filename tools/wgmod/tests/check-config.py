@@ -17,6 +17,9 @@ def table(name):
 keys, sounds = table('eq_keys'), table('eq_default_sounds')
 assert len(keys) == len(sounds)
 read |= {('event_sounds', k): s for k, s in zip(keys, sounds)}
+palette = dict(re.findall(r'#define (GP_\w+)\s+0x(\w{6})\w\wu', (root / 'src/game_palette.h').read_text()))
+colors = re.findall(r'X\(\w+,"(\w+)",(\w+)\)', (root / 'src/colors.h').read_text())
+read |= {('colors', k): palette[v] for k, v in colors}
 shipped = {(s, k): v for s in ini.sections() for k, v in ini[s].items()}
 assert set(read) == set(shipped), set(read) ^ set(shipped)
 for key, value in shipped.items():

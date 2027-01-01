@@ -5,17 +5,18 @@
  * once. ST_RESTART: hooks are installed by it, or not, when the game starts; the running variable is left alone, the
  * click goes to g_st_want and dui.ini, and the row says AFTER RESTART while the two differ. A value outside a row's
  * steps (typed into dui.ini) is shown as it is; the next click moves to the nearest step on that side. Numbers also have a
- * slider over their steps; what it is dragged to counts when it is let go.
+ * slider over their steps; what it is dragged to counts when it is let go. A colour has a field of colours to click (colors.h),
+ * which works as a slider over its cells, the colour itself beside it, and RESET.
  *
  * The page keeps a readable size ([panel] menu_scale) and scrolls by whole rows when a sub-tab does not fit.
  * Requires panel.h, rail_layout.h (rh_click), and config.h's and events.h's variables. */
 #ifndef WGMOD_SETTINGS_LAYOUT_H
 #define WGMOD_SETTINGS_LAYOUT_H
 
-enum { ST_TOGGLE, ST_PERCENT, ST_METRES, ST_NUMBER, ST_THOUSANDTHS, ST_CHOICE };
+enum { ST_TOGGLE, ST_PERCENT, ST_METRES, ST_NUMBER, ST_THOUSANDTHS, ST_CHOICE, ST_COLOR };
 enum { ST_LIVE, ST_RESTART };
-enum { ST_HUD, ST_LABELS, ST_FIELD, ST_EVENTS, ST_SUBS };
-static const char *const g_st_subs[ST_SUBS] = {"HUD","LABELS","BATTLEFIELD","EVENTS"};
+enum { ST_HUD, ST_LABELS, ST_FIELD, ST_EVENTS, ST_COLORS, ST_SUBS };
+static const char *const g_st_subs[ST_SUBS] = {"HUD","LABELS","BATTLEFIELD","EVENTS","COLORS"};
 
 typedef struct {
     int sub;                      /* the sub-tab it is on */
@@ -31,6 +32,9 @@ typedef struct {
     u32 lo, hi, step;             /* evenly spaced steps, or */
     u32 list[8], listed;          /* the steps themselves, ascending */
 } st_row;
+
+#define ST_TINT(sub,group,section,key,label,hint,which,needs) \
+    {sub,group,section,key,label,hint,ST_COLOR,ST_LIVE,&g_co[which],needs,0,0,0,0,0,0,1,{0},0}
 
 /* Two settings that are text in dui.ini, as numbers (st_remember). */
 static u32 g_st_font, g_st_objectives;
@@ -81,6 +85,8 @@ static const st_row g_st_rows[] = {
     ST_STEPS(ST_FIELD,0,"orders","always_opacity","Strength when not selected","Lower values make the orders of units that are not selected fainter.",ST_PERCENT,g_orders_always_opacity,&g_orders_always,0,0,20,100,10),
     ST_SWITCH(ST_FIELD,0,"orders","incoming","Bought units on their way","A dashed arrow, blue or red as your side, from where they will enter to where you sent them.",ST_LIVE,g_orders_incoming,&g_orders),
     ST_SWITCH(ST_FIELD,0,"artillery","enabled","Artillery markers","Your own and allied salvos: aim, rounds in the air, rounds landed.",ST_RESTART,g_artillery,&g_los_overlay),
+    ST_STEPS(ST_FIELD,0,"artillery","text_size","Artillery text size","The text under the rings, near and far.",ST_PERCENT,g_salvo_text_size,&g_artillery,0,0,50,300,10),
+    ST_STEPS(ST_FIELD,0,"artillery","text_scaling","Artillery text grows with distance","100%: stays readable when you zoom out. 0%: shrinks with the ground.",ST_PERCENT,g_salvo_text_scaling,&g_artillery,"0%",0,0,100,10),
 
     ST_SWITCH(ST_EVENTS,"EVENT LOG","events","enabled","Event log","On the rail; replaces the game's alert sounds. Off: the game's notifications.",ST_RESTART,g_events_enabled,&g_rail_redraw),
     ST_LIST(ST_EVENTS,0,"events","merge_ms","Merge repeated events within","Game time. Off: every event gets its own row.",ST_THOUSANDTHS,g_events_merge_ms,&g_events_enabled,"OFF"," s",8,0,5000,10000,15000,20000,30000,45000,60000),
@@ -92,6 +98,27 @@ static const st_row g_st_rows[] = {
     ST_SWITCH(ST_EVENTS,"MATCH","events","match_start","End of deployment","A row when the match starts.",ST_LIVE,g_events_match_start,&g_events_enabled),
     ST_SWITCH(ST_EVENTS,0,"events","match_end","End of the match","A row with the result.",ST_LIVE,g_events_match_end,&g_events_enabled),
     ST_SWITCH(ST_EVENTS,0,"events","score_margin","A team starts or stops winning","Once it has stayed that way for a minute of game time.",ST_LIVE,g_events_score_margin,&g_events_enabled),
+
+    ST_SWITCH(ST_COLORS,0,"los","true_colours","True colours on the ground","The colours below as they were given. Off: much paler.",ST_LIVE,g_los_true_colours,&g_los_overlay),
+    ST_TINT(ST_COLORS,"ORDERS","colors","move","Move","A move, by the shortest way.",CO_MOVE,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","fast_move","Fast move","A move by road.",CO_FAST,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","reverse","Reverse","Driving backwards.",CO_REVERSE,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","attack_move","Attack-move","Moving, and stopping to fire.",CO_HUNT,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","attack","Attack","The line to the target of an attack order.",CO_ATTACK,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","unload","Unload","Where passengers get out.",CO_UNLOAD,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","load","Load","On the way into a transport.",CO_LOAD,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","altitude","Land, climb and descend","The circle around the helicopter.",CO_ALTITUDE,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","evacuate","Evacuate","The circle where a plane is sent home.",CO_EVACUATE,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","supply","Supply","On the way to resupply.",CO_SUPPLY,&g_orders),
+    ST_TINT(ST_COLORS,0,"colors","other","Any other order","Orders without a colour of their own.",CO_OTHER,&g_orders),
+    ST_TINT(ST_COLORS,"BOUGHT UNITS","colors","bought_blue","Bought units, left side","When your team is on the left of the score.",CO_BOUGHT_BLUE,&g_orders_incoming),
+    ST_TINT(ST_COLORS,0,"colors","bought_red","Bought units, right side","When your team is on the right of the score.",CO_BOUGHT_RED,&g_orders_incoming),
+    ST_TINT(ST_COLORS,"ARTILLERY","colors","salvo_own","Your artillery","The ring of your salvos. Its darker and lighter shades follow.",CO_SALVO_OWN,&g_artillery),
+    ST_TINT(ST_COLORS,0,"colors","salvo_ally","Allies' artillery","The ring of their salvos. Its darker and lighter shades follow.",CO_SALVO_ALLY,&g_artillery),
+    ST_TINT(ST_COLORS,"LINE OF SIGHT","colors","los_hidden","Hidden ground","The shading and the grid. Their strength is set under BATTLEFIELD.",CO_HIDDEN,&g_los_overlay),
+    ST_TINT(ST_COLORS,0,"colors","los_edge","Edge of sight","The line between seen and hidden ground.",CO_EDGE,&g_los_overlay),
+    ST_TINT(ST_COLORS,0,"colors","los_armor","Front armor cone","The FA layer.",CO_ARMOR,&g_los_overlay),
+    ST_TINT(ST_COLORS,0,"colors","los_supply","Resupply radius","Of supply units, with the WPN layer.",CO_RESUPPLY,&g_los_overlay),
 };
 #define ST_ROWS (sizeof g_st_rows/sizeof g_st_rows[0])
 
@@ -108,6 +135,7 @@ static const st_row g_st_rows[] = {
 #define ST_CONTROL 156   /* a row's buttons and slider, at least; up to ST_CONTROL_MAX where the page is wider */
 #define ST_CONTROL_MAX 250
 #define ST_VALUE  56     /* a number's value, left of them */
+#define ST_RESET  52     /* a colour's reset button */
 #define ST_BAR_W  12     /* the scroll bar, in the right margin */
 #define ST_LEAST_ROWS 5  /* the page is never so large that fewer show */
 
@@ -154,9 +182,9 @@ static int st_blocker(u32 i, int now)
 }
 
 /* A number's steps in order: how many, the k-th, and which is nearest to v. */
-static u32 st_steps(const st_row *r) { return r->listed ? r->listed : (r->hi-r->lo)/r->step+1; }
+static u32 st_steps(const st_row *r) { return r->kind == ST_COLOR ? CO_CELLS : r->listed ? r->listed : (r->hi-r->lo)/r->step+1; }
 static u32 st_step(const st_row *r, u32 k)
-{ u32 n = st_steps(r); if (k >= n) k = n-1; return r->listed ? r->list[k] : r->lo+k*r->step; }
+{ u32 n = st_steps(r); if (k >= n) k = n-1; return r->kind == ST_COLOR ? g_co_cells[k] : r->listed ? r->list[k] : r->lo+k*r->step; }
 static u32 st_step_near(const st_row *r, u32 v)
 {
     u32 best = 0, off = ~0u;
@@ -166,12 +194,13 @@ static u32 st_step_near(const st_row *r, u32 v)
     }
     return best;
 }
-static int st_slides(const st_row *r) { return r->kind != ST_TOGGLE && r->kind != ST_CHOICE; }
+static int st_slides(const st_row *r) { return r->kind != ST_TOGGLE && r->kind != ST_CHOICE && r->kind != ST_COLOR; }
 
 /* The next step from v upwards (dir 1) or downwards (-1); v itself at the end. */
 static u32 st_next(const st_row *r, u32 v, int dir)
 {
     if (r->kind == ST_TOGGLE) return !v;
+    if (r->kind == ST_COLOR) return g_co_default[r->value-g_co];      /* its one button puts the default back */
     if (r->listed) {
         if (dir > 0) { for (u32 i = 0; i < r->listed; i++) if (r->list[i] > v) return r->list[i]; }
         else for (u32 i = r->listed; i-- > 0;) if (r->list[i] < v) return r->list[i];
@@ -234,7 +263,8 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     if (y0+h > screen[3]) h = snap(screen[3]-y0);
     pl_set(l->body,x0,y0,x0+w,y0+h);
     float y = y0+st_px(l,ST_HEAD), pad = st_px(l,ST_PAD), rh = st_px(l,ST_ROW), in = st_px(l,4), bw = st_px(l,26);
-    float each = st_px(l,ST_SUB_W);
+    float each = st_px(l,ST_SUB_W), fits = (float)(int)((w-2*pad-(ST_SUBS-1)*in)/ST_SUBS);
+    if (each > fits) each = fits;
     for (int i = 0; i < ST_SUBS; i++) {
         float x = x0+pad+i*(each+in);
         pl_set(l->sub[i],x,y+st_px(l,6),x+each,y+st_px(l,ST_SUB_H));
@@ -265,7 +295,13 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
         if (g_st_rows[i].group) y += st_px(l,ST_GROUP);
         pl_set(l->row[i],x0+pad,y,x1,y+rh);
         if (g_st_rows[i].kind == ST_TOGGLE) pl_set(l->up[i],x1-cw,y+in,x1,y+rh-in);
-        else {
+        else if (g_st_rows[i].kind == ST_COLOR) {
+            /* whole pixels per cell, so that all are the same size */
+            float reset = x1-st_px(l,ST_RESET), cell = (float)(int)((reset-in-(x1-cw))/CO_COLUMNS), tall = (float)(int)((rh-in)/CO_SHADES);
+            float top = y+(float)(int)((rh-tall*CO_SHADES)/2);
+            pl_set(l->up[i],reset,y+in,x1,y+rh-in);
+            pl_set(l->track[i],reset-in-cell*CO_COLUMNS,top,reset-in,top+tall*CO_SHADES);
+        } else {
             pl_set(l->down[i],x1-cw,y+in,x1-cw+bw,y+rh-in);
             pl_set(l->up[i],x1-bw,y+in,x1,y+rh-in);
             if (st_slides(&g_st_rows[i])) pl_set(l->track[i],l->down[i][2]+in,y+in,l->up[i][0]-in,y+rh-in);
@@ -287,6 +323,15 @@ static u32 st_step_at(const st_layout *l, u32 i, float x)
     const float *t = l->track[i];
     float w = st_px(l,10), n = (float)(st_steps(&g_st_rows[i])-1), at = (x-t[0]-w/2)/(t[2]-t[0]-w)*n+.5f;
     return !(at > 0) ? 0 : at >= n ? (u32)n : (u32)at;
+}
+/* The cell of a colour row under the mouse, the nearest one when it was dragged out. */
+static u32 st_cell_at(const st_layout *l, u32 i, float x, float y)
+{
+    const float *t = l->track[i];
+    int column = (int)((x-t[0])/(t[2]-t[0])*CO_COLUMNS), shade = (int)((y-t[1])/(t[3]-t[1])*CO_SHADES);
+    column = x < t[0] ? 0 : column >= CO_COLUMNS ? CO_COLUMNS-1 : column;
+    shade = y < t[1] ? 0 : shade >= CO_SHADES ? CO_SHADES-1 : shade;
+    return (u32)(shade*CO_COLUMNS+column);
 }
 /* The scroll position with the thumb's middle at y. */
 static int st_scroll_at(const st_layout *l, float y)
@@ -343,6 +388,7 @@ static void st_number_text(sbuf *b, const st_row *r, u32 v)
 {
     if (r->kind == ST_TOGGLE) { sb_s(b,v ? "ON" : "OFF"); return; }
     if (r->kind == ST_CHOICE) { sb_s(b,r->names[v <= r->hi ? v : 0]); return; }
+    if (r->kind == ST_COLOR) { co_text(b,v); return; }
     if (!v && r->zero) { sb_s(b,r->zero); return; }
     if (r->kind == ST_THOUSANDTHS) { if (v%1000) sb_f(b,(float)v/1000,1); else sb_u(b,v/1000); sb_s(b,r->unit); return; }
     sb_u(b,v);
@@ -357,7 +403,7 @@ static void st_ini_text(sbuf *b, u32 i)
 {
     const st_row *r = &g_st_rows[i];
     u32 v = *st_value(i);
-    if (r->kind == ST_CHOICE) sb_s(b,r->ini[v <= r->hi ? v : 0]); else sb_u(b,v);
+    if (r->kind == ST_CHOICE) sb_s(b,r->ini[v <= r->hi ? v : 0]); else if (r->kind == ST_COLOR) co_text(b,v); else sb_u(b,v);
 }
 
 /* The line at the bottom: about the row under the mouse, or about the page. */
@@ -411,6 +457,32 @@ static u32 st_break(const pf_size *f, char *s, float width)
     return best;
 }
 
+/* A colour row: the colour, the cells with the chosen one framed, and RESET while it is not the default. */
+static void st_draw_color(pdraw *d, const st_layout *l, u32 i, u32 v, int hover, int held, u32 held_cell, int off)
+{
+    const st_row *r = &g_st_rows[i];
+    const float *g = l->track[i], *up = l->up[i];
+    float t = snap(l->s) < 1 ? 1 : snap(l->s), w = (g[2]-g[0])/CO_COLUMNS, h = (g[3]-g[1])/CO_SHADES;
+    const pf_size *small = pf_pick(11*l->s);
+    if (held) v = st_step(r,held_cell);
+    float x1 = g[0]-st_px(l,ST_PAD)/2, x0 = x1-st_px(l,ST_VALUE-ST_PAD);
+    pd_rect(d,x0,g[1],x1,g[3],v << 8 | 0xFF);
+    pd_frame(d,x0,g[1],x1,g[3],t,off ? PL_OFF : PL_EDGE);
+    int chosen = -1;
+    for (u32 k = 0; k < CO_CELLS; k++) {
+        float x = g[0]+w*(float)(k%CO_COLUMNS), y = g[1]+h*(float)(k/CO_COLUMNS);
+        pd_rect(d,x,y,x+w,y+h,g_co_cells[k] << 8 | 0xFF);
+        if (g_co_cells[k] == v) chosen = (int)k;
+    }
+    if (chosen >= 0) {      /* dark around light, to be seen on every colour */
+        float x = g[0]+w*(float)(chosen%CO_COLUMNS), y = g[1]+h*(float)(chosen/CO_COLUMNS);
+        pd_frame(d,x-t,y-t,x+w+t,y+h+t,t,0x000000FF);
+        pd_frame(d,x,y,x+w,y+h,t,0xFFFFFFFF);
+    }
+    int changed = *r->value != st_next(r,v,1);
+    st_button(d,small,up,"RESET",t,0,changed && hover == ST_UP0+(int)i,changed ? PL_TEXT : PL_OFF);
+}
+
 /* hover: st_hit's; row: the row under the mouse or -1, whose hint is shown; unsaved: dui.ini could not be written. drag: the
  * slider (or ST_SCROLL) being dragged, and to which step. */
 static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsaved, int drag, u32 drag_step)
@@ -438,7 +510,8 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             if ((int)i == row) pd_rect(d,q[0]-pad/2,q[1],q[2]+pad/2,q[3],PL_HEAD);
             const float *up = l->up[i], *down = l->down[i];
             int slides = st_slides(r);
-            float room = (r->kind == ST_TOGGLE ? up[0] : down[0])-q[0]-pad-(slides ? st_px(l,ST_VALUE) : 0);
+            int color = r->kind == ST_COLOR;
+            float room = (r->kind == ST_TOGGLE ? up[0] : color ? l->track[i][0] : down[0])-q[0]-pad-(slides || color ? st_px(l,ST_VALUE) : 0);
             if (st_pending(i)) {
                 float w = pl_text_w(small,ST_LATER);
                 pd_text(d,small,q[0]+room-w,pl_base(small,q[1],q[3]),ST_LATER,GP_BLOCK_30);
@@ -448,6 +521,7 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             sbuf b2 = SBUF(24);
             st_value_text(&b2,i);
             if (r->kind == ST_TOGGLE) { st_button(d,text,up,b2.b,t,v != 0,hover == ST_UP0+(int)i,v ? PL_TEXT : PL_MUTE); continue; }
+            if (color) { st_draw_color(d,l,i,v,hover,drag == ST_TRACK0+(int)i,drag_step,off); continue; }
             int choice = r->kind == ST_CHOICE;
             st_button(d,text,down,choice ? "<" : "-",t,0,hover == ST_DOWN0+(int)i,PL_TEXT);
             st_button(d,text,up,choice ? ">" : "+",t,0,hover == ST_UP0+(int)i,PL_TEXT);

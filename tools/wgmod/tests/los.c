@@ -72,7 +72,8 @@ static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (vo
 static int g_los_overlay;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_check, g_los_sweep, g_los_alt_double_tap;
-static int g_artillery;
+static int g_artillery, g_los_true_colours;
+static u32 g_salvo_text_size = 100, g_salvo_text_scaling = 100;
 static int g_orders, g_orders_always, g_orders_incoming;
 static u32 g_orders_always_opacity = 100;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
@@ -3766,6 +3767,56 @@ static void check_height_reuse(void)
     g_los_battle = (u8 *)g_los_battle-4;
 }
 
+/* The game's line shader, from its OpenGL build (pc/shader/v34/opengl.shc): what a vertex puts out, before blending as
+ * out+ground*(1-alpha). Away from edges U and V do not change over a pixel, so both derivatives are at their least. */
+static float unit(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+static void line_shader(const los_mesh_vertex *v, float out[4])
+{
+    float x = v->u*7.69231e-5f, style = v->width, d = .0001f, c[4] = {(v->colour >> 16 & 255)/255.f,(v->colour >> 8 & 255)/255.f,(v->colour & 255)/255.f,(v->colour >> 24)/255.f};
+    float stripe = unit((unit(-1.16667f+3.33333f*(v->v+.5f*d))-unit(-1.16667f+3.33333f*(v->v-.5f*d)))/(3.33333f*d));
+    float f = 2*x-.5f; f -= (float)(int)f;
+    float dash = unit((unit(1.66667f-6.66667f*(f+.5f*d))-unit(1.66667f-6.66667f*(f-.5f*d)))/(-6.66667f*d));
+    for (u32 i = 0; i < 4; i++) out[i] = c[i]*c[3]*stripe*.5f*unit(x)*(1-style)+c[i]*dash*stripe*style;
+}
+static void check_true_colours(void)
+{
+    los_mesh_vertex v; float out[4];
+    g_los_true_colours = 1;
+    los_mesh_point(&v,1,2,3,0xC07A3D9C); line_shader(&v,out);      /* violet: its own light, and all of its alpha */
+    CHECK(los_close(out[3],0xC0/255.f,.01f));
+    static const float light[3] = {.1975f,.0430f,.3393f};           /* (channel/255)^2.2 */
+    for (u32 i = 0; i < 3; i++) { float want = light[i]*LOS_LIGHT*0xC0/255.f; CHECK(los_close(out[i],want,.006f)); }
+    los_mesh_point(&v,0,0,0,0xFFFF0000); line_shader(&v,out); CHECK(los_close(out[0],LOS_LIGHT,.01f) && !out[1] && !out[2] && los_close(out[3],1,.01f));
+    los_mesh_point(&v,0,0,0,0x007A3D9C); CHECK(!v.colour);         /* a soft edge's clear side */
+    /* the same colour again as a caption's: brighter, and white too */
+    u32 line, text;
+    los_mesh_point(&v,0,0,0,0xFF7A3D9C); line = v.colour;
+    g_los_text = 1; los_mesh_point(&v,0,0,0,0xFF7A3D9C); text = v.colour;
+    CHECK((text & 255) > (line & 255)*3/2);
+    los_mesh_point(&v,0,0,0,0xFFFFFFFF); line_shader(&v,out); CHECK(los_close(out[0],LOS_TEXT_LIGHT,.01f) && los_close(out[3],1,.01f));
+    g_los_text = 0; los_mesh_point(&v,0,0,0,0xFF7A3D9C); CHECK(v.colour == line);
+    /* white, and everything with the switch off: as before */
+    los_mesh_point(&v,0,0,0,0xA0FFFFFF); CHECK(v.colour == 0xA0FFFFFF && v.u == 13000 && !v.width);
+    g_los_true_colours = 0; los_mesh_point(&v,0,0,0,0xC07A3D9C); CHECK(v.colour == 0xC07A3D9C && v.u == 13000 && !v.width);
+    line_shader(&v,out); CHECK(los_close(out[3],.5f*0xC0*0xC0/65025.f,.01f));
+}
+
+/* White stands for the player's colours of hidden ground and its edge, in the recorded mesh and in the moving picture; a ribbon's white
+ * is white, and so is no ring's. */
+static void check_tint(void)
+{
+    g_co[CO_HIDDEN] = 0x123456; g_co[CO_EDGE] = 0x654321;
+    CHECK(los_layer_tint(0x30FFFFFF,los_layer_white(LOS_DRAW_FILL)) == 0x30123456 && los_layer_tint(0xA0FFFFFF,los_layer_white(LOS_DRAW_GRID)) == 0xA0123456);
+    CHECK(los_layer_tint(0xFFFFFFFF,los_layer_white(LOS_DRAW_STROKE)) == 0xFF654321);
+    for (u32 i = 0; i < 5; i++) for (u32 mode = LOS_MODE_SPOTTING; mode <= LOS_MODE_EXPOSURE; mode++) {
+        u32 ring = los_detection_colour(mode,i);
+        CHECK(los_layer_tint(ring,0x654321) == ring);
+    }
+    los_soft_begin(batch,0,LOS_DRAW_STROKE); CHECK(g_los_soft_out.white == 0x654321);
+    los_ribbon_begin(batch,los_units_per_metre()); CHECK(g_los_soft_out.white == 0xFFFFFF);
+    g_co[CO_HIDDEN] = g_co_default[CO_HIDDEN]; g_co[CO_EDGE] = g_co_default[CO_EDGE];
+}
+
 /* A recorded mesh is replayed until something it was made of changes, and leaves out what the camera cannot see. */
 static void check_recorded_mesh(void)
 {
@@ -3948,6 +3999,8 @@ static int los_test_main(void)
     g_los_vector_free = ground_free; g_los_allocator = ground_allocator; g_los_allocator_free = ground_allocator_free;
     check_extra_features();
     check_supply_radius();
+    check_true_colours();
+    check_tint();
     check_garrison();
     los_ground_context context;
     CHECK(los_ground_prepare(&context,shooter,0,LOS_MODE_SPOTTING) && context.range == 13000 && context.eye[2] == 520);

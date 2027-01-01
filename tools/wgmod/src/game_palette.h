@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
 /* The game's olive HUD palette                                                                      */
 /*
- * Every colour the mod draws comes from here: the in-game HUD's olive theme, TUIWargame2CockpitStyleGuide #76 in
+ * Every colour the mod draws comes from here (what is on the ground by default: the player can pick others, colors.h): the in-game HUD's olive theme, TUIWargame2CockpitStyleGuide #76 in
  * pc\ndf\patchable\ui\components.ndfbin (MainStyleGuides[0] of TUIWargame2InGameResources #2204; #326 is a
  * blue-grey variant we don't use). Values are copied unchanged, alpha included, as 0xRRGGBBAA (the UI drawer's
  * order; GP_ARGB converts for the LoS meshes, whose vertices are 0xAARRGGBB). Generated from an ndf-dump of

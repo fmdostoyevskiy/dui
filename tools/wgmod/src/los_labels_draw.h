@@ -27,14 +27,17 @@ static int los_overlay_label_glyph(void *batch, const los_overlay_point *corners
                                    u32 rgb, float lift, u32 *quads)
 {
     float left = pen+glyph->x*k, top = baseline+glyph->y*k;
-    for (u32 y = 0; y < glyph->h; y++) {
+    int drawn = 1;
+    g_los_text = 1;
+    for (u32 y = 0; y < glyph->h && drawn; y++) {
         const u8 *row = data+glyph->off+y*((glyph->w+1u)/2);
         u32 from, to = 0, coverage;
-        while ((coverage = glyph_run(row,glyph->w,&from,&to)))
-            if (!los_overlay_label_rect(batch,corners,width,left+from*k,top+y*k,left+to*k,top+(y+1)*k,
-                    ((coverage*17) << 24) | rgb,lift,quads)) return 0;
+        while (drawn && (coverage = glyph_run(row,glyph->w,&from,&to)))
+            drawn = los_overlay_label_rect(batch,corners,width,left+from*k,top+y*k,left+to*k,top+(y+1)*k,
+                    ((coverage*17) << 24) | rgb,lift,quads);
     }
-    return 1;
+    g_los_text = 0;
+    return drawn;
 }
 
 /* One caption on its four ground corners: the dark plate, then the text in rgb. */

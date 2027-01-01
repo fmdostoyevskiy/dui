@@ -48,7 +48,8 @@ static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (vo
 static int g_los_overlay = 1;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_check, g_los_sweep, g_los_alt_double_tap;
-static int g_artillery;
+static int g_artillery, g_los_true_colours;
+static u32 g_salvo_text_size = 100, g_salvo_text_scaling = 100;
 static int g_orders = 1, g_orders_always, g_orders_incoming = 1;
 static u32 g_orders_always_opacity = 100;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
@@ -318,6 +319,100 @@ static u32 gaps(const od_frame *f, const od_strip *s)
 /* Centre of a ring strip. */
 static float ring_radius(const od_frame *f, const od_strip *s, float x, float y)
 { return od_length(centre(f,s,0,0)-x,centre(f,s,0,1)-y); }
+
+/* A camera `metres` away from the origin, looking at it 40 degrees down, on a 1920x1080 screen. */
+static void look_from(float metres)
+{
+    const float s = .6428f, c = .7660f, up[3] = {0,-s,c}, on[3] = {0,-c,-s}, o[3] = {0,0,terrain(0,0)};
+    float d = metres*g_od_units, eye[3] = {0,c*d,o[2]+s*d}, m[16] = {0};
+    for (u32 i = 0; i < 3; i++) { m[i*4] = i ? 0 : 1.5f*1080/1920; m[i*4+1] = up[i]*1.5f; m[i*4+2] = on[i]*.99f; m[i*4+3] = on[i]; }
+    for (u32 j = 0; j < 4; j++) m[12+j] = -(eye[0]*m[j]+eye[1]*m[4+j]+eye[2]*m[8+j]);
+    view_set_screen(1920,1080); view_set_camera(m,tick);
+}
+/* An ally's salvo at the origin: three captions under the ring, the name over it. Until all ground heights are known. */
+static od_frame ring_frame;
+static const od_frame *ring_marker(void)
+{
+    static ar_marker m; static ar_layout l;
+    memset(&m,0,sizeof m); memset(&l,0,sizeof l);
+    m.he = 12; m.aim[2] = terrain(0,0); memcpy(m.tag,"Ally",4); l.total = 24; l.remaining = 9; l.pieces = 1; l.track[0][1] = 360;
+    for (u32 i = 0; i < 20; i++) {
+        memset(&ring_frame.h,0,sizeof ring_frame.h); g_od_queries = 0;
+        view_lens_get(&g_od_lens,tick);
+        ar_emit(&ring_frame,&m,&l,120*g_od_units,0);
+    }
+    return &ring_frame;
+}
+static float caption_px(const los_overlay_point *c, const char *s) { return view_screen_distance(c[0].position,c[2].position,tick)/los_overlay_label_width(s)*14; }
+static void captions_test(void)
+{
+    static const float from[] = {300,1000,3000,6000,10000};
+    float band_before = 0;
+    g_salvo_text_size = g_salvo_text_scaling = 100;
+    for (u32 i = 0; i < sizeof from/sizeof from[0]; i++) {
+        look_from(from[i]);
+        const od_frame *f = ring_marker();
+        CHECK(f->h.texts == 4);
+        for (u32 k = 0; k < f->h.texts; k++) {
+            const od_text *t = &f->text[k];
+            float wide = caption_px(t->c,t->s), high = view_screen_distance(t->c[0].position,t->c[1].position,tick)/LOS_OVERLAY_LABEL_HEIGHT*14;
+            for (u32 e = 0; e < 4; e++) CHECK(t->c[e].state == 1);
+            /* the name, over the ring, lies further away than the ring's middle */
+            CHECK(wide > AR_TEXT_PX*.9f && high > AR_TEXT_PX*(k == 3 ? .7f : .85f) && (i < 2 || (wide < AR_TEXT_PX*1.35f && high < wide*1.3f)));
+            if (k && k < 3) CHECK(t->c[0].position[1] >= f->text[k-1].c[1].position[1]-1);      /* none covers another */
+        }
+        CHECK(f->text[3].c[1].position[1] < -120*g_od_units && f->text[0].c[0].position[1] > 120*g_od_units);
+        const od_strip *band = &f->strip[0];
+        const float *in = f->p[band->start].position, *out = f->p[band->start+1].position;
+        float width = od_length(out[0]-in[0],out[1]-in[1]);
+        CHECK(width >= band_before && od_length(in[0],in[1]) >= 120*g_od_units && od_length(in[0],in[1]) < 200*g_od_units);
+        band_before = width;
+    }
+    /* size and scaling: from 3 km, in pixels */
+    static const u32 settings[][2] = {{100,0},{100,50},{100,100},{200,100},{50,100},{200,0}};
+    float seen[6];
+    for (u32 i = 0; i < 6; i++) {
+        g_salvo_text_size = settings[i][0]; g_salvo_text_scaling = settings[i][1];
+        look_from(3000);
+        const od_text *t = &ring_marker()->text[0];
+        los_overlay_point c[4]; ar_refit(t,c,tick);
+        seen[i] = caption_px(c,t->s);
+    }
+    CHECK(seen[1] > seen[0]*1.2f && seen[2] > seen[1]*1.2f && seen[2] > 17);
+    CHECK(los_close(seen[3],seen[2]*2,seen[2]*.35f) && los_close(seen[4],seen[2]/2,seen[2]*.15f) && los_close(seen[5],seen[0]*2,.3f));
+    /* Zooming a little each frame, laid out anew only now and then: the text changes as little as the view does, and keeps to
+     * its side of the ring, also when the ring has gone along with its target since. */
+    g_salvo_text_size = 120;
+    for (g_salvo_text_scaling = 50; g_salvo_text_scaling <= 100; g_salvo_text_scaling += 50) {
+        float last = 0;
+        u32 frame = 0;
+        for (float metres = 400; metres < 9000; metres *= 1.004f, frame++) {
+            look_from(metres);
+            if (frame%6 == 0) ring_marker();
+            for (u32 k = 0; k < 4; k += 3) {
+                od_text t = ring_frame.text[k];
+                los_overlay_point c[4], gone[4];
+                ar_refit(&t,c,tick);
+                CHECK(k ? c[1].position[1] < t.fit.edge : c[0].position[1] > t.fit.edge);
+                if (!k) { float px = caption_px(c,t.s); if (last > 0) CHECK(px > last*.975f && px < last*1.025f); last = px; }
+                for (u32 e = 0; e < 4; e++) t.c[e].position[0] += 50;
+                t.fit.at[0] += 50; ar_refit(&t,gone,tick);
+                for (u32 e = 0; e < 4; e++) CHECK(los_close(gone[e].position[0]-c[e].position[0],50,1.5f) && los_close(gone[e].position[1],c[e].position[1],1.5f));
+            }
+        }
+    }
+    g_view_eye_set = 0; g_view_screen[0] = g_view_screen[1] = 0;
+    /* The ring's states can be told apart as they come out on the ground, for any colour picked. */
+    g_los_true_colours = 1;
+    for (u32 i = 0; i < CO_CELLS+2; i++) {
+        g_co[CO_SALVO_OWN] = i < CO_CELLS ? g_co_cells[i] : g_co_default[CO_SALVO_OWN];
+        ar_shades s = ar_ring_shades(i != CO_CELLS);
+        float base = co_light(s.base)*.8f, aim = co_light(s.aim), air = co_light(s.light);
+        CHECK(aim > base*4 && air > aim*1.25f && air-aim > .15f);
+    }
+    g_los_true_colours = 0;
+    CHECK(ar_ring_shades(1).aim == GP_ARGB(GP_PLAYER_SELF) && ar_ring_shades(0).base == GP_ARGB(GP_PLAYER_ALLY_DARK));
+}
 
 static int orders_test_main(void)
 {
@@ -875,10 +970,10 @@ static int orders_test_main(void)
         for (u32 i = 0; i < 4; i++) refresh();
         const od_frame *p = published();
         CHECK(p->h.strips == 2 && p->h.orders == 2);
-        CHECK(p->strip[0].colour == (OD_ALPHA_CURRENT << 24 | IN_BLUE) && gaps(p,&p->strip[0]) > 3 && strip_known(p,&p->strip[0]));
+        CHECK(p->strip[0].colour == co_argb(OD_ALPHA_CURRENT,CO_BOUGHT_BLUE) && gaps(p,&p->strip[0]) > 3 && strip_known(p,&p->strip[0]));
         CHECK(los_close(centre(p,&p->strip[0],0,0),-300,.01f) && los_close(p->p[p->strip[1].start+2].position[0],200,.01f));
         g_in_side = 1; refresh();
-        CHECK(p->strip[0].colour == (OD_ALPHA_CURRENT << 24 | IN_RED));
+        CHECK(p->strip[0].colour == co_argb(OD_ALPHA_CURRENT,CO_BOUGHT_RED));
         g_in_side = -1;
         /* Its units' own orders wait until they are there; another stack's do not. */
         *(u32 *)(company[0]+0x10) = STACK;
@@ -1116,6 +1211,7 @@ static int orders_test_main(void)
     g_orders = 1; g_artillery = 0; render();
     CHECK(quads_submitted == 1 && submitted_colour(0xFF445566u));
 
+    captions_test();
     if (failed) { printf("orders regression tests FAILED at line %d\n",failed); return 1; }
     /* The next match can have its world at the same address: a sim clock that went back forgets the old one. */
     {
@@ -1138,7 +1234,7 @@ static int orders_test_main(void)
         CHECK(ar_evict() == 2);
         memset(g_ar_markers,0,sizeof g_ar_markers);
     }
-    puts("orders: route, WARNO looks per order, Shift queue, ownership, target sight, height cache, fade, always shown and submission pass");
+    puts("orders: route, WARNO looks per order, Shift queue, ownership, target sight, height cache, fade, always shown, salvo captions and submission pass");
     return 0;
 }
 

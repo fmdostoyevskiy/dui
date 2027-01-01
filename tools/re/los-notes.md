@@ -418,6 +418,26 @@ No original Fire Pos. renderer hook is needed. Every required query/task entry i
 installation; the guard table is in `src/los.h`. The renderer and IA lifetimes follow the game's pattern,
 but native Windows Alt-only, movement, and match exit/restart validation is still pending.
 
+## Colours
+
+Taken over from DUI-karolcha-edition (0cb5ebe) on 2026-12-31: the readings, the model and the screenshots are that fork's, not checked
+again here. Our two render tasks still draw everything twice a frame, which is the "two layers" below.
+
+Read from the game's shader caches (`pc\shader\v34\*.shc` in `ZZ_Win.dat`; `opengl.shc` unpacks to GLSL source; read 2027-01-01).
+The DirectX caches were not disassembled; the same `.cg` files are taken to be behind them.
+
+- `ShaderDescriptorLoS` (`LoS.cg`): blend One/InvSrcAlpha, no depth test. With c, a the vertex colour and style = the vertex's `width`:
+  solid (0) gives rgb `c*a*0.5*sat(U/13000)`, alpha `a*a*0.5*sat(U/13000)`; dashed (1) gives rgb `c*dash`, alpha `a*dash`, where
+  the dash is full while `fract(2*U/13000-0.5)` is between 0.10 and 0.25. Both are times the stripe across V.
+- The colour is not raised to 2.2 first, as other vertex shaders there do.
+- Post processing: exposure K = MiddleGray/adapted luminance, Reinhard by luminance with WhiteLuminance, Desaturation, OverlayColor,
+  DominantColor by DominantColorProp, Gamma on luminance, Brightness, then 1/2.2. Values by time of day: `TPostProcess` in
+  `nonpatchable\system3d\graphics.ndfbin` (`RD_morning_PostProcess`...). K is only on the GPU.
+- Check, two layers as drawn then: red at alpha C0 comes out (255,146,116) with `RD_morning`, K 5.7; the screenshot has (252,148,116).
+  Violet with `RD_morning_cloud`, K 2.1: (251,204,233) against (252,205,236). K and the time of day were fitted.
+- The game's own overlays undo the post processing in `MaterialInterface2D_BlendOverlay_CompensatePostprocess`, with K taken as 1.
+- `LOS_LIGHT` 0.3 had the least mean error over the seven RD presets and K 2 to 8 in that model.
+
 ## Front armor cone
 
 Static checks of the supplied build131544 installation confirm a90-degree total

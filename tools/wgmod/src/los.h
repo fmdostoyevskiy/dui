@@ -18,6 +18,7 @@ enum { LOS_MODE_NONE, LOS_MODE_SPOTTING, LOS_MODE_EXPOSURE };
 #include "util.h"
 #include "sim_modules.h"
 #include "game_palette.h"
+#include "colors.h"
 #include "los_controls.h"
 #include "view.h"
 #include "los_battle.h"

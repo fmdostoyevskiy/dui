@@ -72,14 +72,14 @@ static void los_render_extras(void *batch)
     los_extras_step(frame,centre);
     los_ribbon_begin(batch,h->units);
     if (h->armor) {
-        if (!los_extras_draw_strip(frame,0,25,0xFFFFFFFFu,0) ||
-            !los_extras_draw_strip(frame,50,9,0xFFFFFFFFu,0) ||
-            !los_extras_draw_strip(frame,68,9,0xFFFFFFFFu,0)) goto done;
+        if (!los_extras_draw_strip(frame,0,25,co_argb(0xFF,CO_ARMOR),0) ||
+            !los_extras_draw_strip(frame,50,9,co_argb(0xFF,CO_ARMOR),0) ||
+            !los_extras_draw_strip(frame,68,9,co_argb(0xFF,CO_ARMOR),0)) goto done;
     }
     for (u32 i = 0; i < h->count; i++) {
         u32 start = los_extras_ring_base(h)+i*LOS_EXTRA_RING_POINTS;
         if (!los_extras_draw_strip(frame,start,LOS_EXTRA_SEGMENTS+1,
-                i < h->supply ? 0xFF000000u | (GP_BLOCK_30 >> 8) : los_weapon_ring_colour(&h->rings[i]),
+                i < h->supply ? co_argb(0xFF,CO_RESUPPLY) : los_weapon_ring_colour(&h->rings[i]),
                 h->rings[i].minimum)) goto done;
     }
     if (!los_soft_flush()) goto done;

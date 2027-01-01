@@ -33,6 +33,7 @@ static struct {
 static struct {
     void *batch; const float *camera;
     float eye[3], pull;                  /* los_pull */
+    u32 white;                           /* what white stands for: los_layer_white */
     u32 points, quads, flushes;
     float at[LOS_SOFT_POINTS][3]; u32 colour[LOS_SOFT_POINTS];
     u8 quad[LOS_BATCH_QUADS][4];
@@ -55,7 +56,7 @@ static int los_soft_flush(void)
         for (u32 i = 0; i < points; i++) {
             float p[3] = {g_los_soft_out.at[i][0],g_los_soft_out.at[i][1],g_los_soft_out.at[i][2]+26};
             los_pulled(p,g_los_soft_out.eye,g_los_soft_out.pull);
-            los_mesh_point(v++,p[0],p[1],p[2],g_los_soft_out.colour[i]);
+            los_mesh_point(v++,p[0],p[1],p[2],los_layer_tint(g_los_soft_out.colour[i],g_los_soft_out.white));
         }
         for (u32 i = 0; i < quads; i++) los_mesh_quad_corners(&allocation,i,g_los_soft_out.quad[i]);
     }
@@ -70,7 +71,7 @@ static int los_soft_room(u32 points, u32 quads)
 static void los_soft_begin(void *batch, const float *camera, int pass)
 {
     g_los_soft_out.batch = batch; g_los_soft_out.points = g_los_soft_out.quads = 0; g_los_soft_out.camera = camera;
-    g_los_soft_out.pull = los_pull(pass,g_los_soft_out.eye);
+    g_los_soft_out.pull = los_pull(pass,g_los_soft_out.eye); g_los_soft_out.white = los_layer_white((u32)pass);
 }
 
 static u32 los_soft_colour(float alpha) { return (u32)(alpha*255+.5f) << 24 | 0xFFFFFF; }

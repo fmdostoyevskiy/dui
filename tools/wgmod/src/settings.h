@@ -179,7 +179,7 @@ static void st_drag(float x, float y, int held, int release)
     if (bar ? !g_st.l.scrolls : !(g_st.l.track[row][2] > 0)) { g_st.drag = 0; return; }     /* no longer there */
     if (!held && !release) return;
     if (bar) { g_st.scroll[g_st.sub] = st_scroll_at(&g_st.l,y); st_lay_out(); }
-    else { g_st.drag_step = st_step_at(&g_st.l,row,x); g_st.row = (int)row; }
+    else { g_st.drag_step = g_st_rows[row].kind == ST_COLOR ? st_cell_at(&g_st.l,row,x,y) : st_step_at(&g_st.l,row,x); g_st.row = (int)row; }
     if (!release) return;
     g_st.drag = 0;
     if (!bar && st_slide(row,g_st.drag_step) >= 0) st_save((int)row);

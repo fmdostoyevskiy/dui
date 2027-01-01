@@ -134,6 +134,11 @@ static u32 los_fade_colour(u32 colour, float part, int leaving)
     return (u32)(now*255+.5f) << 24 | (colour & 0xFFFFFF);
 }
 
+/* Hidden ground, its grid and the boundary are recorded in white, which stands for the player's own colours (colors.h): put in
+ * when drawn, so a change needs no new mesh. The detection rings, drawn as the boundary is, are never white. */
+static u32 los_layer_white(u32 pass) { return g_co[pass == LOS_DRAW_STROKE ? CO_EDGE : CO_HIDDEN] & 0xFFFFFF; }
+static u32 los_layer_tint(u32 colour, u32 white) { return (colour & 0xFFFFFF) == 0xFFFFFF ? (colour & 0xFF000000u) | white : colour; }
+
 /* Exchange lock held: the back set belongs to the frame being published. */
 static void los_sets_publish(const los_overlay_header *h)
 {

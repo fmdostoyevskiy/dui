@@ -137,7 +137,12 @@ enum { OD_NONE, OD_MOVE, OD_QUICK_MOVE, OD_REVERSE, OD_HUNT, OD_ATTACK, OD_UNLOA
 typedef struct { u32 start, pairs, colour, lead; float half, px; unsigned short from, to; u8 air, caps; } od_strip;
 typedef struct { wg_glide way; float base[2]; } od_follow;      /* base: where it was when the strips were laid out */
 typedef struct { u32 tick, strips, next, sequence, texts, orders, follows; } od_header;   /* strips [0,orders) are orders', the rest artillery's */
-typedef struct { los_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; } od_text;
+/* How a caption is sized. base: world units per layout unit (the layout is the 14 px font's) before it grows; size: percent, in
+ * base already; scaling: percent of the growth that it takes to stay readable, 0 leaves it a fixed size on the ground.
+ * edge: how far from the marker's centre the text starts, which its growth leaves alone. */
+typedef struct { float at[3], axes[4], base, edge; u32 size, scaling; } ar_caption;
+/* px, tall: what c was laid out with (artillery.h). */
+typedef struct { los_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; float px, tall; ar_caption fit; } od_text;
 typedef struct {
     od_header h;
     od_strip strip[OD_MAX_STRIPS];
@@ -268,14 +273,14 @@ static int od_aim_point(u32 target, u32 team, float out[3], u32 *unit_target)
     return 1;
 }
 
-/* Each order's look, from WARNO's OrderDisplay.ndf (TOrderDisplayDrawInfo per EOrderType). Colours are the nearest
+/* Each order's look, from WARNO's OrderDisplay.ndf (TOrderDisplayDrawInfo per EOrderType). The default colours are the nearest
  * game_palette.h entries to WARNO's: light blue (128,187,255) cyan, quick move's dark blue (0,119,255) the palette's
  * steel blue, reverse dark violet, not from
  * the palette (WARNO's very light blue was hard to tell from a move's cyan), hunt's orange (255,153,51) orange, attack
  * red (240,0,0) red, unload green (150,209,79) green, load light green (204,255,153) the HUD's pale green, evacuate
  * gold (255,204,0) gold. WARNO's purple for an order it has no entry for is not in the palette: gray. */
 typedef struct {
-    u32 rgb;
+    u32 color;          /* CO_*: colors.h */
     u8 line;            /* a line from where the order starts (WARNO: ColorLineStart/End given) */
     u8 arrow;           /* 1 an arrowhead at its end, 2 reversed (ReverseArrow), OD_REVERSE_HEADS of them */
     u8 route;           /* the current order follows the unit's planned route (DisplayWaypoints) */
@@ -286,17 +291,17 @@ typedef struct {
     u8 radius;          /* CircleDestinationRadius in thousands */
 } od_look;
 static const od_look g_od_looks[OD_STYLES] = {
-    [OD_MOVE]       = {GP_TEXT_9 >> 8,   1,1,1,0, 50,  0,0,2},
-    [OD_QUICK_MOVE] = {GP_BLOCK_14 >> 8, 1,1,1,0, 50,  0,0,2},
-    [OD_REVERSE]    = {GP_VIOLET >> 8,    1,2,1,0, 50,  0,0,2},
-    [OD_HUNT]       = {GP_TEXT_3 >> 8,   1,1,1,1, 50,  0,0,2},
-    [OD_ATTACK]     = {GP_TEXT_11 >> 8,  1,0,0,0, 50,180,0,2},
-    [OD_UNLOAD]     = {GP_TEXT_12 >> 8,  1,0,1,0, 50,160,0,2},   /* in place: the circle alone */
-    [OD_LOAD]       = {GP_TEXT_0 >> 8,   1,0,1,0, 50,225,1,2},
-    [OD_ALTITUDE]   = {GP_TEXT_9 >> 8,   1,0,1,0, 50,220,0,3},
-    [OD_EVACUATE]   = {GP_TEXT_20 >> 8,  0,0,0,0,  0,160,0,4},
-    [OD_SUPPLY]     = {GP_BLOCK_30 >> 8, 1,1,1,0, 50,  0,0,2},   /* WARNO's move look, in the game's supply yellow */
-    [OD_OTHER]      = {GP_TEXT_4 >> 8,   1,1,1,0, 50,  0,0,2},
+    [OD_MOVE]       = {CO_MOVE,     1,1,1,0, 50,  0,0,2},
+    [OD_QUICK_MOVE] = {CO_FAST,     1,1,1,0, 50,  0,0,2},
+    [OD_REVERSE]    = {CO_REVERSE,  1,2,1,0, 50,  0,0,2},
+    [OD_HUNT]       = {CO_HUNT,     1,1,1,1, 50,  0,0,2},
+    [OD_ATTACK]     = {CO_ATTACK,   1,0,0,0, 50,180,0,2},
+    [OD_UNLOAD]     = {CO_UNLOAD,   1,0,1,0, 50,160,0,2},   /* in place: the circle alone */
+    [OD_LOAD]       = {CO_LOAD,     1,0,1,0, 50,225,1,2},
+    [OD_ALTITUDE]   = {CO_ALTITUDE, 1,0,1,0, 50,220,0,3},
+    [OD_EVACUATE]   = {CO_EVACUATE, 0,0,0,0,  0,160,0,4},
+    [OD_SUPPLY]     = {CO_SUPPLY,   1,1,1,0, 50,  0,0,2},   /* WARNO's move look, in the game's supply yellow */
+    [OD_OTHER]      = {CO_OTHER,    1,1,1,0, 50,  0,0,2},
 };
 
 /* Token -> style, and its name for the log. WARNO draws SupplyUnit as a move and has no entry for AskForSupply or
@@ -770,7 +775,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
         od_log_once(OD_DIAG_PLACE,"dui: orders: a queued order without parameters goes to its slot or click point\n");
     }
     else return 0;
-    u32 colour = alpha << 24 | look->rgb, n = 0;
+    u32 colour = co_argb(alpha,look->color), n = 0;
     /* The land handler keeps the last move's route after it ends: an order in place has none of its own. */
     if (look->line && o->current && look->route && !in_place) n = od_route(id,end,goal,path);
     if (!n) {
@@ -794,7 +799,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
         od_log_once(OD_DIAG_DRAWN,"dui: orders: order line drawn\n");
         if (capped) {
             u32 a = cap_alpha*marker->circle_alpha/OD_WARNO_ALPHA;
-            od_emit_ring(f,last[0],last[1],base_z,cap_radius,(a > 255 ? 255 : a) << 24 | marker->rgb);
+            od_emit_ring(f,last[0],last[1],base_z,cap_radius,co_argb(a > 255 ? 255 : a,marker->color));
             od_log_once(OD_DIAG_MARKER,"dui: orders: a queued unload/evacuate ends the line before it\n");
         }
     }
@@ -802,7 +807,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
         /* An unload with somewhere to go is WARNO's UnloadAtPosition, whose circle is stronger (225). */
         u32 circle = look->circle_alpha == 160 && style == OD_UNLOAD && away ? 225 : look->circle_alpha;
         u32 a = alpha*circle/OD_WARNO_ALPHA;
-        u32 rc = (a > 255 ? 255 : a) << 24 | look->rgb;
+        u32 rc = co_argb(a > 255 ? 255 : a,look->color);
         float radius = OD_RING_M*(float)look->radius/2;
         if (look->circle_start && away) {
             od_emit_ring(f,end[0],end[1],base_z,radius,rc);
@@ -1300,6 +1305,7 @@ static int od_draw_strip(const od_frame *f, const od_strip *s)
 /* Render thread, in the LoS render task: draw the newest published lines, queued legs under current ones. */
 static void od_render(void *batch)
 {
+    g_los_text = 0;     /* a fault may have left it on */
     if ((!g_orders && !g_artillery) || !los_render_enter()) return;
     od_frame *f = &g_od_render;
     /* A busy exchange keeps this thread's previous copy, as los_render_overlay. */
@@ -1340,7 +1346,7 @@ static void od_render(void *batch)
                     float at[3], off[2];
                     text = f->text[i];
                     if (od_followed(f,text.to,at,off))
-                        for (u32 k = 0; k < 4; k++) { text.c[k].position[0] += off[0]; text.c[k].position[1] += off[1]; }
+                        for (u32 k = 0; k < 4; k++) { text.c[k].position[0] += off[0]; text.c[k].position[1] += off[1]; if (k < 2) text.fit.at[k] += off[k]; }
                     if (!ar_draw_text(batch,&text,&quads)) { quads = 0; break; }
                 }
             }

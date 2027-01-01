@@ -94,11 +94,13 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
     if (layer->pass != LOS_DRAW_FILL) return los_line_replay(layer,batch,part,leaving);
     float camera[16], eye[3], pull = los_pull(layer->pass,eye);
     int cull = los_record_camera(camera);
+    u32 white = los_layer_white(layer->pass);
     for (u32 at = 0; at < layer->chunks; at++) {
         los_record_chunk *c = &layer->chunk[at];
         if (cull && !los_record_visible(camera,c->box)) continue;
         u32 colour = part < 1 ? los_fade_colour(c->colour,part,leaving) : c->colour;
         if (!(colour >> 24)) continue;
+        colour = los_layer_tint(colour,white);
         long long start = los_profile_begin();
         u32 *vtable = (u32 *)(*(u32 *)batch);
         los_mesh_allocation allocation;

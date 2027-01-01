@@ -15,6 +15,7 @@ static void los_ribbon_begin(void *batch, float units)
 {
     int known = los_record_camera(g_los_ribbon.camera);
     los_soft_begin(batch,known ? g_los_ribbon.camera : 0,LOS_DRAW_FILL);      /* no pull of its own */
+    g_los_soft_out.white = 0xFFFFFF;                                          /* and white is white */
     los_line_view(g_los_soft_out.camera);
     if (!view_eye(g_los_ribbon.eye,GetTickCount())) g_los_ribbon.eye[0] = 2e9f;
     g_los_ribbon.most = units*LOS_LINE_PIXEL_MAX;

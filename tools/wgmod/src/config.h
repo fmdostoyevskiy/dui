@@ -2,6 +2,8 @@
 #ifndef WGMOD_CONFIG_H
 #define WGMOD_CONFIG_H
 
+#include "colors.h"
+
 static int g_countdown = 1;   /* [airport] countdown */
 static int g_label_redesign;     /* [labels] redesign: the redesigned label status elements (labels.h) */
 static int g_label_tiles = 1;        /* [labels] tiles: packed status tiles instead of vanilla's squares */
@@ -15,11 +17,15 @@ static u32 g_los_overlay_cells = 512;
 static u32 g_los_overlay_budget = 3000;
 static u32 g_los_overlay_opacity = 100;
 static u32 g_los_overlay_grid_metres = 100; /* [los] grid_m: hidden-ground grid spacing */
+static int g_los_true_colours = 1; /* [los] true_colours: colours on the ground turned into light (los_mesh.h) */
 static int g_los_sweep = 1;      /* [los] sweep: the mesh from our own copy of the map, on threads of its own (los_mesh_job.h) */
 static int g_los_profile;        /* [los] profile: bounded query/render timing logs */
 static int g_los_check;          /* [los] check: compare our own sight tracer with the engine's answers (los_check.h) */
 static int g_los_alt_double_tap = 1; /* [los] alt_double_tap: double-tapping left Alt latches the tool */
 static int g_artillery = 1;      /* [artillery] enabled: salvo markers for own and allied stacks (artillery.h) */
+/* The salvo markers' text, percent: its size, and how much of what it takes to stay readable from afar it grows
+ * (ar_caption_fit). [artillery] text_size, text_scaling */
+static u32 g_salvo_text_size = 120, g_salvo_text_scaling = 50;
 static int g_orders = 1;         /* [orders] enabled: own selected units' current and queued orders (orders.h) */
 static int g_orders_always;      /* [orders] always: every own unit's, selected or not */
 static u32 g_orders_always_opacity = 100;   /* [orders] always_opacity: percent, of units that are not selected */
@@ -92,6 +98,7 @@ static void load_config(HANDLE self)
     g_los_overlay_budget = GetPrivateProfileIntA("los", "budget_us", 3000, path);
     g_los_overlay_opacity = GetPrivateProfileIntA("los", "opacity", 100, path);
     g_los_overlay_grid_metres = GetPrivateProfileIntA("los", "grid_m", 100, path);
+    g_los_true_colours = (int)GetPrivateProfileIntA("los", "true_colours", 1, path) != 0;
     g_los_sweep = (int)GetPrivateProfileIntA("los", "sweep", 1, path) != 0;
     g_los_profile = (int)GetPrivateProfileIntA("los", "profile", 0, path);
     g_los_check = (int)GetPrivateProfileIntA("los", "check", 0, path) != 0;
@@ -102,6 +109,10 @@ static void load_config(HANDLE self)
     if (g_orders_always_opacity < 10 || g_orders_always_opacity > 100) g_orders_always_opacity = 100;
     g_orders_incoming = (int)GetPrivateProfileIntA("orders", "incoming", 1, path) != 0;
     g_artillery = (int)GetPrivateProfileIntA("artillery", "enabled", 1, path) != 0;
+    g_salvo_text_size = GetPrivateProfileIntA("artillery", "text_size", 120, path);
+    if (g_salvo_text_size < 50 || g_salvo_text_size > 300) g_salvo_text_size = 120;
+    g_salvo_text_scaling = GetPrivateProfileIntA("artillery", "text_scaling", 50, path);
+    if (g_salvo_text_scaling > 100) g_salvo_text_scaling = 50;
     g_panel_redraw = (int)GetPrivateProfileIntA("panel", "redraw", 1, path);
     g_panel_detail_always = (int)GetPrivateProfileIntA("panel", "fire_detail", 0, path) == 1;
     g_panel_scale = GetPrivateProfileIntA("panel", "scale", 125, path);
@@ -120,6 +131,11 @@ static void load_config(HANDLE self)
     g_zone_names = !memcmp(names, "blue", 5) ? 0 : !memcmp(names, "red", 4) ? 1 : -1;
     GetPrivateProfileStringA("panel", "font", "BOMBARD_.ttf", g_panel_font, sizeof g_panel_font, path);
     GetPrivateProfileStringA("panel", "font_face", "Bombardier", g_panel_font_face, sizeof g_panel_font_face, path);
+    for (u32 i = 0; i < CO_COUNT; i++) {
+        char text[16];
+        GetPrivateProfileStringA("colors", g_co_keys[i], "", text, sizeof text, path);
+        g_co[i] = co_parse(text, g_co_default[i]);
+    }
     if (g_los_overlay_cells < 16 || g_los_overlay_cells > 512 || (g_los_overlay_cells & 1))
         g_los_overlay_cells = 512;
     if (g_los_overlay_budget < 1000 || g_los_overlay_budget > 10000) g_los_overlay_budget = 3000;

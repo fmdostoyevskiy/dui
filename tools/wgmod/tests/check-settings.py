@@ -35,18 +35,23 @@ layout = (src / 'settings_layout.h').read_text()
 config = (src / 'config.h').read_text() + (src / 'events.h').read_text()
 text = r'"[^"]*"'
 rows = []
-for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK)\((.*)\),$', layout, re.M):
+for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK|TINT)\((.*)\),$', layout, re.M):
     a = re.findall(rf'{text}|[^,]+', args)
     rows.append((kind, a[2].strip('"'), a[3].strip('"'), a[6:]))
 assert len(rows) == layout[layout.index('g_st_rows[] = {'):layout.index('#define ST_ROWS')].count('\n    ST_')
-kept = {'scale': lambda v: 75 <= v <= 200, 'menu_scale': lambda v: 100 <= v <= 200, 'always_opacity': lambda v: 10 <= v <= 100, 'opacity': lambda v: 1 <= v <= 100, 'budget_us': lambda v: 1000 <= v <= 10000,
+kept = {'text_size': lambda v: 50 <= v <= 300, 'text_scaling': lambda v: v <= 100, 'scale': lambda v: 75 <= v <= 200, 'menu_scale': lambda v: 100 <= v <= 200, 'always_opacity': lambda v: 10 <= v <= 100, 'opacity': lambda v: 1 <= v <= 100, 'budget_us': lambda v: 1000 <= v <= 10000,
         'grid_m': lambda v: v == 0 or 25 <= v <= 1000, 'cells': lambda v: 16 <= v <= 512 and v % 2 == 0,
         'merge_ms': lambda v: v <= 60000, 'sound_cooldown_ms': lambda v: v <= 60000,
         'threshold_window_ms': lambda v: 1 <= v <= 60000, 'damage_threshold': lambda v: v <= 1000000,
         'suppression_threshold': lambda v: v <= 1000000}
+colors = {k: n for n, k in re.findall(r'X\((\w+),"(\w+)"', (src / 'colors.h').read_text())}
+assert {k for kind, _, k, _ in rows if kind == 'TINT'} == set(colors)
 for kind, section, key, rest in rows:
     if kind == 'PICK':
         assert (section, key) in {('panel', 'font'), ('objectives', 'names')}
+        continue
+    if kind == 'TINT':
+        assert section == 'colors' and key in colors and rest[0] == 'CO_' + colors[key], key
         continue
     variable = rest[1]
     read = re.search(rf'{variable} = (?:\(int\))?GetPrivateProfileIntA\("{section}",\s*"{key}",\s*(\d+)', config)
@@ -65,6 +70,7 @@ for kind, section, key, rest in rows:
 # Every setting is on the page or knowingly left to the file.
 offered = {(section, key) for _, section, key, _ in rows}
 assert len(offered) == len(rows)
+offered = {o for o in offered if o[0] != 'colors'}
 read = set(re.findall(r'GetPrivateProfile(?:Int|String)A\(\s*"(\w+)"\s*,\s*"(\w+)"', config))
 assert read - offered == {('los', 'profile'), ('los', 'check'), ('los', 'sweep'), ('panel', 'font_face')}, read - offered
 print(f'options page: {len(guards)} native fingerprints, {len(pages)} pages and {len(rows)} rows match')

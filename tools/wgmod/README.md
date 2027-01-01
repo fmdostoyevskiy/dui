@@ -51,6 +51,14 @@ colour of its own. The morale colours are the ones the game's panel gives each s
 green, shaken orange, panicked red. The redrawn selected-unit panel uses normal HUD text green for calm
 morale instead of cyan, so the calm label and bar blend into the rest of the panel.
 
+**Colours on the ground** (`src/colors.h`, `[colors]`, the options page's COLORS tab). Each kind of order, bought units, the salvo
+rings, hidden ground, the edge of sight, the armor cone and the resupply radius have a colour of the player's choice; the
+defaults are palette entries, and reverse's violet. A change shows at once. Detection and weapon rings keep theirs, which carry a meaning.
+With `[los] true_colours=1` (the default) what is drawn on the ground shows in about the colour it was given: the game's line shader takes a
+colour for light, which made all of them much paler, so they are turned into light first (`los_mesh_light`;
+[notes](../re/los-notes.md), Colours). White is left as it was, except in captions. Ported from DUI-karolcha-edition; not yet seen in
+game here.
+
 The **selected-unit panel redesign** is in progress. `[panel] redraw=1` replaces the panel with the new layout
 (see *Panel redraw* below); set it to 0 to keep the game's panel. For the game's own HUD font, put `BOMBARD_.ttf`
 next to `dui.dll` (see *Panel font*); without it the panel uses its built-in font.
@@ -207,7 +215,7 @@ the next, and a visibility query stops as soon as relief alone settles it.
 
 `[los]` exposes `enabled`, `cells` (even 16..512), `opacity` (1..100), `grid_m` (0, or 25..1000),
 `budget_us` (1000..10000), `sweep` (0/1), and optional `profile` and `check` (0/1). Opacity scales the white wash's
-alpha 48 and grid lines' alpha 160; strokes and detection rings retain their own colours.
+alpha 48 and grid lines' alpha 160; strokes and detection rings retain their own strength. `true_colours` (0/1): see *Colours on the ground*.
 `grid_m=0` hides the grid lines while keeping the wash.
 The default 3000us query budget and 512-slot cap apply per cursor update; one engine call can exceed
 the budget. A garrison sample finishes its origin checks before yielding, so a hidden sample
@@ -306,15 +314,18 @@ one place the mod asks the simulation for a route; the call writes only to its c
 an ally's, gets an indirect-fire order, a ring lies on the ground around the aim point. Its size is the scatter
 radius, the widest of the stack's guns. The ring is split into one arc per gun (up to four):
 
-- the ring rests in a much darker shade of your label colour (blue; an ally's green);
-- while a gun aims, its arc fills smoothly (not a second at a time) in the label colour itself;
-- once it fires, its arc has one unit per round: label colour aimed and not fired, the lighter shade in the air
+- the ring rests in a dark shade of its colour (`[colors] salvo_own`, blue; an ally's `salvo_ally`, green; with `true_colours=0` and the default, the label colours' shades);
+- while a gun aims, its arc fills smoothly (not a second at a time) in the colour itself;
+- once it fires, its arc has one unit per round: that colour aimed and not fired, the lighter shade in the air
   (draining over that round's flight time), the dark base landed, opaque black cancelled;
 - a stack firing more than 20 rounds shows progress bands instead of per-round units.
 
 The band is as thick for every stack as it once was for 10 km guns; a stack with a gun of 10 000 m range or more gets a band 1.5 times thicker still. Below the ring (captions 1.5 times the earlier size): rounds remaining/total, the HE value, or the AP value for rounds with no HE of their own such as MLRS bomblets (the weapon card's number, decoded from the ammo's damage family, Arme +0xE8), or SMOKE and "AIM Ns" while a gun aims, then "DISP Nm" (the ring's radius in displayed metres) until a smoke countdown starts. Captions are drawn at the font size they show at on screen (8 to 62 px, from the camera and the rail's screen
 size), not as the 14 px font magnified, so they stay sharp when zoomed in; with `[rail] redraw=0` they keep the
-14 px font. An ally's
+14 px font. Seen from afar they grow: `text_size` (50..300 percent, default 120) is their size, `text_scaling` (0..100, default 50) how
+much of the growth they get that would keep them 18 px high times the size; 0 leaves them a fixed size on the ground. They are drawn
+taller where the ground tilts away, and sized again in every frame, so zooming changes them smoothly. The ring's band and outline keep a
+least width on screen as well; its radius stays the real one. An ally's
 marker carries their 4-character name. The marker goes when the last round lands, except for a smoke salvo:
 its ring stays and counts down the first cloud's 70 s (the game's smoke TimeToLive), from that round's impact. The
 ring turns black, with one light band that drains clockwise, notched every 10 s, and the caption reads "SMOKE Ns". Orders are told apart per gun: the game
@@ -497,6 +508,7 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `selection_track.h` / `selection_sim.h` | The whole selection against the picked part (pure); unit orders and helicopter heights (both need the LoS overlay on) and turrets, published by the sim |
 | `minimap.h` / `minimap_layout.h` | Native minimap compass hook, rotation and inset letter geometry |
 | `labels.h` | Unit-label hooks and status rendering |
+| `colors.h` | `[colors]`: what is drawn on the ground in which colour, and the cells the COLORS tab offers |
 | `zone_names.h` | Objective names from a chosen camp's list |
 | `settings.h` / `settings_layout.h` | The mod's page in the options menu: native integration and saving; its rows, drawing and hit geometry |
 
@@ -837,7 +849,7 @@ checks the executable's fingerprints, clicks, Tab order and how the list follows
 ### Options page
 
 A **DOSTOYEVSKY UI** tab in the top right corner of the game's options pages, inside the laptop's screen, opens the mod's
-own page, from the main menu and from the Escape menu in battle. Its sub-tabs (HUD, LABELS, BATTLEFIELD, EVENTS) hold every
+own page, from the main menu and from the Escape menu in battle. Its sub-tabs (HUD, LABELS, BATTLEFIELD, EVENTS, COLORS) hold every
 setting except the event sounds, the `[objective:...]` overrides, `[los] sweep`, `profile` and `check`, and `[panel] font_face`, which stay
 in `dui.ini`.
 
@@ -849,6 +861,7 @@ but was switched off by a failed check or a fault, and when the file can't be wr
 
 The page keeps a readable size (`[panel] menu_scale`, percent of the HUD size) and scrolls by whole rows, with the wheel or
 the bar on the right. Numbers have a slider between − and +. A dragged value is applied and saved on release.
+A colour has a field of 39 to click and RESET, which is lit while it is not the default; any other goes into `dui.ini` as RRGGBB.
 
 Choosing the built-in font writes an empty `[panel] font`. The way back restores the file name `dui.ini` had when the game
 started, or `BOMBARD_.ttf`.
