@@ -13,7 +13,7 @@ typedef struct { char name[RH_NAME]; int score, ping, state, gone; } rh_player;
 typedef struct {
     int score[2], target[2], count[2];
     char gain[2][24];
-    int dim[2];   /* the side is not winning (drawing or losing): its total and bar are greyed */
+    int dim[2];   /* the side is not winning (drawing, losing or too early to say): its total and bar are greyed */
     rh_player player[2][RH_PLAYERS];
     int speed, speeds, markers, marker, los, open;
     /* Game clock, whole seconds. Hidden unless the match has a clock; clickable when both readings exist. */

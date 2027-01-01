@@ -12,7 +12,7 @@ static int g_events_enabled = 1, g_events_active, g_events_offscreen = 1;
 static int g_events_match_start, g_events_match_end, g_events_score_margin = 1;
 static ep_score g_events_score;
 static ep_zones g_events_zones;
-#define EVENTS_SCORE_HOLD_MS 60000u
+#define EVENTS_SCORE_HOLD_MS 120000u
 static u32 g_events_merge_ms = 15000, g_events_sound_ms = 1500;
 static u32 g_events_damage_min = 2, g_events_suppression_min = 200, g_events_hit_ms = 6000;
 static ep_policy g_events_policy;
@@ -683,8 +683,8 @@ static float events_win_margin(void)
     float margin = *(const float *)EVENTS_MARGIN; /* the game's PalierVictoireMineure, 0.1 as shipped */
     return margin > 0 && margin < 100 ? margin : 0;
 }
-/* UI thread, from the rail with the score panel's two totals; own is the local player's side. */
-static void events_score(int own, const int *score)
+/* UI thread, from the rail with the score panel's two totals and score limits; own is the local player's side. */
+static void events_score(int own, const int *score, const int *target)
 {
     if (!g_events_active || !g_events_score_margin || own < 0 || own > 1) return;
     float margin = events_win_margin();
@@ -695,7 +695,7 @@ static void events_score(int own, const int *score)
     events_lock();
     u32 now = events_now();
     events_sync_locked(now,(u32)world,viewer);
-    int changed = ep_score_step(&g_events_score,state,now,EVENTS_SCORE_HOLD_MS,&previous);
+    int changed = ep_score_step(&g_events_score,state,ep_score_open(score,target),now,EVENTS_SCORE_HOLD_MS,&previous);
     events_unlock();
     if (!changed) return;
     events_message(state == EP_AHEAD ? EQ_TEAM_WINNING : state == EP_BEHIND ? EQ_ENEMY_WINNING :

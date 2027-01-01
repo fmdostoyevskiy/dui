@@ -348,7 +348,15 @@ carry `HUDSound=acknow_supply_captured_by_enemy`.
   Surrender end conditions (2, 3, 7) turn a draw into a minor result. End condition 5 (`rules+4`, strategic
   campaign) compares the winner's score with the target instead.
 - `ModernWarfareEndGameVictoryCondition`: 1 destruction, 2 siege, 3 economy, 4 conquest, 5 strategic.
-- `VictoryTypeDestructionLevelsTable` plays no part in this rule; its use is not traced.
+- `VictoryTypeDestructionLevelsTable` (limit 6000: 9000, 12000, 18000, 24000) plays no part in this rule; its use is
+  not traced.
+- Rechecked 2027-01-01: the margin is relative to the loser's score, never to the score limit, and destruction has no
+  rule of its own. Time-out (`0xC17200`, slot 27 of the rules classes for destruction, conquest and economy) hands over
+  the strictly higher score (`0xC17290`, none on a tie) with reason 0; `0xC15500` ends the match with reason 1 once an
+  alliance's score (`+0x2C`) reaches its limit (`+0x34`). Both go to the script's `World.FinDePartie(condition, alliance)`
+  (`eugen/game/world.xyz`), which passes them on unchanged to `ShowEndGameScreen`, graded by `0xC15750`.
+- Score panel `0x11E2020`: score and limit come from the player records (`+0x34`, `+0x38`). With `panel+0xF4` set (game
+  types 8 and 9 only, `0x1334C80`) it shows the limit minus the score instead.
 
 ## Reproduce the data inventory
 

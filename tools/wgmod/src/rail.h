@@ -269,7 +269,8 @@ static int rh_collect(rh_model *m)
     if (m->own >= 0) g_in_side = m->own;
     float margin = sides == 2 ? events_win_margin() : 0;
     if (margin) {
-        int state = ep_score_state(m->score[0],m->score[1],margin);   /* team 0's standing */
+        /* team 0's standing */
+        int state = ep_score_open(m->score,m->target) ? ep_score_state(m->score[0],m->score[1],margin) : EP_DRAW;
         m->dim[0] = state != EP_AHEAD; m->dim[1] = state != EP_BEHIND;
     }
     rh_roster_update(&g_rh_roster,m,GetTickCount());
@@ -405,7 +406,7 @@ static void rh_draw_after(void *ctx)
 {
     /* Native score Draw refreshed the data. No selected-unit panel is required. */
     int collected = rh_collect(&g_rh_model);
-    if (collected) events_score(g_rh_model.own,g_rh_model.score);
+    if (collected) events_score(g_rh_model.own,g_rh_model.score,g_rh_model.target);
     if (collected) {
         /* Leave marker placement (and its focused editor) when entering the LoS tool. Only then: the marker hotkeys
          * keep working while the tool stays open. */

@@ -67,12 +67,21 @@ static int ep_score_state(int ours, int theirs, float margin)
     if (a > b) return margin > a/b-1.0f ? EP_DRAW : EP_AHEAD;
     return margin > b/a-1.0f ? EP_DRAW : EP_BEHIND;
 }
+/* Early on a few points decide that ratio, so the standing counts only once either side has a quarter of the points that
+ * end the match. A match without such a limit has nothing to wait for. */
+static int ep_score_open(const int *score, const int *target)
+{
+    if (target[0] <= 0 && target[1] <= 0) return 1;
+    for (int i = 0; i < 2; i++) if (target[i] > 0 && (float)score[i] >= (float)target[i]*.25f) return 1;
+    return 0;
+}
 typedef struct { int reported, candidate; u32 since; } ep_score; /* zeroed: a draw, as at 0:0 */
-/* Debounce: returns 1 once a state other than the reported one has lasted `hold` ms without interruption. */
-static int ep_score_step(ep_score *s, int state, u32 now, u32 hold, int *previous)
+/* Debounce: returns 1 once a state other than the reported one has lasted `hold` ms without interruption. While not
+ * open nothing is reported, but the time a state has lasted still counts. */
+static int ep_score_step(ep_score *s, int state, int open, u32 now, u32 hold, int *previous)
 {
     if (state != s->candidate) { s->candidate = state; s->since = now; }
-    if (s->candidate == s->reported || now-s->since < hold) return 0;
+    if (!open || s->candidate == s->reported || now-s->since < hold) return 0;
     *previous = s->reported; s->reported = s->candidate;
     return 1;
 }

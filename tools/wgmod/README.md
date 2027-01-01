@@ -783,8 +783,9 @@ is smaller than its height (400 HUD pixels at `scale=100`, 500 at the default 12
 The player-count button cycles hidden → roster → event log → hidden; twenty rows fit with either speed-control
 visibility. Scores, score targets, gains, names and pings come from the native score widgets after
 their regular update. A side's total and bar are in its team colour only while it is winning, by the same
-victory margin as the score alerts; otherwise (drawing or losing) they are grey, with no delay. The gain numbers keep
-their colour, and both sides stay coloured under the campaign's target-score rule. The speed arrows appear only when the base game's skirmish speed capability
+victory margin as the score alerts; otherwise (drawing or losing) they are grey, with no delay. Both are grey until
+either side has 25% of the points that end the match, in every mode. The gain numbers keep their colour, and both
+sides stay coloured under the campaign's target-score rule. The speed arrows appear only when the base game's skirmish speed capability
 and visible native dropdown allow them; the game supplies the available speeds and handles changes.
 
 Markers use arrow, shield, cross and message icons with hover labels. Their actions, including the
@@ -924,7 +925,9 @@ count is a draw. They are sound keys of their own (`match_won`, `match_lost`, `m
 winning once its score is at least 10% above the other's (each counted as at least 1), otherwise the
 match would be a draw. The log reports **Your team is winning**, **Your team is no longer winning**,
 **Enemy team is winning** and **Enemy team is no longer winning**. A change is reported only after it
-has held for one minute of game time, so a score hovering around the margin stays quiet. A lead that
+has held for two minutes of game time, so a score hovering around the margin stays quiet, and only once
+either team has 25% of the points that end the match, in every mode; a lead that has already held for two
+minutes by then is reported at that point. A match without a score limit has no such wait. A lead that
 flips directly from one team to the other reports only the new winner. Nothing is reported where the
 local player's side cannot be identified, or under the campaign's target-score rule.
 

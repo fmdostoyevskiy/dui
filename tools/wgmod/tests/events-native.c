@@ -501,24 +501,28 @@ static void match_checks(void)
     *(void **)(world+0x3C) = rules; *(u32 *)(rules+4) = 1;
     *(float *)EVENTS_MARGIN = .1f;
     float now = *(float *)(world+0x98);
-    int ahead[2] = {100,200}, level[2] = {200,200};
-    events_score(1,ahead); assert(!g_events.count);
-    *(float *)(world+0x98) = now+59; events_score(1,ahead); assert(!g_events.count);
-    *(float *)(world+0x98) = now+61; events_score(1,ahead);
+    int ahead[2] = {100,200}, level[2] = {200,200}, limit[2] = {800,800}, far[2] = {801,801};
+    events_score(1,ahead,limit); assert(!g_events.count);
+    *(float *)(world+0x98) = now+119; events_score(1,ahead,limit); assert(!g_events.count);
+    *(float *)(world+0x98) = now+121; events_score(1,ahead,limit);
     assert(g_events.count == 1 && g_events.row[0].kind == EQ_TEAM_WINNING);
-    events_score(1,level); *(float *)(world+0x98) = now+122; events_score(1,level);
+    events_score(1,level,limit); *(float *)(world+0x98) = now+242; events_score(1,level,limit);
     assert(g_events.count == 2 && g_events.row[0].kind == EQ_TEAM_WINNING_LOST);
-    events_score(0,ahead); *(float *)(world+0x98) = now+183; events_score(0,ahead);
+    events_score(0,ahead,limit); *(float *)(world+0x98) = now+363; events_score(0,ahead,limit);
     assert(g_events.count == 3 && g_events.row[0].kind == EQ_ENEMY_WINNING);
-    events_score(0,level); *(float *)(world+0x98) = now+244; events_score(0,level);
+    events_score(0,level,limit); *(float *)(world+0x98) = now+484; events_score(0,level,limit);
     assert(g_events.count == 4 && g_events.row[0].kind == EQ_ENEMY_WINNING_LOST);
     /* Unknown side, campaign rules and the option switched off report nothing. */
     clear(); now = *(float *)(world+0x98);
-    events_score(-1,ahead); *(u32 *)(rules+4) = 5; events_score(1,ahead);
-    *(u32 *)(rules+4) = 1; g_events_score_margin = 0; events_score(1,ahead);
-    *(float *)(world+0x98) = now+100; events_score(1,ahead);
+    events_score(-1,ahead,limit); *(u32 *)(rules+4) = 5; events_score(1,ahead,limit);
+    *(u32 *)(rules+4) = 1; g_events_score_margin = 0; events_score(1,ahead,limit);
+    *(float *)(world+0x98) = now+200; events_score(1,ahead,limit);
     assert(!g_events.count);
     g_events_score_margin = 1;
+    /* Nobody has a quarter of the limit yet: quiet however long it lasts, then reported as soon as someone has. */
+    clear(); now = *(float *)(world+0x98);
+    events_score(1,ahead,far); *(float *)(world+0x98) = now+300; events_score(1,ahead,far); assert(!g_events.count);
+    events_score(1,ahead,limit); assert(g_events.count == 1 && g_events.row[0].kind == EQ_TEAM_WINNING);
     *(void **)(world+0x3C) = 0;
 }
 static void sound_checks(void)
