@@ -81,6 +81,15 @@ for at, field, name in ((0xCFF849, 0x24, 'FXFeedbackMove'), (0xCFF862, 0x28, 'FX
     assert pe.cstr(pe.u32(at + 5)) == name, f'{name} registration'
 assert re.search(r'#define OD_GROUP_OPTIONS\s+0xD0\n', source)
 
+# The map's box (od_map_read): 0xBB0B50 keeps a point between [world+30]'s +10/+14 and +18/+1C; the order executor calls it.
+off = pe.va2off(0xBB0B50)
+assert pe.d[off:off + 5] == bytes.fromhex('a1 1c d3 01 02'), 'map box: world'
+code = pe.d[off:off + 0x66]
+for part in ('8b 40 30', 'f3 0f 10 50 18', 'f3 0f 10 48 1c', 'f3 0f 10 58 10', 'f3 0f 10 60 14'):
+    assert bytes.fromhex(part) in code, f'map box: {part}'
+off = pe.va2off(0xB31902)
+assert pe.d[off] == 0xE8 and 0xB31907 + struct.unpack_from('<i', pe.d, off + 1)[0] == 0xBB0B50, 'map box: caller'
+
 # The road policy enum named in orders.h: MayUseRoad 2, CannotUseRoad 1, MustUseRoad 0.
 for at, name, value in ((0x1D85038, 'MayUseRoad', 2), (0x1D85040, 'CannotUseRoad', 1), (0x1D85048, 'MustUseRoad', 0)):
     assert pe.cstr(pe.u32(at)) == name and pe.u32(at + 4) == value, f'road policy {name}'

@@ -824,6 +824,45 @@ static int orders_test_main(void)
     f = published();
     CHECK(f->h.strips == 2 && f->strip[1].colour == (OD_ALPHA_QUEUED << 24 | 0x96D14F));
     CHECK(los_close(ring_radius(f,&f->strip[1],400,100),OD_RING_M,.01f));
+    /* A destination off the map is none (user, 2027-01-01: a queued unload's arrow ran off the map): an unload is in place,
+     * queued or not; one on the map is still gone to, and without the map's box every place is. */
+    {
+        static u8 box[0x20];
+        static u8 off_params[0x18];
+        float edges[4] = {-1000,-1000,1000,1000}, *off = (float *)(off_params+4);
+        memcpy(box+0x10,edges,16);
+        *(u32 *)off_params = OD_VT_MOVE; *(int *)(off_params+0x14) = 1;
+        off[0] = -90000; off[1] = 90000; off[2] = 0;
+        *(u32 *)(world+0x30) = (u32)box;
+        g_od_map.known = 0;
+        *(u32 *)(group1+0x90) = (u32)off_params;
+        refresh();
+        f = published();
+        CHECK(g_od_map.known && f->h.strips == 2 && los_close(ring_radius(f,&f->strip[1],400,100),OD_RING_M,.01f));
+        /* the stack's unload, its unit told to move (FollowFormation) to such a place */
+        u32 was = *(u32 *)(state[0]+0x10), group0_token = *(u32 *)(group0+0x88), group0_id = *(u32 *)(group0+0x8C);
+        *(u32 *)(state[0]+0x10) = tokens[0x2C/4]; *(u32 *)(state[0]+0x18) = (u32)off_params;
+        *(u32 *)(group0+0x88) = tokens[0x10/4]; *(u32 *)(group0+0x8C) = 0x0E;
+        *(u32 *)(group1+0x8C) = 0x18;       /* nothing drawn behind it */
+        refresh();
+        f = published();
+        CHECK(f->h.strips == 1 && los_close(ring_radius(f,&f->strip[0],100,100),OD_RING_M,.01f));
+        off[0] = 400; off[1] = 100;
+        refresh();
+        f = published();
+        CHECK(f->h.strips == 2 && los_close(ring_radius(f,&f->strip[1],400,100),OD_RING_M,.01f));
+        /* a plain move to nowhere draws nothing */
+        *(u32 *)(group0+0x88) = group0_token; *(u32 *)(group0+0x8C) = group0_id;
+        *(u32 *)(state[0]+0x10) = tokens[0x18/4];
+        off[0] = -90000; off[1] = 90000;
+        refresh();
+        CHECK(!published()->h.strips);
+        *(u32 *)(world+0x30) = 0; g_od_map.known = 0;
+        refresh();
+        CHECK(published()->h.strips == 2);
+        *(u32 *)(state[0]+0x10) = was; *(u32 *)(state[0]+0x18) = (u32)move_params;
+        *(u32 *)(group1+0x90) = 0; *(u32 *)(group1+0x8C) = 0x0E;
+    }
     /* Another order without a token (StandBy, 0x18) stays undrawn: the move keeps its arrowhead. */
     *(u32 *)(group1+0x8C) = 0x18;
     refresh();

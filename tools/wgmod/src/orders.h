@@ -85,6 +85,7 @@
 #define OD_DASH_M         45.0f   /* hatched (hunt) lines: dash, then OD_GAP_M of nothing, counted from the end */
 #define OD_GAP_M          30.0f
 #define OD_ALPHA_CURRENT  0xC0u   /* a line's full alpha, WARNO's ColorLineEnd 160 */
+#define OD_OFF_MAP_M      200.0f  /* past the map's box by more: no order's place (a formation's slots can lie a little outside) */
 #define OD_ALPHA_QUEUED   0x8Cu
 #define OD_WARNO_ALPHA    160u    /* the WARNO alpha OD_ALPHA_* stand for; its other alphas scale by it */
 /* Share of its camera distance each drawn vertex moves toward the eye (view.h). Along the eye's ray it stays on the
@@ -377,6 +378,40 @@ static void od_read_params(const u8 *p, od_params *out)
         memcpy(out->dest,p+dest,12);
         out->has_dest = los_finite(out->dest[0]) && los_finite(out->dest[1]);   /* +inf = unset */
     }
+}
+
+/* The box the game keeps every ordered point in (0xBB0B50, called on each order's click): [world+30], least x, y at +10 and
+ * greatest at +18. known 0: not read, or not a box. */
+static struct { const u8 *world; u32 tick; int known; float low[2], high[2]; } g_od_map;
+static void od_map_read(const u8 *world, u32 tick)
+{
+    if (g_od_map.world == world && g_od_map.known && tick-g_od_map.tick < 1000) return;
+    g_od_map.world = world; g_od_map.tick = tick; g_od_map.known = 0;
+    const u8 *box = mapped_ptr(world,0x34) ? (const u8 *)*(const u32 *)(world+0x30) : 0;
+    if (!mapped_ptr(box,0x20)) return;
+    memcpy(g_od_map.low,box+0x10,8); memcpy(g_od_map.high,box+0x18,8);
+    for (u32 i = 0; i < 2; i++)
+        if (!los_finite(g_od_map.low[i]) || !los_finite(g_od_map.high[i]) ||
+            !(g_od_map.high[i]-g_od_map.low[i] > g_od_units*OD_OFF_MAP_M)) return;
+    g_od_map.known = 1;
+}
+
+/* Whether (x, y) can be where an order goes. */
+static int od_on_map(const float *at)
+{
+    float slack = g_od_units*OD_OFF_MAP_M;
+    if (!g_od_map.known) return 1;
+    for (u32 i = 0; i < 2; i++)
+        if (!(at[i] >= g_od_map.low[i]-slack && at[i] <= g_od_map.high[i]+slack)) return 0;
+    return 1;
+}
+
+/* od_read_params without a destination off the map: nobody ordered that (user, 2027-01-01: a queued unload now and then drew
+ * an arrow off the map). An unload is in place then, a queued movement goes to its slot or click point. */
+static void od_order_params(const u8 *p, od_params *out)
+{
+    od_read_params(p,out);
+    if (out->has_dest && !od_on_map(out->dest)) out->has_dest = 0;
 }
 
 /* Each distinct order seen (type, the stack's type a follower shows, parameter class, road policy, options byte +1)
@@ -712,7 +747,7 @@ static u32 od_end_marker(u32 token, const u8 *params)
     if (style == OD_ALTITUDE) return style;
     if (style != OD_UNLOAD && style != OD_EVACUATE) return 0;
     od_params p;
-    od_read_params(params,&p);
+    od_order_params(params,&p);
     return p.has_dest || p.target != 0xFFFFFFFFu ? 0 : style;
 }
 
@@ -737,6 +772,24 @@ static void od_altitude_say(u32 id, const od_params *p, const od_order *o, const
     sb_log(&b);
 }
 
+/* Where a destination off the map came from, and what an unload that has a destination is: neither is settled (notes, "A queued
+ * unload's arrow off the map"). A few lines of each. */
+static void od_place_say(u32 id, const od_order *o, const char *what, const float *place, const float *at)
+{
+    static struct { u32 id, token; const char *what; } last;
+    static u32 said;
+    if (said >= 24 || (last.id == id && last.token == o->token && last.what == what)) return;
+    last.id = id; last.token = o->token; last.what = what; said++;
+    sbuf b = SBUF(320);
+    sb_s(&b,"dui: orders: "); sb_s(&b,what); sb_s(&b,", unit "); sb_x(&b,id); sb_s(&b,o->current ? ", current" : ", queued");
+    sb_s(&b," token "); sb_x(&b,o->token); sb_s(&b," shown as "); sb_x(&b,o->look);
+    sb_s(&b,", metres: place "); sb_f(&b,place[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,place[1]/g_od_units,0);
+    sb_s(&b,", from "); sb_f(&b,at[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,at[1]/g_od_units,0);
+    sb_s(&b,", map "); sb_f(&b,g_od_map.low[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,g_od_map.low[1]/g_od_units,0);
+    sb_s(&b," to "); sb_f(&b,g_od_map.high[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,g_od_map.high[1]/g_od_units,0);
+    sb_log(&b);
+}
+
 /* What the place a leg starts from moves with (od_follow_add), and whether that flies. */
 typedef struct { u32 follow; int air; } od_start;
 
@@ -755,6 +808,10 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     if (style == OD_NONE) return 0;
     od_params p;
     od_read_params(o->params,&p);
+    if (p.has_dest && style != OD_ALTITUDE) {
+        if (!od_on_map(p.dest)) { od_place_say(id,o,"a destination off the map left out",p.dest,end); p.has_dest = 0; }
+        else if (style == OD_UNLOAD) od_place_say(id,o,"an unload with a destination",p.dest,end);
+    }
     if (offset == OD_TOKEN_MOVE && o->options1 == 0) style = OD_QUICK_MOVE;
     od_log_order(o->token,o->look,own_name,o->look != o->token ? name : 0,o->params,p.road,o->options1,style,
                  !o->current);
@@ -967,8 +1024,8 @@ static void od_unit(od_frame *f, od_track *t, u32 alpha, u32 team)
         orders[n].token = orders[n].look = od_group_token(g);
         orders[n].params = (const u8 *)*(const u32 *)(g+0x90);
         orders[n].options1 = g[OD_GROUP_OPTIONS+1];
-        if (!od_group_slot(g,id,orders[n].place)) memcpy(orders[n].place,g+0xBC,12);
-        orders[n].has_place = los_finite(orders[n].place[0]) && los_finite(orders[n].place[1]);
+        if (!od_group_slot(g,id,orders[n].place) || !od_on_map(orders[n].place)) memcpy(orders[n].place,g+0xBC,12);
+        orders[n].has_place = los_finite(orders[n].place[0]) && los_finite(orders[n].place[1]) && od_on_map(orders[n].place);
         orders[n].current = 0; orders[n++].alpha = alpha*OD_ALPHA_QUEUED/255;
     }
     int marked = 0;
@@ -1065,6 +1122,7 @@ static void od_round_begin(void)
         memset(g_od_heights,0,sizeof g_od_heights);
         g_od_world = world; g_od_units = units; g_od_tracked = 0;
     }
+    od_map_read(world,GetTickCount());
     g_od_round.world = world;
     g_od_round.team = *(const u32 *)(player+0x5C);
     g_od_round.player = player;

@@ -392,6 +392,20 @@ from their games; the fixes have not been tried in ours.
   a button gives no click. Land, GoUp and GoDown are now drawn in place. `dui.log` has `land/climb order of ...` with how
   far away the stored points are.
 
+- **a queued unload's arrow off the map** (user, 2027-01-01; seen now and then since orders were first drawn). The cause is not
+  established; the fix is a guard, not yet seen in game. Static reading:
+  - a queued unload carries nothing to draw: the order splitter `0xC96440` lists order 0xE only for stacks with passengers, and the
+    executor makes its group with null parameters. The user's log of 2026-12-31 shows one drawn correctly that way;
+  - while it runs, the stack goes through `CompanyUnloadFromTransport` Init, Land, Stop, Move, Stand, Exec (registered from
+    `0xD47270`). Land (`0xD43E50`) gives the units `Land` with +inf; Move (`0xD43F60`) gives them `FollowFormation` to a place worked
+    out from the group's table at +0x4C. The Move stage is the suspect, for it only runs when a unit is not at its place yet;
+  - the executor clamps every click to the map's box (`0xBB0B50`: `[world+0x30]`, least XY +0x10, greatest +0x18), so a place
+    well outside it is nobody's order.
+  wgmod now takes no destination or slot more than 200 m outside that box (`od_on_map`): an unload is then a circle in place, a queued
+  movement goes to its click point, anything else is not drawn. `dui.log` says `a destination off the map left out` with the
+  order, the place and the box, and `an unload with a destination` for those on the map. If an arrow still runs off the map without
+  the first line, the place was inside the box, or the line is not one of `od_leg`'s.
+
 - **helicopters' lines: jagged, not starting at the helicopter, jumping forward** (user, 2026-12-31). Read from the code, not yet
   seen fixed in game. Lines were hard-edged ribbons on the ground, so they started under a helicopter that can be 84 m up, and
   they were redrawn from the unit's raw position, which changes about every 66 ms. Now:
