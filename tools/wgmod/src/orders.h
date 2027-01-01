@@ -97,6 +97,7 @@
 #define OD_MIN_HALF_PX    1.5f
 #define OD_MIN_STROKE_PX  1.0f    /* half a circle's stroke */
 #define OD_MAX_ZOOM       12.0f
+#define OD_UNLOAD_GROWTH  .67f    /* the unload circle grows a third less than the rest (user, 2026-12-31) */
 /* A group's +D0 is its order's options (TOrderDescription-like block, ctor 0xB38390, serialised byte by byte by
  * 0xB3F470). The game's click feedback (0xD01130, Move case) picks FXFeedbackFastMove when byte +1 is 0 and
  * FXFeedbackMove otherwise, so byte +1 nonzero is a plain move. TMoveOrderParameters +14 (road policy, enum at
@@ -273,12 +274,8 @@ static int od_aim_point(u32 target, u32 team, float out[3], u32 *unit_target)
     return 1;
 }
 
-/* Each order's look, from WARNO's OrderDisplay.ndf (TOrderDisplayDrawInfo per EOrderType). The default colours are the nearest
- * game_palette.h entries to WARNO's: light blue (128,187,255) cyan, quick move's dark blue (0,119,255) the palette's
- * steel blue, reverse dark violet, not from
- * the palette (WARNO's very light blue was hard to tell from a move's cyan), hunt's orange (255,153,51) orange, attack
- * red (240,0,0) red, unload green (150,209,79) green, load light green (204,255,153) the HUD's pale green, evacuate
- * gold (255,204,0) gold. WARNO's purple for an order it has no entry for is not in the palette: gray. */
+/* Each order's look, from WARNO's OrderDisplay.ndf (TOrderDisplayDrawInfo per EOrderType). The default colours are
+ * WARNO's own too (colors.h), except supply's, the game's supply yellow. */
 typedef struct {
     u32 color;          /* CO_*: colors.h */
     u8 line;            /* a line from where the order starts (WARNO: ColorLineStart/End given) */
@@ -450,6 +447,14 @@ static float od_zoom(float x, float y, float z)
     float half = g_od_units*OD_HALF_WIDTH_M, need = od_half(x,y,z,half,OD_MIN_HALF_PX)/half;
     for (u32 i = 0; i < sizeof steps/sizeof steps[0]; i++) if (need <= steps[i]) return steps[i];
     return OD_MAX_ZOOM;
+}
+
+/* What to multiply a style's circle radius by before od_zoom does, for an unload's slower growth. */
+static float od_circle_share(u32 style, float x, float y, float z)
+{
+    if (style != OD_UNLOAD) return 1;
+    float zoom = od_zoom(x,y,z);
+    return (1+(zoom-1)*OD_UNLOAD_GROWTH)/zoom;
 }
 
 static int od_room(const od_frame *f, u32 pairs)
@@ -791,7 +796,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     int capped = 0;
     if (look->line && away) {
         const od_look *marker = &g_od_looks[cap];
-        float cap_radius = OD_RING_M*(float)marker->radius/2;
+        float cap_radius = OD_RING_M*(float)marker->radius/2*od_circle_share(cap,last[0],last[1],base_z);
         capped = cap && look->arrow;
         od_emit_path(f,path,n,base_z,colour,look,capped ? 0 : look->arrow,capped ? cap_radius : 0);
         od_bind(f,first,start->follow,aim,start->air);
@@ -808,7 +813,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
         u32 circle = look->circle_alpha == 160 && style == OD_UNLOAD && away ? 225 : look->circle_alpha;
         u32 a = alpha*circle/OD_WARNO_ALPHA;
         u32 rc = co_argb(a > 255 ? 255 : a,look->color);
-        float radius = OD_RING_M*(float)look->radius/2;
+        float radius = OD_RING_M*(float)look->radius/2*od_circle_share(style,last[0],last[1],base_z);
         if (look->circle_start && away) {
             od_emit_ring(f,end[0],end[1],base_z,radius,rc);
             od_bind(f,first,0,start->follow,0);

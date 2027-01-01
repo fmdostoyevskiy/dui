@@ -287,19 +287,24 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
   leaves its samples in place; heights from a 2 m cell cache (16384 entries), at most 256 new terrain queries
   per refresh. Water (no terrain) takes the ribbon's nearest terrain height, or the unit's height.
 - **Looks** (`g_od_looks`, from WARNO's `TOrderDisplayDrawInfo` per order): line or none, arrowhead (forward,
-  two wider reversed heads for Reverse, in burnt orange `GP_TEXT_10` instead of WARNO's very light blue (user's
-  request, 2026-12-24: hard to tell from a move), none for attacks/unload/load/landing), hatching (hunt: 45 m dashes and 30 m gaps counted
+  two wider reversed heads for Reverse, in WARNO's very light blue, none for attacks/unload/load/landing), hatching (hunt: 45 m dashes and 30 m gaps counted
   back from the end, so they stay put while the unit drives), a circle at the destination (attack 180, unload 160
   or 225 with a destination, load 225 plus one at the start, land/altitude 220 at 1.5x radius, evacuate 2x), all
   alphas scaled from WARNO's 160 line end to wgmod's line alpha. Every line fades in from WARNO's start alpha 50
-  over 177 m (its 500 GRU) through per-vertex alpha (point state bits 8-15). WARNO's colours map to the nearest
-  `game_palette.h` entries; its purple for unmapped orders, absent from the palette, is gray. Queued end markers (user's design, 2026-12-12):
+  over 177 m (its 500 GRU) through per-vertex alpha (point state bits 8-15). The colours are
+  WARNO's own RGB since 2026-12-31 (user's request; `colors.h`), before that the nearest palette entries. Queued end markers (user's design, 2026-12-12):
   an unload in place or an evacuate (no destination in either) queued after a line with an arrowhead replaces that
   arrowhead with its own circle, the ribbon stopping at it; otherwise an unload keeps its circle at the unit's spot
   and an evacuate shows nothing. Supply orders (SupplyUnit,
   AskForSupply, GoGetSupply) keep WARNO's move look but take the game's supply yellow `GP_BLOCK_30`, as the LoS
   supply ring and the refilling icons (user's choice, 2026-12-12). Circles are 14 m
-  (WARNO 2000) with a stroke half the line's width, as WARNO's 1000 against 2000.
+  (WARNO 2000) with a stroke half the line's width, as WARNO's 1000 against 2000. Seen from afar an unload's circle grows
+  a third less than the others (`OD_UNLOAD_GROWTH`, user, 2026-12-31).
+- **WARNO's own sizes** (static reading of WARNO.exe and its SPIR-V shader cache, 2026-12-31; not ported, the user wanted only
+  the colours): drawn after post-processing, so the NDF's RGB is what shows; every size is fixed in world units (215 per
+  metre: a line 9.3 m wide, an arrowhead 22 m long) and nothing keeps a width on screen. Only the alpha follows the camera: full
+  above 64000 units (298 m) over the ground, none below 48000 (223 m). Hunt's hatching has a 100 m period, half of it
+  dash, and runs along the line at 30 m/s.
 - **Render** (`od_render`): the LoS render task submits the published quads through the same line batch and
   render lock before its Alt check; queued legs first, current orders on top; frames older than 1 s are dropped.
 - **Guards**: ten fingerprints in `install_orders`; `tests/check-orders.py` also checks the class vtables by

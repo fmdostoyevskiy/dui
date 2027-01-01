@@ -1,6 +1,7 @@
 /* [colors]: the colours of what the mod draws on the ground, RRGGBB in dui.ini, and the options page's COLORS tab
  * (settings_layout.h). Read on every use, so a change shows at once. How strong each thing is (its alpha) stays as designed.
- * The defaults are entries of game_palette.h. From DUI-karolcha-edition (6f76043, 1a6ad66), whose own defaults differ.
+ * Orders default to WARNO's own colours (RGB of its OrderDisplay.ndf; user, 2026-12-31), but supply keeps the game's supply
+ * yellow, as WARNO draws it like a move. The other defaults are entries of game_palette.h. From DUI-karolcha-edition (6f76043, 1a6ad66), whose own defaults differ.
  * Pure: no game, no windows.h. Requires u32. */
 #ifndef WGMOD_COLORS_H
 #define WGMOD_COLORS_H
@@ -11,17 +12,17 @@
 /* name, key in dui.ini, default. tests/check-config.py and check-settings.py read these lines. The salvo rings start from
  * the lighter of the label colours: shown as it is, the label colour itself is all but black on the ground. */
 #define CO_LIST(X) \
-    X(MOVE,"move",GP_TEXT_9) \
-    X(FAST,"fast_move",GP_BLOCK_14) \
-    X(REVERSE,"reverse",GP_VIOLET) \
-    X(HUNT,"attack_move",GP_TEXT_3) \
-    X(ATTACK,"attack",GP_TEXT_11) \
-    X(UNLOAD,"unload",GP_TEXT_12) \
-    X(LOAD,"load",GP_TEXT_0) \
-    X(ALTITUDE,"altitude",GP_TEXT_9) \
-    X(EVACUATE,"evacuate",GP_TEXT_20) \
+    X(MOVE,"move",0x80BBFFFFu) \
+    X(FAST,"fast_move",0x0077FFFFu) \
+    X(REVERSE,"reverse",0xCCE4FFFFu) \
+    X(HUNT,"attack_move",0xFF9933FFu) \
+    X(ATTACK,"attack",0xF00000FFu) \
+    X(UNLOAD,"unload",0x96D14FFFu) \
+    X(LOAD,"load",0xCCFF99FFu) \
+    X(ALTITUDE,"altitude",0x80BBFFFFu) \
+    X(EVACUATE,"evacuate",0xFFCC00FFu) \
     X(SUPPLY,"supply",GP_BLOCK_30) \
-    X(OTHER,"other",GP_TEXT_4) \
+    X(OTHER,"other",0x7F00FFFFu) \
     X(BOUGHT_BLUE,"bought_blue",GP_PLAYER_SELF_LIGHT) \
     X(BOUGHT_RED,"bought_red",GP_LINE_3) \
     X(SALVO_OWN,"salvo_own",GP_PLAYER_SELF_LIGHT) \
