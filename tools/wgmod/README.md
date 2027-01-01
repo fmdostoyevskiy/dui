@@ -98,10 +98,12 @@ and a new match starts unlatched. `[los] alt_double_tap=0` turns this off.
 While Alt is held, **MESH** replaces the players/event-log collapse button. It independently toggles
 the hidden-ground wash, grid, and visibility contour. OPT/SLT rings and labels can be shown with the
 mesh off. With only MESH enabled, the radius is the same as OPT would use, without displaying its rings.
+A white line, as wide as the visibility contour and in its colour, runs around the mesh where the radius ends. With OPT or SLT
+on, the widest ring runs there instead.
 
 In mouse mode, the observer uses a ground-level sight point (terrain height plus the stock
 520-engine-unit sight offset) and the stock ground sight limit (3500 tactical metres at the stock
-distance multiplier). It draws only the mesh and its centre dot: SLT, OPT, WPN and FA add no rings
+distance multiplier). It draws only the mesh, the line around it and its centre dot: SLT, OPT, WPN and FA add no rings
 or labels (and do not restart the sweep), and with MESH off nothing is drawn.
 Cursor mode does not infer garrison firing positions or a real unit's cover/firing modifiers.
 
@@ -248,7 +250,11 @@ meshes' own pace): each frame the distances go their share of the way to the new
 pass 0. The white line and the grid get soft edges a screen pixel wide, so that they do not break up while the camera moves, in the
 finished mesh too. So the line slides instead of jumping from mesh to mesh, and nothing is shaded without a line round it. Patches smaller than a cell are left out
 meanwhile, and areas that are just coming or going are fainter. Once the view rests, one finished mesh is worked out from exactly
-there and takes the picture's place within 0.2 s. Its line runs where the distances pass 0 too (`los_overlay_drawn`), so it is as smooth as on the move;
+there and takes the picture's place within 0.2 s.
+The mouse can throw the free view hundreds of metres from one mesh to the next. The picture is therefore an eighth of the lattice wider than
+a mesh on every side and keeps ground and distances of what the newest mesh no longer reaches, until the disk on screen has left it
+too; each mesh has the heights of a narrow band around its disk as well. A view that is further ahead than that margin is taken over at once.
+Fill, grid and lines are cut exactly at the disk's rim (`los_soft_fill_rim`), and the line around it (`los_overlay_draw_edge`) follows the same ground. Its line runs where the distances pass 0 too (`los_overlay_drawn`), so it is as smooth as on the move;
 areas of fewer than eight points that are nowhere deep are left out of it (`los_soft_specks`): they are gaps narrower than a cell, and would show as rows of little squares. The game's own answers, as
 described above, still make the mesh while the copy is loading, on a map the copy or a job fails on, for the rings with
 MESH off, and with `sweep=0`. With `profile=1` every shown mesh, at most once per second, is logged as `LOS mesh`: its age when shown, the

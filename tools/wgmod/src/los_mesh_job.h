@@ -48,7 +48,7 @@ static struct {
     los_sweep_scratch scratch[LOS_WORKERS_MAX];
 } g_los_mesh_job;
 static u32 g_los_mesh_log_tick;
-#define LOS_MESH_NO_HEIGHT 1e9f
+#define LOS_MESH_NO_HEIGHT LOS_SOFT_NO_HEIGHT
 
 static const float *los_mesh_eye(u32 eye)
 {
@@ -128,18 +128,20 @@ static void los_mesh_settle(los_tracer *tracer, u32 from, u32 to)
     }
 }
 
-/* The lattice as a frame's points. Beyond the disk a point keeps its own ground's height but the rim's answer. */
+/* The lattice as a frame's points. Beyond the disk a point keeps its own ground's height but the rim's answer, or, in the rest
+ * of the band the moving picture needs (los_soft_band), none. */
 static void los_mesh_rows(u32 from, u32 to)
 {
     los_overlay_frame *frame = &g_los_mesh_job.frame;
     const los_overlay_header *h = &frame->header;
+    float band = h->radius+h->step*los_soft_band(h->cells);
     for (u32 y = from; y < to; y++) for (u32 x = 0; x <= h->cells; x++) {
         u32 i = y*(h->cells+1)+x;
         los_overlay_point *p = &frame->points[i];
         p->state = g_los_mesh_job.state[i] ? g_los_mesh_job.state[i] : 4;
-        if (p->state == 4) continue;
         float ox, oy;
         los_overlay_lattice(frame,x,y,&ox,&oy);
+        if (p->state == 4 && ox*ox+oy*oy > band*band) { p->position[2] = LOS_SOFT_NO_HEIGHT; continue; }
         p->position[0] = h->origin[0]+ox; p->position[1] = h->origin[1]+oy;
         float z = g_los_mesh_job.height[i];
         p->position[2] = z < LOS_MESH_NO_HEIGHT ? z : los_world_height(&g_los_mesh_job.world,p->position[0],p->position[1]);
@@ -394,14 +396,15 @@ static int los_mesh_moving(const los_mesh_input *want, u32 tick, int gliding)
 }
 
 /* A helicopter's sight range changes with its height, all the time on uneven ground. The lattice's points stay where they are
- * through small changes, so that one mesh can follow the other. */
+ * through small changes, so that one mesh can follow the other. The mouse moves the free view so far between two meshes
+ * that it needs the whole band around its disk (los_soft_band), at all four sides of the lattice too. */
 #define LOS_MESH_REACH_LEAST .92f
 #define LOS_MESH_REACH_SPARE 1.04f
 static float los_mesh_reach(const los_mesh_input *asked, const los_mesh_input *want, int gliding)
 {
-    if (!los_mesh_follows(asked,want)) return want->radius;
-    if (want->radius <= asked->reach && want->radius >= asked->reach*LOS_MESH_REACH_LEAST) return asked->reach;
-    return gliding ? want->radius*LOS_MESH_REACH_SPARE : want->radius;
+    int follows = los_mesh_follows(asked,want);
+    if (follows && want->radius <= asked->reach && want->radius >= asked->reach*LOS_MESH_REACH_LEAST) return asked->reach;
+    return (follows && gliding) || want->id == LOS_CURSOR_ID ? want->radius*LOS_MESH_REACH_SPARE : want->radius;
 }
 
 static int los_mesh_update(const los_unit *unit, const los_ground_context *ground, const los_detection_profile *detection,

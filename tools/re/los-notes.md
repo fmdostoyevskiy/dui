@@ -671,6 +671,18 @@ jumps to and fro from column to column has right-angled steps; the moving pictur
 same distances, without its small shallow areas. The points' own answers stay as they were, for `check=1`; tracing the finished mesh's edges
 is gone. Given up: lines of sight or shadows narrower than about a cell (some 14 m at 3.5 km range) no longer show at rest. Not yet seen in game.
 
+User, 2026-12-31 (23:00): the horizon is still jagged, less so, and wants a clear white line where the radius ends; and a fast mouse makes tall columns rise
+out of and into the ground. So "horizon" was the disk's rim, not the boundary. Both are of the moving picture only, which the free tool shows nearly all the
+time; reproduced in the simulator (`mouse.sh`, `rim.sh`):
+- **Columns**: the disk on screen is behind the newest mesh's. Ground between the two has no point in the newest mesh, and was drawn at its block's lowest height,
+  or at 1e9 where a whole block had none (819000 corners more than 20 m off in 320 frames, from -57400 to 1e9 units). Now the picture has a lattice
+  of its own, 64 cells wider on each side at 512, and keeps heights and distances of what was left behind (`los_soft_move`). Between two disks d apart the one on its way sticks out
+  by up to d*d/2R, 8 cells at 64, so a mesh has heights in a band of 9 (`los_soft_band`) and the mouse's lattice 4% of spare reach. Further apart it starts anew.
+- **False boundary** along the trailing rim: what the newest mesh does not reach counted as open. It stays as it was now, and the band is as the rim next to it.
+- **Rim**: it faded over one cell, by lattice point, so in steps of a cell. Now it is cut at the circle (`los_soft_fill_rim`), with a line along it.
+- The cursor's dot had the height of the newest mesh's centre, not of where it was shown, and sank into slopes.
+Drawing takes 0.1 to 0.2 ms more a frame, under a fast mouse as long as before. Not yet seen in game.
+
 **Terrain mesh.** A TWorldFloorStreamedMeshKdTree (vtable 19E1DE8) has room for two triangle trees, +A8 and +AC, but the
 maps' two meshes use only +A8. A ray (F98380) takes the nearer hit of the two; a height batch (F99FD0) takes
 the highest triangle of either that faces up. So under a bridge the height is the deck's, while rays pass below it.

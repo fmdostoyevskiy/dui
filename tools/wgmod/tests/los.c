@@ -202,7 +202,9 @@ static void THISCALL overlay_allocate(void *b, los_mesh_allocation *out, u32 v, 
     out->base_vertex = excessive_base ? 65535 : 100; out->handle = 123;
 }
 static int fading;           /* the moving picture, or a mesh on its way: any strength of its colours */
-static int soft_measure; static float soft_area, soft_low[2], soft_high[2]; static u32 soft_wrong;
+static int soft_measure; static float soft_area, soft_low[2], soft_high[2], soft_far; static u32 soft_wrong;   /* soft_far: from 0,0 */
+static int ground_measure; static float ground_off[2];       /* how far under and over the picture's ground corners lie */
+static void measure_ground(const los_mesh_vertex *v);
 static int viewed;           /* there is a camera: lines are drawn nearer to it, with clear edges */
 static int drawn_on_map;     /* the stand-in map is hilly: a vertex between its points is only near the ground there */
 static void THISCALL overlay_commit(void *b, u32 handle)
@@ -244,6 +246,7 @@ static void THISCALL overlay_commit(void *b, u32 handle)
         for (u32 k = 0; k < 6; k++) v[k] = &vertices.v[(short_indices ? ((unsigned short *)indices.v)[i*6+k] : indices.v[i*6+k])-100];
         capture_triangle(v[0],v[1],v[2]); capture_triangle(v[3],v[4],v[5]);
     }
+    if (ground_measure) for (u32 i = 0; i < allocated_vertices; i++) measure_ground(&vertices.v[i]);
     if (soft_measure) for (u32 i = 0; i < allocated_quads*2; i++) {
         const los_mesh_vertex *v[3];
         for (u32 k = 0; k < 3; k++) {
@@ -252,6 +255,8 @@ static void THISCALL overlay_commit(void *b, u32 handle)
                 if (v[k]->position[a] < soft_low[a]) soft_low[a] = v[k]->position[a];
                 if (v[k]->position[a] > soft_high[a]) soft_high[a] = v[k]->position[a];
             }
+            float away = wg_sqrt(v[k]->position[0]*v[k]->position[0]+v[k]->position[1]*v[k]->position[1]);
+            if (away > soft_far) soft_far = away;
         }
         float twice = (v[1]->position[0]-v[0]->position[0])*(v[2]->position[1]-v[0]->position[1])-
                       (v[1]->position[1]-v[0]->position[1])*(v[2]->position[0]-v[0]->position[0]);
@@ -820,11 +825,14 @@ static void check_contour_islands(void)
     u32 queries = ground_queries;
     capture_contours = 1; los_render_overlay(batch); capture_contours = 0;
     CHECK(queries == ground_queries);
-    u32 hidden = 0, white = 0, grid = 0;
+    u32 hidden = 0, white = 0, grid = 0, edge = 0;
     for (u32 y = 0; y < 512; y++) for (u32 x = 0; x < 512; x++) {
         float wx = (x+.5f)*560/512-280, wy = (y+.5f)*560/512-280;
         float squared = wx*wx+wy*wy;
         u32 colour = contour_pixels[y*512+x];
+        if (squared > 253*253 && squared < 259*259) {                      /* the line where the range of 256 ends */
+            edge += colour == 0xFFFFFF; CHECK(colour == 0xFFFFFF || (squared-256*256 > 2*500) || (squared-256*256 < -2*500)); continue;
+        }
         /* Hidden ground is washed lighter than the background; grid lines lighter still. */
         hidden += (colour >> 16) > 0x40 && colour != 0xFFFFFF;
         grid += (colour >> 16) > 0xA0 && colour != 0xFFFFFF;
@@ -832,7 +840,7 @@ static void check_contour_islands(void)
         if (squared < 77*77 || squared > 163*163) CHECK(colour == 0x20372B);
         if (squared > 83*83 && squared < 157*157) CHECK((colour >> 16) > 0x40);
     }
-    CHECK(hidden > 40000 && white > 4000 && grid > 1000 && grid < hidden/4);
+    CHECK(hidden > 40000 && white > 4000 && edge > 4500 && grid > 1000 && grid < hidden/4);
     /* The renderer hides an existing mesh immediately, before another query. */
     los_toggle_mesh(); emitted = 0; los_render_overlay(batch); CHECK(!emitted);
     los_toggle_mesh(); emitted = 0; los_render_overlay(batch); CHECK(emitted > 0);
@@ -2310,8 +2318,8 @@ static void check_cursor_and_mesh(void)
     CHECK(cursor_inputs == 2 && g_los_overlay_work.header.sequence == sequence && g_los_authorized_id == LOS_CURSOR_ID);
     CHECK(!g_los_overlay_work.header.detection.count);
     for (u32 i = 0; i < 30 && !g_los_overlay_work.header.complete; i++) { tick += 16; input_cursor(position); }
-    /* Open ground is clear: only the observer's centre marker, white dot then dark rim. */
-    emitted = 0; los_render_overlay(batch); CHECK(emitted == 2*LOS_MARKER_SEGMENTS);
+    /* Open ground is clear: only the line around the range and the observer's centre marker, white dot then dark rim. */
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == LOS_EDGE_PIECES+2*LOS_MARKER_SEGMENTS);
     const los_overlay_point *rim = g_los_overlay_render.header.marker;
     CHECK(g_los_overlay_render.header.shooter_id == LOS_CURSOR_ID && rim[0].state == 1);
     CHECK(los_close(rim[0].position[0]-position[0],LOS_MARKER_RADIUS*los_units_per_metre(),1));
@@ -2325,7 +2333,7 @@ static void check_cursor_and_mesh(void)
     CHECK(g_los_overlay_work.header.detection.mode == LOS_MODE_SPOTTING &&
           !g_los_overlay_work.header.detection.count && g_los_overlay_work.header.mesh);
     CHECK(g_los_overlay_work.header.radius == g_los_reference_ground_sight);
-    emitted = 0; los_render_overlay(batch); CHECK(emitted == 2*LOS_MARKER_SEGMENTS);
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == LOS_EDGE_PIECES+2*LOS_MARKER_SEGMENTS);
     CHECK(g_los_extras_authorized_id == 0xFFFFFFFFu);
     emitted = 0; los_render_extras(batch); CHECK(!emitted);
     /* With MESH off it draws nothing at all, whichever ring toggles are on. */
@@ -3356,12 +3364,13 @@ static void check_soft_field(void)
     for (u32 r = 0; r < LOS_SOFT_SPREAD; r++) for (u32 y = 0; y <= 20; y++) los_soft_spread(f,r,y);
     for (u32 y = 0; y <= 20; y++) los_soft_row(f,y);
     CHECK(f->depth[5*21+4] < 0 && f->depth[15*21+15] == (short)(-LOS_SOFT_DEEP*LOS_SOFT_UNIT));
-    f->points[12*21+16].state = 4;
+    f->points[12*21+12].position[2] = LOS_SOFT_NO_HEIGHT;
     CHECK(los_soft_blocks(20) == 3);
     for (u32 b = 0; b < 9; b++) los_soft_block(f,b%3,b/3);
-    CHECK(f->ground[0].stride == 8 && f->ground[3].stride == 8 && f->ground[2].stride == 1 && f->ground[8].stride == 1);
+    CHECK(f->ground[0].stride == 8 && f->ground[3].stride == 8 && f->ground[2].stride == 0 && f->ground[8].stride == 0);
     CHECK(los_close(f->ground[0].low,0,.01f) && los_close(f->ground[0].high,8*37,.01f));
-    CHECK(f->ground[4].stride == 1);                                       /* a point without ground */
+    CHECK(f->ground[4].stride == 0);                                       /* a point without ground */
+    f->points[12*21+12].position[2] = 12*37;
     f->points[4*21+4].position[2] += 20; los_soft_block(f,0,0); CHECK(f->ground[0].stride == 4);
     f->points[1*21+1].position[2] += 20; los_soft_block(f,0,0); CHECK(f->ground[0].stride == 1);
     f->points[1*21+1].position[2] -= 50; los_soft_block(f,0,0); CHECK(f->ground[0].stride == 4);
@@ -3375,6 +3384,18 @@ static void check_soft_field(void)
     for (u32 y = 0; y <= 20; y++) los_soft_seed(f,y);
     for (u32 r = 0; r < LOS_SOFT_SPREAD; r++) for (u32 y = 0; y <= 20; y++) los_soft_spread(f,r,y);
     for (u32 y = 0; y <= 20; y++) { los_soft_row(f,y); for (u32 x = 0; x <= 20; x++) CHECK(f->depth[y*21+x] == (short)(-LOS_SOFT_DEEP*LOS_SOFT_UNIT)); }
+    /* Further out, where there is ground but no answer: as the rim in that direction. Without ground: open. */
+    for (u32 i = 0; i < 21*21; i++) {
+        float dx = f->points[i].position[0]-1000, dy = f->points[i].position[1]-1000;
+        f->points[i].state = dx*dx+dy*dy > 850*850 ? 4 : dx < 0 ? 1 : 2;
+        g_los_soft_work.far[LOS_SOFT_SPREAD & 1][i] = 3;
+    }
+    f->points[10*21+20].position[2] = LOS_SOFT_NO_HEIGHT;
+    f->points[16*21+20].state = 1;                                         /* one on its own, with an answer */
+    for (u32 y = 0; y <= 20; y++) los_soft_row(f,y);
+    CHECK(f->depth[10*21] == (short)(-3*LOS_SOFT_UNIT) && f->depth[9*21+20] == (short)(3*LOS_SOFT_UNIT) && f->depth[2*21+17] == (short)(3*LOS_SOFT_UNIT));
+    CHECK(f->depth[16*21+20] == (short)(3*LOS_SOFT_UNIT));
+    CHECK(f->depth[10*21+20] == (short)(-LOS_SOFT_DEEP*LOS_SOFT_UNIT));
     f->header = kept;
 }
 
@@ -3407,7 +3428,7 @@ static void check_soft_specks(void)
 /* The depth on screen at lattice point i of the render thread's frame. */
 static float soft_at(float x, float y)
 {
-    const los_overlay_header *h = &g_los_overlay_render.header;
+    const los_overlay_header *h = &g_los_soft.header;
     int u = (int)((x-h->grid[0])/h->step+(float)h->cells*.5f+.5f), v = (int)((y-h->grid[1])/h->step+(float)h->cells*.5f+.5f);
     if (u < 0 || v < 0 || u > (int)h->cells || v > (int)h->cells) return -100;
     return g_los_soft.value[g_los_soft.now][(u32)v*(h->cells+1)+(u32)u];
@@ -3528,27 +3549,39 @@ static void mj_climb(void)
     mj_at(1234,-777,900); mj_settle();
 }
 
-/* A picture on a lattice of another width is the same picture. */
+/* A picture on a lattice of another width is the same picture, on the same ground; what the mesh does not reach stays. */
 static void check_soft_resample(void)
 {
-    los_overlay_header h;
-    memset(&h,0,sizeof h);
-    h.cells = 64; h.step = 104; h.grid[0] = 312; h.grid[1] = -208;
-    g_los_soft.cells = 64; g_los_soft.step = 100; g_los_soft.grid[0] = 300; g_los_soft.grid[1] = -200;
-    for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++) {
-        float wx = 300+((float)x-32)*100, wy = -200+((float)y-32)*100, d = (wx*.6f+wy*.8f-90)/100;
-        g_los_soft.value[g_los_soft.now][y*65+x] = d > LOS_SOFT_DEEP ? LOS_SOFT_DEEP : d < -LOS_SOFT_DEEP ? -LOS_SOFT_DEEP : d;
-        g_los_soft.target[y*65+x] = 9;
+    los_overlay_frame *f = &g_los_overlay_work;
+    los_overlay_header kept = f->header, *h = &f->header;
+    memset(h,0,sizeof *h);
+    h->active = h->mesh = h->field = h->soft = 1; h->cells = 64; h->units_per_metre = 1;
+    for (u32 turn = 0; turn < 3; turn++) {
+        /* The first mesh, one on a wider lattice, and one of that width six cells on; of the last two no point has an answer. */
+        static const float step[3] = {100,104,104}, grid[3][2] = {{300,-200},{312,-208},{936,-208}};
+        h->step = step[turn]; h->radius = 31*h->step;
+        memcpy(h->grid,grid[turn],8); memcpy(h->origin,grid[turn],8);
+        for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++) {
+            float wx = h->grid[0]+((float)x-32)*h->step, wy = h->grid[1]+((float)y-32)*h->step, d = (wx*.6f+wy*.8f-90)/h->step;
+            f->points[y*65+x] = (los_overlay_point){{wx,wy,turn ? LOS_SOFT_NO_HEIGHT : 4000+wx*.1f-wy*.2f},turn ? 4 : 1};
+            f->depth[y*65+x] = (short)((d > LOS_SOFT_DEEP ? LOS_SOFT_DEEP : d < -LOS_SOFT_DEEP ? -LOS_SOFT_DEEP : d)*LOS_SOFT_UNIT);
+        }
+        for (u32 b = 0; b < 64; b++) los_soft_block(f,b%8,b/8);
+        if (!turn) g_los_soft.on = 0;
+        los_soft_take(f,turn > 0);
+        CHECK(g_los_soft.on && g_los_soft.header.cells == 64+2*los_soft_margin(64) && los_soft_margin(64) == 8);
+        u32 near = 0, missing = 0, wide = g_los_soft.header.cells+1;
+        for (u32 y = 0; y < wide; y++) for (u32 x = 0; x < wide; x++) {
+            float wx = h->grid[0]+((float)x-40)*h->step, wy = h->grid[1]+((float)y-40)*h->step, d = (wx*.6f+wy*.8f-90)/h->step;
+            float z = g_los_soft.ground[g_los_soft.now][y*wide+x], is = g_los_soft.value[g_los_soft.now][y*wide+x];
+            int had = wx > -2900 && wx < 3500 && wy > -3400 && wy < 3000;       /* the first mesh's own square */
+            if (!(z < LOS_SOFT_NO_HEIGHT)) { missing++; CHECK(!had || wx < -2795 || wy < -3295 || wx > 3395 || wy > 2895); continue; }
+            CHECK(los_close(z,4000+wx*.1f-wy*.2f,.1f) && los_close(g_los_soft.target[y*wide+x],is,.01f));
+            if (d > -2 && d < 2) { near++; CHECK(los_close(is,d,.02f)); }
+        }
+        CHECK(near > 200 && missing > 2000);
     }
-    los_soft_resample(&h);
-    u32 near = 0, fresh = 0;
-    for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++) {
-        float wx = 312+((float)x-32)*104, wy = -208+((float)y-32)*104, d = (wx*.6f+wy*.8f-90)/104, is = g_los_soft.value[g_los_soft.now][y*65+x];
-        if (is == 9) { fresh++; CHECK(x < 3 || y < 3 || x > 61 || y > 61); continue; }
-        if (d > -2 && d < 2) { near++; CHECK(los_close(is,d,.01f)); }
-    }
-    CHECK(near > 200 && fresh > 100 && fresh < 65*8);
-    g_los_soft.on = 0;
+    f->header = kept; g_los_soft.on = 0;
 }
 
 /* The drawn field: a straight edge becomes one unbroken line along it, the fill covers the dark side and ends at the
@@ -3566,23 +3599,24 @@ static void check_soft_shapes(void)
         h->bordered = border; h->border[0][0] = -2330; h->border[0][1] = -1270; h->border[1][0] = 1830; h->border[1][1] = 1540;
         soft_field_of(f,.4f,41.3f);
         for (u32 b = 0; b < 64; b++) los_soft_block(f,b%8,b/8);
-        g_los_soft.on = 0; los_soft_take(f,0); los_soft_survey(f);
+        g_los_soft.on = 0; los_soft_take(f,0); los_soft_survey();
         u32 opacity = g_los_overlay_opacity, metres = g_los_overlay_grid_metres;
         g_los_overlay_opacity = 100; g_los_overlay_grid_metres = 300; g_view_eye_set = 0;
         for (int pass = 0; pass < LOS_LAYERS; pass++) {
-            soft_area = soft_wrong = 0; soft_low[0] = soft_low[1] = 1e9f; soft_high[0] = soft_high[1] = -1e9f;
+            soft_area = soft_far = soft_wrong = 0; soft_low[0] = soft_low[1] = 1e9f; soft_high[0] = soft_high[1] = -1e9f;
             drawn_on_map = fading = soft_measure = 1; emitted = 0;
-            CHECK(los_soft_draw(batch,f,pass,1) && emitted);
+            CHECK(los_soft_draw(batch,pass,1) && emitted);
             drawn_on_map = fading = soft_measure = 0;
             CHECK(soft_wrong <= border);         /* a corner moved onto the map's border can turn a sliver round */
-            CHECK(soft_low[0] >= (border ? -2330.01f : -2610) && soft_high[0] <= (border ? 1830.01f : 2610) &&
-                  soft_low[1] >= (border ? -1270.01f : -2610) && soft_high[1] <= (border ? 1540.01f : 2610));
-            /* Hidden ground within the disk, whose rim fades over a cell; the line as long as the boundary, and as wide. */
-            float right = 0, a = 1/1.0770330f, c = (41.3f-32-32*.4f)*100*a, half = wg_sqrt(2450*2450.f-c*c);
+            CHECK(soft_low[0] >= (border ? -2330.01f : -2503) && soft_high[0] <= (border ? 1830.01f : 2503) &&
+                  soft_low[1] >= (border ? -1270.01f : -2503) && soft_high[1] <= (border ? 1540.01f : 2503));
+            /* Hidden ground up to the disk's rim, no further and no less; the line as long as the boundary, and as wide. */
+            float right = 0, a = 1/1.0770330f, c = (41.3f-32-32*.4f)*100*a, half = wg_sqrt(2500*2500.f-c*c);
+            CHECK(soft_far < 2500+(pass == LOS_DRAW_FILL ? .1f : 3));
             if (!border && pass == LOS_DRAW_FILL) {
                 for (int y = -250; y < 250; y++) for (int x = -250; x < 250; x++)
-                    right += x*x+y*y < 245*245 && (float)x+.5f+((float)y+.5f)*.4f > (41.3f-32-32*.4f)*10 ? 100 : 0;
-                CHECK(los_close(soft_area,right,right*.01f));
+                    right += x*x+y*y < 250*250 && (float)x+.5f+((float)y+.5f)*.4f > (41.3f-32-32*.4f)*10 ? 100 : 0;
+                CHECK(los_close(soft_area,right,right*.003f));
             } else if (!border && pass == LOS_DRAW_STROKE)
                 CHECK(los_close(soft_area,2*half*2*LOS_STROKE*255/48,2*half*4*255/48*.02f));
         }
@@ -3591,6 +3625,91 @@ static void check_soft_shapes(void)
     g_los_soft.on = 0; f->header = kept;
 }
 static los_overlay_frame mj_kept;
+
+/* The line around the sight range: closed, as wide as the boundary's, on the circle and on the ground, within the map. */
+static void check_edge_line(void)
+{
+    static los_overlay_frame f;
+    los_overlay_header *h = &f.header;
+    memset(h,0,sizeof *h);
+    h->active = h->mesh = h->soft = 1; h->cells = 64; h->step = 100; h->units_per_metre = 1; h->radius = 2500;
+    for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++)
+        f.points[y*65+x] = (los_overlay_point){{((float)x-32)*100,((float)y-32)*100,4000+(float)x*10},1};
+    for (u32 i = 0; i < 4; i++) {
+        /* Of the moving picture; of an engine's sweep; of one that has every other point so far; and across the map's border. */
+        h->field = i == 0; h->bordered = i == 3; h->border[0][0] = -9000; h->border[0][1] = -9000; h->border[1][0] = 0; h->border[1][1] = 9000;
+        if (i == 2) for (u32 k = 0; k < 65*65; k++) if (k%65%2 || k/65%2) f.points[k].state = 0;
+        if (i == 3) for (u32 k = 0; k < 65*65; k++) f.points[k].state = 1;
+        for (u32 b = 0; b < 64; b++) los_soft_block(&f,b%8,b/8);
+        g_los_soft.on = 0; los_soft_take(&f,0); g_view_eye_set = 0;
+        soft_area = soft_far = soft_wrong = 0; soft_low[0] = soft_low[1] = 1e9f; soft_high[0] = soft_high[1] = -1e9f;
+        drawn_on_map = fading = soft_measure = 1; emitted = 0;
+        CHECK(los_overlay_draw_edge(batch,&f));
+        drawn_on_map = fading = soft_measure = 0;
+        float right = 2*3.14159265f*2500*2*LOS_STROKE*255/48;
+        CHECK(!soft_wrong && (i == 3 ? emitted+1 >= LOS_EDGE_PIECES/2 && emitted <= LOS_EDGE_PIECES/2 : emitted == LOS_EDGE_PIECES) && los_close(soft_area,i == 3 ? right/2 : right,right*.003f));
+        CHECK(los_close(soft_far,2500+LOS_STROKE,.1f) && los_close(soft_low[0],-2500-LOS_STROKE,.1f) && los_close(soft_high[1],2500+LOS_STROKE,.1f));
+        CHECK(i == 3 ? soft_high[0] < 12 : los_close(soft_high[0],2500+LOS_STROKE,.1f));
+        float z, slope[2];
+        CHECK(los_edge_ground(&f,1030,-470,&z,slope) && los_close(z,4320+103,.1f) && los_close(slope[0],.1f,.001f) && los_close(slope[1],0,.001f));
+        CHECK(!los_edge_ground(&f,9000,0,&z,slope));
+    }
+    g_los_soft.on = 0;
+}
+
+static void measure_ground(const los_mesh_vertex *v)
+{
+    if (!(v->colour >> 24)) return;
+    float z, slope[2], off = 1e9f;       /* between the picture's points, which mj_flick holds to the map */
+    if (los_edge_ground(&g_los_overlay_render,v->position[0],v->position[1],&z,slope)) off = v->position[2]-z;
+    if (off < ground_off[0]) ground_off[0] = off;
+    if (off > ground_off[1]) ground_off[1] = off;
+}
+/* The mouse throws the free view about, a tenth of its range and more from mesh to mesh: wherever the disk is on its way,
+ * there is ground under all of it, and nothing that is drawn leaves that ground. */
+static void mj_flick(void)
+{
+    u32 count = mj_rings.count, kept = 0, fresh = 0, farthest = 0;
+    float still[2];
+    mj_rings.count = 0; mj_at(-9000,0,900); mj_unit.id = LOS_CURSOR_ID; mj_settle();
+    hold_mode(1); g_los_authorized_id = LOS_CURSOR_ID; drawn_on_map = fading = 1;
+    for (u32 i = 0; i < 3; i++) { ground_measure = i == 2; ground_off[0] = ground_off[1] = 0; los_render_overlay(batch); counter += 1000000; }
+    memcpy(still,ground_off,sizeof still);
+    ground_off[0] = ground_off[1] = 0;
+    for (u32 i = 0; i < 600; i++) {
+        float t = (float)(i%200)/100, x = t < 1 ? t : 2-t, pace = i < 400 ? 1 : 3;     /* to and fro; then too fast to follow */
+        mj_at(-9000+x*18000*pace,(float)(i/100%2 ? -1 : 1)*x*9000,900); mj_unit.id = LOS_CURSOR_ID;
+        CHECK(mj_update());
+        u32 sequence = g_los_soft.sequence;
+        float was[2] = {g_los_soft.centre[0],g_los_soft.centre[1]};
+        emitted = 0; los_render_overlay(batch); CHECK(emitted);
+        const los_overlay_header *h = &g_los_soft.header;
+        float dx = h->origin[0]-g_los_soft.centre[0], dy = h->origin[1]-g_los_soft.centre[1], apart = wg_sqrt(dx*dx+dy*dy)/h->step;
+        if ((u32)apart > farthest) farthest = (u32)apart;
+        if (sequence != g_los_soft.sequence) {
+            if (apart > 0) kept++;
+            else { float ax = was[0]-h->origin[0], ay = was[1]-h->origin[1]; fresh += ax*ax+ay*ay > h->step*h->step*64; }
+        }
+        u32 wide = h->cells+1;
+        for (u32 k = 0; k < wide*wide; k++) {
+            float half = (float)h->cells*.5f, px = h->grid[0]+((float)(k%wide)-half)*h->step, py = h->grid[1]+((float)(k/wide)-half)*h->step;
+            float z = g_los_soft.ground[g_los_soft.now][k];
+            if (z < LOS_SOFT_NO_HEIGHT) { if (i%20 == 0) CHECK(los_close(z,los_world_height(&g_los_world,px,py),1.5f)); }
+            else CHECK(los_soft_within(px,py) < -h->step*.01f);
+        }
+    }
+    ground_measure = 0;
+    printf("A fast mouse: %u meshes followed, up to %u cells ahead, %u taken at once; corners %.0f to %.0f off the ground, at rest %.0f to %.0f\n",
+           kept,farthest,fresh,ground_off[0],ground_off[1],still[0],still[1]);
+    CHECK(kept > 40 && farthest >= 6 && fresh > 2 && ground_off[0] > -600 && ground_off[1] < 650);   /* the line, 2 m to each side, where the map rises three in one */
+    /* With rings the widest of them marks the range; without MESH there is nothing to go around. */
+    mj_settle(); for (u32 i = 0; i < 60; i++) { los_render_overlay(batch); counter += 16000; }
+    emitted = 0; los_render_overlay(batch); u32 all = emitted;
+    CHECK(all >= set_quads(&FRONT)+LOS_EDGE_PIECES/2);
+    fading = drawn_on_map = 0; hold_mode(0); g_los_authorized_id = 0xFFFFFFFFu; los_overlay_clear(); los_render_overlay(batch);
+    mj_rings.count = count; mj_at(1234,-777,900); mj_settle();
+}
+
 /* A grid line adds as much light however thin it is on screen, down to half a pixel; and a pixel's reach on the ground. */
 static void check_line_edges(void)
 {
@@ -3637,7 +3756,7 @@ static void check_mesh_job(void)
     mj_at(1234,-777,900);
     mj_settle(); CHECK(g_los_work.made && !g_los_work.threads);
     mj_compare("standing");
-    check_glide(); check_fade_colours(); check_soft_field(); check_soft_specks(); check_soft_shapes(); check_soft_resample(); mj_settle(); mj_journey(); mj_climb();
+    check_glide(); check_fade_colours(); check_soft_field(); check_soft_specks(); check_soft_shapes(); check_soft_resample(); check_edge_line(); mj_settle(); mj_journey(); mj_climb(); mj_flick();
     /* Nothing changes: nothing is worked out or copied again, and the overlay stays alive. */
     u32 sequence = g_los_overlay_published.header.sequence, started = g_los_mesh_job.started;
     for (u32 i = 0; i < 400; i++) CHECK(mj_update());
@@ -3824,13 +3943,14 @@ static void check_recorded_mesh(void)
     short_indices = 0;
     emitted = copied_vertices = 0; los_render_overlay(batch);
     u32 all = emitted, copied = copied_vertices, built = FRONT.tick;
-    CHECK(all > 500 && FRONT.valid && set_quads(&FRONT) == all && copied < all*3);
+    const u32 edge = LOS_EDGE_PIECES;   /* the line around it all is not recorded */
+    CHECK(all > 500+edge && FRONT.valid && set_quads(&FRONT)+edge == all && copied < all*3);
     for (u32 i = 0; i < LOS_LAYERS; i++) CHECK(!FRONT.layer[i].overflow && FRONT.layer[i].quads && !FRONT.layer[i].grid);
     tick++; emitted = 0; los_render_overlay(batch);
     CHECK(emitted == all && FRONT.tick == built);
     /* Settings apply at once. */
     g_los_overlay_grid_metres = 0; emitted = 0; los_render_overlay(batch); u32 bare = emitted;
-    CHECK(bare < all && set_quads(&FRONT) == bare && !FRONT.layer[LOS_DRAW_GRID].quads);
+    CHECK(bare < all && set_quads(&FRONT)+edge == bare && !FRONT.layer[LOS_DRAW_GRID].quads);
     g_los_overlay_grid_metres = 100;
     g_los_overlay_opacity = 50; los_render_overlay(batch); CHECK(FRONT.layer[LOS_DRAW_FILL].chunk[0].colour == 0x18FFFFFF);
     g_los_overlay_opacity = 100;
@@ -3843,9 +3963,9 @@ static void check_recorded_mesh(void)
     m[0] = m[5] = .001f; m[12] = 0; for (u32 i = 0; i < 16; i++) g_view_clip[i] = m[i];
     /* Every line of the grid and of the boundary in three strips now: a pixel is a unit, and the line far wider. */
     u32 lines = FRONT.layer[LOS_DRAW_GRID].quads+FRONT.layer[LOS_DRAW_STROKE].quads;
-    emitted = 0; los_render_overlay(batch); CHECK(emitted == all+2*lines);
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == all+2*lines+2*edge);
     m[0] = m[5] = .00001f; for (u32 i = 0; i < 16; i++) g_view_clip[i] = m[i];
-    emitted = 0; los_render_overlay(batch); CHECK(emitted == all+lines);   /* narrower than one: in two */
+    emitted = 0; los_render_overlay(batch); CHECK(emitted == all+lines+2*edge);   /* narrower than one: in two, but for the line around it */
     g_view_clip[12] = -5000; g_view_eye_tick = tick-1000;   /* an old camera hides nothing */
     emitted = 0; los_render_overlay(batch); CHECK(emitted == all);
     g_view_eye_set = viewed = 0;

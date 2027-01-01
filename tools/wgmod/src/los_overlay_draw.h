@@ -173,6 +173,34 @@ static float los_ease_part(long long *last)
     return part < 1 ? part : 1;
 }
 
+/* The ground at a place as the picture has it, or without one the frame, and how it slopes there. An engine sweep that is
+ * not finished has only the points of larger cells. */
+static int los_edge_ground(const los_overlay_frame *frame, float x, float y, float *z, float *slope)
+{
+    const los_overlay_header *h = g_los_soft.on ? &g_los_soft.header : &frame->header;
+    const float *ground = g_los_soft.ground[g_los_soft.now];
+    u32 width = h->cells+1, most = g_los_soft.on ? 1 : los_overlay_frame_stride(frame);
+    float u = (x-h->grid[0])/h->step+(float)h->cells*.5f, v = (y-h->grid[1])/h->step+(float)h->cells*.5f;
+    if (!(u >= 0 && v >= 0 && u < (float)h->cells && v < (float)h->cells)) return 0;
+    for (u32 s = 1; s <= most; s *= 2) {
+        u32 cx = (u32)u/s*s, cy = (u32)v/s*s, corner[4] = {cy*width+cx,cy*width+cx+s,(cy+s)*width+cx+s,(cy+s)*width+cx}, known = 0;
+        float at[4], a = (u-(float)cx)/(float)s, b = (v-(float)cy)/(float)s;
+        if (cx+s > h->cells || cy+s > h->cells) return 0;
+        for (u32 i = 0; i < 4; i++) {
+            at[i] = g_los_soft.on ? ground[corner[i]] : frame->points[corner[i]].position[2];
+            known += g_los_soft.on ? at[i] < LOS_SOFT_NO_HEIGHT : los_overlay_surface(&frame->points[corner[i]]);
+        }
+        if (known < 4) continue;
+        /* On the cell's two triangles, as the fill is drawn. */
+        int first = a+b <= 1;
+        float dx = first ? at[1]-at[0] : at[2]-at[3], dy = first ? at[3]-at[0] : at[2]-at[1];
+        *z = first ? at[0]+dx*a+dy*b : at[2]-dx*(1-a)-dy*(1-b);
+        slope[0] = dx/((float)s*h->step); slope[1] = dy/((float)s*h->step);
+        return 1;
+    }
+    return 0;
+}
+
 /* Detached (cursor) observer: a small white dot with a dark rim at the shown
  * sweep's centre. While the mouse moves, the last finished sweep stays on
  * screen, so the cursor alone does not say where that sweep looks from. */
@@ -185,11 +213,14 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
     for (u32 i = 0; i < LOS_MARKER_SEGMENTS; i++) {
         /* Ring order: inner/outer at this angle, then at the next one. */
         los_overlay_point p[4];
+        float slope[2];
         for (u32 k = 0; k < 4; k++) {
             const los_overlay_point *at = &h->marker[(i+k/2)%LOS_MARKER_SEGMENTS];
             float t = k & 1 ? middle : 0;      /* to under the middle of the rim */
             for (u32 axis = 0; axis < 3; axis++)
                 p[k].position[axis] = h->origin[axis]+(at->position[axis]-h->origin[axis])*t+(axis < 2 ? shift[axis] : 0);
+            /* Where it is shown, not where the newest sweep looked from: on a slope it sank into the ground. */
+            if (g_los_soft.on) los_edge_ground(frame,p[k].position[0],p[k].position[1],&p[k].position[2],slope);
             p[k].position[2] += 26; /* above the fill, like the ring captions */
             p[k].state = 1;
         }
@@ -201,12 +232,58 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
         const float *at = h->marker[i%LOS_MARKER_SEGMENTS].position;
         los_ribbon_row *r = &rim[i];
         for (u32 axis = 0; axis < 3; axis++) r->at[axis] = h->origin[axis]+(at[axis]-h->origin[axis])*middle+(axis < 2 ? shift[axis] : 0);
-        r->at[2] += 26;
+        float slope[2];
         r->across[0] = (at[0]-h->origin[0])/radius; r->across[1] = (at[1]-h->origin[1])/radius;
-        r->half = radius*(1-LOS_MARKER_FILL)*.5f; r->tilt = (at[2]-h->origin[2])/radius; r->pull = 0; r->colour = GP_ARGB(GP_BLOCK_4);
+        r->half = radius*(1-LOS_MARKER_FILL)*.5f; r->tilt = (at[2]-h->origin[2])/radius;
+        if (g_los_soft.on && los_edge_ground(frame,r->at[0],r->at[1],&r->at[2],slope)) r->tilt = r->across[0]*slope[0]+r->across[1]*slope[1];
+        r->at[2] += 26;
+        r->pull = 0; r->colour = GP_ARGB(GP_BLOCK_4);
     }
     los_ribbon_begin(batch,h->units_per_metre);
     return los_ribbon(rim,LOS_MARKER_SEGMENTS+1,0) && los_soft_flush();
+}
+
+/* ---- where the sight range ends ---- */
+
+/* A white line around all that was looked at, as wide as the boundary's: beyond it nothing is said about the ground. */
+#define LOS_EDGE_PIECES 1440
+static int los_overlay_draw_edge(void *batch, const los_overlay_frame *frame)
+{
+    static los_ribbon_row row[LOS_EDGE_PIECES+1];
+    static float way[LOS_EDGE_PIECES+1][2];      /* this thread's own: los_overlay_ring_direction fills its table as it goes */
+    if (!(way[0][0] > 0)) {
+        float x = 1, y = 0;
+        for (u32 i = 0; i < LOS_EDGE_PIECES; i++) {
+            way[i][0] = x; way[i][1] = y;
+            float to = x*.99999048f-y*.0043633093f, up = y*.99999048f+x*.0043633093f, scale = 1/wg_sqrt(to*to+up*up);   /* a quarter of a degree */
+            x = to*scale; y = up*scale;
+        }
+        way[LOS_EDGE_PIECES][0] = 1;
+    }
+    const los_overlay_header *h = &frame->header;
+    float radius = g_los_soft.on ? g_los_soft.radius : h->radius, centre[2];
+    u32 n = 0, colour = 0xFF000000u | los_layer_white(LOS_DRAW_STROKE);
+    if (!(radius > 0)) return 1;
+    los_overlay_centre(frame,centre);
+    los_ribbon_begin(batch,h->units_per_metre);
+    for (u32 i = 0; i <= LOS_EDGE_PIECES; i++) {
+        los_ribbon_row *r = &row[n];
+        float z, slope[2];
+        int shown = 1;
+        for (u32 k = 0; k < 2; k++) {
+            r->across[k] = way[i][k]; r->at[k] = centre[k]+r->across[k]*radius;
+            if (h->bordered && (r->at[k] < h->border[0][k] || r->at[k] > h->border[1][k])) shown = 0;
+        }
+        if (shown && los_edge_ground(frame,r->at[0],r->at[1],&z,slope)) {
+            r->at[2] = z+13; r->tilt = r->across[0]*slope[0]+r->across[1]*slope[1];
+            r->half = LOS_STROKE*h->units_per_metre; r->pull = 2*LOS_PULL; r->colour = colour;
+            n++;
+            if (i < LOS_EDGE_PIECES) continue;
+        }
+        if (n > 1 && !los_ribbon(row,n,0)) return 0;
+        n = 0;
+    }
+    return los_soft_flush();
 }
 
 /* ---- the render thread's own building ---- */
@@ -286,7 +363,7 @@ static int los_render_layer(void *batch, const los_overlay_frame *frame, int pas
         u32 one = pass == LOS_DRAW_STROKE ? 0xFF000000u : pass == LOS_DRAW_FILL ? los_contour_fill_colour(g_los_overlay_opacity) :
                   los_contour_grid_colour(g_los_overlay_opacity);
         float left = (float)(los_fade_colour(one,rest,1) >> 24)/(float)(one >> 24 ? one >> 24 : 1);
-        return los_soft_draw(batch,frame,pass,left) && (!(rest > 0) || layer->overflow || los_layer_replay_faded(layer,batch,rest,0));
+        return los_soft_draw(batch,pass,left) && (!(rest > 0) || layer->overflow || los_layer_replay_faded(layer,batch,rest,0));
     }
     if (!layer->overflow) return los_layer_replay(layer,batch);
     if (g_los_render_build.sequence != frame->header.sequence) los_overlay_cache_mesh(&g_los_render_build,frame);
@@ -338,7 +415,7 @@ static void los_render_overlay(void *batch)
     los_soft_step(frame);
     los_record_update(frame);
     if (mesh && g_los_soft.on && g_los_soft.rest < 1) {
-        los_soft_survey(frame);
+        los_soft_survey();
         if (g_los_profile) g_los_profile_render.soft++;
     }
     if (!g_los_sets[g_los_set.front].layer[LOS_DRAW_FILL].quads && !g_los_ring_layer.quads &&
@@ -352,6 +429,8 @@ static void los_render_overlay(void *batch)
     if (mesh && !los_render_layer(batch,frame,LOS_DRAW_FILL)) goto done;
     if (rings && !los_layer_replay(&g_los_ring_layer,batch)) goto done;
     if (mesh && (!los_render_layer(batch,frame,LOS_DRAW_GRID) || !los_render_layer(batch,frame,LOS_DRAW_STROKE))) goto done;
+    /* The widest ring runs there too, in its own colour. */
+    if (mesh && !(rings && frame->header.detection.count) && !los_overlay_draw_edge(batch,frame)) goto done;
     if (rings && !los_overlay_draw_labels(batch,frame,shift,&quads)) goto done;
     if (!los_overlay_draw_marker(batch,frame,shift,&quads)) goto done;
     if (quads) los_overlay_flush(batch,quads);
