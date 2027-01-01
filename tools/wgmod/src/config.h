@@ -15,7 +15,9 @@ static u32 g_los_overlay_cells = 512;
 static u32 g_los_overlay_budget = 3000;
 static u32 g_los_overlay_opacity = 100;
 static u32 g_los_overlay_grid_metres = 100; /* [los] grid_m: hidden-ground grid spacing */
+static int g_los_sweep = 1;      /* [los] sweep: the mesh from our own copy of the map, on threads of its own (los_mesh_job.h) */
 static int g_los_profile;        /* [los] profile: bounded query/render timing logs */
+static int g_los_check;          /* [los] check: compare our own sight tracer with the engine's answers (los_check.h) */
 static int g_los_alt_double_tap = 1; /* [los] alt_double_tap: double-tapping left Alt latches the tool */
 static int g_artillery = 1;      /* [artillery] enabled: salvo markers for own and allied stacks (artillery.h) */
 static int g_orders = 1;         /* [orders] enabled: own selected units' current and queued orders (orders.h) */
@@ -90,7 +92,9 @@ static void load_config(HANDLE self)
     g_los_overlay_budget = GetPrivateProfileIntA("los", "budget_us", 3000, path);
     g_los_overlay_opacity = GetPrivateProfileIntA("los", "opacity", 100, path);
     g_los_overlay_grid_metres = GetPrivateProfileIntA("los", "grid_m", 100, path);
+    g_los_sweep = (int)GetPrivateProfileIntA("los", "sweep", 1, path) != 0;
     g_los_profile = (int)GetPrivateProfileIntA("los", "profile", 0, path);
+    g_los_check = (int)GetPrivateProfileIntA("los", "check", 0, path) != 0;
     g_los_alt_double_tap = (int)GetPrivateProfileIntA("los", "alt_double_tap", 1, path) != 0;
     g_orders = (int)GetPrivateProfileIntA("orders", "enabled", 1, path) != 0;
     g_orders_always = (int)GetPrivateProfileIntA("orders", "always", 0, path) != 0;

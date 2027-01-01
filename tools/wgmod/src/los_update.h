@@ -59,13 +59,10 @@ static int los_watch_changed(const los_overlay_frame *frame, const los_ground_co
  * again in place; the published frame's too, under the exchange, keeping its
  * sequence so the renderer neither recopies MB nor rebuilds its mesh cache (it
  * copies the captions every frame). A busy exchange retries next callback. */
-static void los_overlay_follow_view(los_overlay_frame *frame)
+static void los_overlay_follow_published(void)
 {
     float axes[4];
     view_axes(axes);
-    /* Below the threshold the old axes stay, so a slow turn still adds up to a re-layout. */
-    if (frame->header.detection.count && view_axes_moved(frame->header.label_axes,axes))
-        los_overlay_relabel(&frame->header,frame->labels,axes);
     /* Only the producer writes the published frame, so reading it here is safe. */
     los_overlay_frame *published = &g_los_overlay_published;
     if (!published->header.active || !published->header.detection.count ||
@@ -80,6 +77,15 @@ static void los_overlay_follow_view(los_overlay_frame *frame)
     memcpy(published->header.label_axes,axes,sizeof axes);
     __sync_lock_release(&g_los_overlay_exchange);
 }
+static void los_overlay_follow_view(los_overlay_frame *frame)
+{
+    float axes[4];
+    view_axes(axes);
+    /* Below the threshold the old axes stay, so a slow turn still adds up to a re-layout. */
+    if (frame->header.detection.count && view_axes_moved(frame->header.label_axes,axes))
+        los_overlay_relabel(&frame->header,frame->labels,axes);
+    los_overlay_follow_published();
+}
 
 /* No overlay: takes it down and forgets the unit, so the next one counts as new. */
 static void los_update_stop(void)
@@ -93,6 +99,10 @@ static void los_update_none(void)
     g_los_extras_authorized_id = 0xFFFFFFFFu;
     los_update_stop();
 }
+
+/* los_mesh_job.h: the mesh from our own copy of the map, on threads of its own. 0: the engine has to answer, as below. */
+static int los_mesh_update(const los_unit *unit, const los_ground_context *ground, const los_detection_profile *detection,
+                           float radius, long long start);
 
 static void los_update(void *cursor, const float *position)
 {
@@ -185,6 +195,7 @@ static void los_update(void *cursor, const float *position)
     u32 mesh = (controls & LOS_CONTROL_MESH) != 0;
     /* Keep the spotting radius, but spend no terrain slots on disabled rings. */
     if (detached || !(controls & (LOS_CONTROL_OPTICS | LOS_CONTROL_STEALTH))) detection.count = 0;
+    if (mesh && los_mesh_update(&unit,&ground,&detection,radius,start)) return;
     /* A holding unit's rings change when it fires (each weapon's noise), when cover changes or when a ring set is
      * switched on. Treat that as movement: fast sweeps, each shown when finished, with the last one up until then.
      * Restarting the dense sweep instead blanked the overlay on every change. */
@@ -350,7 +361,7 @@ static void los_update(void *cursor, const float *position)
         int shown = los_overlay_publish(tick,frame->header.complete || (moving && !had_preview));
         g_los_final_missed = frame->header.complete && !shown;
     }
-    else los_overlay_keep_alive(tick);
+    else los_overlay_keep_alive(tick,frame->header.shooter_id);
     if (frame->header.next >= coarse_end)
         los_profile_report(frame->header.complete ? "query-complete" : "query-preview",&g_los_profile_query,
                            tick-frame->header.started_tick,&g_los_profile_query_log_tick);

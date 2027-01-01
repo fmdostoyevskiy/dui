@@ -29,6 +29,16 @@ static int probe_copy(void *dst, const void *src, u32 n) { if (!heap_ptr(src)) r
 static u32 WINAPI GetTickCount(void) { return tick; }
 static BOOL WINAPI QueryPerformanceCounter(long long *out) { *out=counter++; return 1; }
 static BOOL WINAPI QueryPerformanceFrequency(long long *out) { *out=1000000; return 1; }
+static void *WINAPI VirtualAlloc(void *at,u32 n,u32 kind,u32 protect)
+{ (void)at; (void)kind; (void)protect; void *p = mmap(0,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0); return p == MAP_FAILED ? 0 : p; }
+static BOOL WINAPI VirtualFree(void *p,u32 n,u32 kind) { (void)p; (void)n; (void)kind; return 1; }
+static HANDLE WINAPI CreateThread(void *a,u32 stack,u32 (WINAPI *run)(void *),void *with,u32 flags,u32 *id) { (void)a; (void)stack; (void)run; (void)with; (void)flags; (void)id; return 0; }
+static BOOL WINAPI SetThreadPriority(HANDLE h,int p) { (void)h; (void)p; return 1; }
+static BOOL WINAPI CloseHandle(HANDLE h) { (void)h; return 1; }
+static HANDLE WINAPI CreateSemaphoreA(void *a,int first,int most,const char *name) { (void)a; (void)first; (void)most; (void)name; return 0; }
+static BOOL WINAPI ReleaseSemaphore(HANDLE h,int n,int *before) { (void)h; (void)n; (void)before; return 1; }
+static u32 WINAPI WaitForSingleObject(HANDLE h,u32 ms) { (void)h; (void)ms; return 1; }
+static void WINAPI GetSystemInfo(void *out) { ((u32 *)out)[5] = 1; }
 static HANDLE WINAPI GetModuleHandleA(const char *s) { (void)s; return 0; }
 static void *WINAPI GetProcAddress(HANDLE h,const char *s) { (void)h; (void)s; return 0; }
 static void *hook(u32 at,const u8 *expect,u32 n,void *to) { (void)at; (void)expect; (void)n; (void)to; return 0; }
@@ -37,7 +47,7 @@ typedef struct { u32 at, n, hash; } wg_fingerprint;
 static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (void)n; return 1; }
 static int g_los_overlay = 1;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
-static int g_los_profile, g_los_alt_double_tap;
+static int g_los_profile, g_los_check, g_los_sweep, g_los_alt_double_tap;
 static int g_artillery;
 static int g_orders = 1, g_orders_always, g_orders_incoming = 1;
 static u32 g_orders_always_opacity = 100;
@@ -189,6 +199,7 @@ static void setup(void)
 {
     g_los_distance_multiplier = &multiplier;
     g_los_terrain_manager = &world_ptr;
+    static void *no_floor; g_los_floor_root = &no_floor;   /* no border known */
     g_los_terrain = mock_terrain;
     g_module_keys = &keys_ptr;
     g_module_tables = tables;

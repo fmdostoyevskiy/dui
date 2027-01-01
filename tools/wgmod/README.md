@@ -193,18 +193,20 @@ tactical metres wide and draw above both. Shared transitions at every rendered l
 receive terrain and visibility queries, targeting a one-metre bracket with at most eight
 probes per edge. These jobs share the callback budget and 512-slot cap with grid sampling; moving
 snapshots still stop refinement at 100ms. Pending transitions use midpoint
-crossings until queried. A bounded 16,384-edge cache also falls back to midpoint crossings when full. Fill opacity
+crossings until queried. A bounded 32,768-edge cache also falls back to midpoint crossings when full. Fill opacity
 and border colour are independent. All sampled interior islands survive the completed mesh; features
 between probes can still be missed. This is a Wargame implementation informed by the WARNO notes,
 with Wargame terrain/forest rules; it does not establish WARNO-equivalent calculations or speed.
 
-The hidden-ground fill, grid, contour and rings are recorded once per published sweep or settings
-change (`los_record.h`) and replayed each frame, leaving out batches outside the camera. Grid-line
-pieces that follow each other are joined. Terrain heights of the lattice are kept from one sweep to
+The hidden-ground fill, grid and contour are built once per published sweep or settings change
+(`los_build.h`) into layers of finished shapes whose neighbours share corners (`los_record.h`), and replayed each
+frame, leaving out batches outside the camera. With `sweep=1` the worker threads build them, and publishing a mesh
+only swaps two sets of layers; the render thread builds the rings, and everything when the game's answers are used or a
+setting changes. The mesh is cut at the map's border. Grid-line pieces that follow each other are joined. Terrain heights of the lattice are kept from one sweep to
 the next, and a visibility query stops as soon as relief alone settles it.
 
 `[los]` exposes `enabled`, `cells` (even 16..512), `opacity` (1..100), `grid_m` (0, or 25..1000),
-`budget_us` (1000..10000), and optional `profile` (0/1). Opacity scales the white wash's
+`budget_us` (1000..10000), `sweep` (0/1), and optional `profile` and `check` (0/1). Opacity scales the white wash's
 alpha 48 and grid lines' alpha 160; strokes and detection rings retain their own colours.
 `grid_m=0` hides the grid lines while keeping the wash.
 The default 3000us query budget and 512-slot cap apply per cursor update; one engine call can exceed
@@ -213,8 +215,43 @@ can also exceed that budget. `cells=256` trades stationary detail for faster ref
 displayed radius; engine sight still supplies the forest-cost budget. `profile=1` logs measured
 terrain/visibility call time, frame-copy time, mesh preparation, submission, first-preview latency
 and transition-cache saturation. Query lines report the current sweep; render lines accumulate
-since the previous report. Each thread logs at most once per second. Measurements include timer
+since the previous report: `chunks` is the number of frames drawn, `max_chunk_us` the longest of them,
+`batches` and `corners` what the layers sent to the game, `soft` the frames drawn with the moving picture (`los_soft_draw.h`). Each thread logs at most once per second. Measurements include timer
 overhead. Use these in game to assess latency; local mock timings cannot establish game performance.
+
+`sweep=1` (the default) works the mesh out without the game: the mod keeps a copy of the map's terrain triangles,
+zones and smoke (`los_world.h`, `los_world_load.h`; the terrain is copied over the first second or two that LoS is open
+on a map), and a radial sweep over that copy (`los_sweep.h`) answers every lattice point at once. The work
+(`los_mesh_job.h`) runs on up to six threads of the mod's own (`los_workers.h`: half the processors less one, below the
+game's in priority), which read and write only the mod's memory: the query thread hands them the unit, its sight and the
+copy, and shows the finished mesh in a later cursor update. While a unit moves, a new mesh starts every 50 to
+100 ms (half as long again as the last one took), always with all `cells`. The unit's position only changes when the
+simulation steps, so the view glides from one position to the next in the time its last steps took (`los_glide.h`): it
+trails the moving unit by about a step and ends exactly on it. A helicopter sees further, and forest costs it more, the
+higher it is above the ground, so its range and forest cost travel along; the lattice keeps its width through small
+changes of range, and the picture is carried over when it does change. The mouse observer and garrisons do not glide. The sweep looks a little beside each point,
+so every point next to the boundary then gets a ray of its own (`los_tracer.h`); otherwise such points flip to and fro under way.
+
+While the view moves, and for 0.4 s after, the picture is not a finished mesh but a distance per lattice point: how far it is from the
+boundary, in cells, up to four (`los_soft.h` on the threads, `los_soft_draw.h` when drawing). Where the boundary crosses between two neighbours is
+traced to a sixteenth of a cell, and the distances are averaged over the nearest points, which rounds corners and leaves straight lines alone.
+Every mesh knows the moment it belongs to, and the picture is played by an even clock a little behind (`wanted`, from the
+meshes' own pace): each frame the distances go their share of the way to the newest mesh's, and fill, grid and white line are cut where they
+pass 0. The white line and the grid get soft edges a screen pixel wide, so that they do not break up while the camera moves, in the
+finished mesh too. So the line slides instead of jumping from mesh to mesh, and nothing is shaded without a line round it. Patches smaller than a cell are left out
+meanwhile, and areas that are just coming or going are fainter. Once the view rests, one exact mesh is worked out, its
+boundary traced to one metre with single rays, and takes the picture's place within 0.2 s. The game's own answers, as
+described above, still make the mesh while the copy is loading, on a map the copy or a job fails on, for the rings with
+MESH off, and with `sweep=0`. With `profile=1` every shown mesh, at most once per second, is logged as `LOS mesh`: its age when shown, the
+time from start to finish (`wall_ms`) and the time all threads spent on it (`work_ms`). `LOS motion` tells how often the unit's position changed
+(`steps`, and the mean and longest time between two) and how many meshes were started and shown.
+
+`check=1` compares the mod's own sight tracer with the game. It repeats points the game has just answered on that
+copy, and once per second logs how often both agree, the time one point takes each, and what the copy costs (`los_check.h`).
+Up to 60 differences on a map are logged with their inputs, at most one of each kind per second. It has a budget of 1500us per cursor update of its own.
+When the game has finished a mesh, the same one is also worked out by the radial sweep (`los_sweep.h`), compared at every
+point the game answered and logged as `LOS sweep` with its time (`los_sweep_check.h`). With `sweep=1` the game no longer makes
+meshes; instead it is asked about random points of the mesh on screen, logged as `LOS shown` (`los_mesh_check.h`).
 
 The game helpers supply terrain, obstacle, forest and optics calculations. Query work runs after IA
 cursor input, after its under-mouse unit list and mouse position are refreshed. Nested selected-unit
@@ -444,7 +481,10 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
 | `incoming.h` | Arrows for bought units that have not arrived: the purchase and its route |
 | `artillery.h` / `artillery_ring.h` | Artillery salvo marker: stack orders, guns and rounds; the ring's layout |
-| `los_record.h` | The LoS mesh kept as finished quads; joined grid lines; off-screen culling |
+| `los_record.h` / `los_build.h` | The LoS mesh kept as layers of finished shapes, joined grid lines; building them from a sweep |
+| `los_workers.h` / `los_mesh_job.h` | The mod's worker threads; the LoS mesh they work out and build |
+| `los_glide.h` | Even movement of the view between two positions of a moving unit |
+| `los_soft.h` / `los_soft_draw.h` | The moving picture: distance to the boundary per lattice point, and drawing it easing from mesh to mesh |
 | `panel*.h` | Selected-unit model, simulation snapshots, input, layout and rendering |
 | `events.h` / `event_queue.h` / `event_policy.h` | Native event collection, admission filters and bounded copied-data history |
 | `panel_glyphs.h` | Characters the panel font lacks (Chinese, Japanese, Korean, Cyrillic...), rendered through GDI from the installed fonts |
@@ -689,7 +729,7 @@ The implementation and decoded engine addresses are documented in [the LOS notes
 The entry point is `src/los.h`; it installs the cursor and UI task-lifecycle hooks. Ground queries,
 sampling, transition refinement/clipping, mesh submission and task ownership are kept in separate
 headers. The runtime keeps bounded failure logs and setup messages. Optional `profile=1` adds
-rate-limited timing summaries; normal use leaves profiling off.
+rate-limited timing summaries, `check=1` a comparison of the mod's own answers with the game's; normal use leaves both off.
 
 The render callback reschedules its task every frame, including while Alt is released. The initial
 Alt-only implementation omitted this: its task could run once before Alt was pressed, then stop even
@@ -796,8 +836,8 @@ checks the executable's fingerprints, clicks, Tab order and how the list follows
 
 A **DOSTOYEVSKY UI** tab in the top right corner of the game's options pages, inside the laptop's screen, opens the mod's
 own page, from the main menu and from the Escape menu in battle. Its sub-tabs (HUD, LABELS, BATTLEFIELD, EVENTS) hold every
-setting except the event sounds, the `[objective:...]` overrides, `[los] profile` and `[panel] font_face`, which stay in
-`dui.ini`.
+setting except the event sounds, the `[objective:...]` overrides, `[los] sweep`, `profile` and `check`, and `[panel] font_face`, which stay
+in `dui.ini`.
 
 A click is written to `dui.ini` right away, whose comments and other settings stay. Sizes, line of sight details, event
 thresholds and the like also apply at once. Whole features, the parts of the labels, the font and the objective names are

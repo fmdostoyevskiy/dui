@@ -114,7 +114,8 @@ It creates no target unit and changes no simulation object. The original LOS fun
 | AEDCB0 | cdecl(scratch,from,to,runs,relief,1,0,2,0,cells), original ground obstacle runs |
 | AB06F0 | thiscall([2026174],terrainType), descriptor |
 | AAC940 | bool thiscall(descriptor,shooterKind), cost membership |
-| AB01E0 | float thiscall(descriptor,shooterKind,groundCategory0,forestFactor), sight cost |
+| AB01E0 | float thiscall(descriptor,shooterKind,targetKind,forestFactor), sight cost. Kinds as A72D10: a flying helicopter (4) or plane (5) and a ground unit (1 or 3), either way round, +0C + (+10 - +0C) x factor; else +0C |
+| B9B27E.. | sets a unit descriptor's kind (+FC) from its flags: 1 or 104 -> 3, 2 -> 5, 98/99 -> 4, 42 -> 1. The ground fake has flag 104: 3 |
 | AEAE70 / AEBC20 | aggregate lengths by terrain type / destroy temporary map |
 
 Optics lookup follows BB1CB0: descriptor[201E6A0]+B4 selects manager[2026F10+index*4];
@@ -387,6 +388,10 @@ adaptive ring colour lookup uses its actual60-segment stride.
 Mesh allocation is batch vt0(out,verts,indices,0,0), commit vt2(handle); output20 bytes:
 vertices,indices,shortIndices,baseVertex,handle. Quad winding0,3,1/0,2,3. Submit64 quads per allocation;
 handle both16/32-bit indices and validate the16-bit base. Commit failed allocations without writes.
+Corners may be shared: the vertex and index counts are independent (73E3F0 only checks that both fit its page), so a layer
+chunk of64 quads sends one to two corners per quad instead of four. The batch is a TMeshBucket (vtable195FBBC) or its
+TExtrudedLineMeshBucketProxy (19D9BE4), not settled which; the latter's commit (F3BD40) calls a function and rewrites the
+position for every vertex, so cost would follow the number of corners.
 
 Fresh dense sweeps switch detail levels only when each full level is sampled. Adaptive moving sweeps
 and their incremental stationary continuation switch individual patches after all five shared
@@ -508,6 +513,176 @@ controls, hull rotation/live angle, categories/minima, deduplication/bounds,
 missing terrain, independent rendering, authorization and query budgets. Native
 Windows appearance and ABI validation remain outstanding.
 
+## Cached world
+
+Everything one ground sight line reads, as copied by `los_world_load.h` and repeated by `los_tracer.h` (build 131544).
+The mesh on screen comes from it (`[los] sweep=1`, `los_mesh_job.h`); `[los] check=1` compares it with the engine.
+
+**Zone triangles** (forest, towns, hedges, water...). `[2026E74]` is the TTriangleTerrainZoneQueryEngine (vtable 19DEC00):
+entries at +1C, their number at +20, 0x6C each: a type mask, then the engine object at +4. F6C020 picks the first entry
+whose mask holds every bit asked for, else the last. The walk asks for `[[2026174]+C4+4*2]` (its eighth argument is 2).
+The object: box min xy +0 and max xy +8; corner indices (3 u32 per triangle) +18, count +1C; one-bit types +28; corners
+(2 floats) +38; a lookup grid of columns +40, rows +44, cell size +48, cells per unit +50, cell pointers +60 (null when
+empty), each with its triangle list at +18 and count at +1C. Built once while the map loads (F6ABFE, 256x256 cells);
+no later writer was found.
+
+**Terrain.** `[[201D318]+1C]+2C` is the terrain; heights beyond its box (+20, +30) are the edge's (6B2930). Many heights
+in one call: 692B50 makes a batch over an array of XYZ, the terrain's virtual +58 writes the Zs, never below the water. A
+point without ground or water keeps its 0, as in the walk itself. Terrain does not change in a match. The copy holds all of its triangles (see
+"Terrain mesh") with a lookup grid of 4096 units (55 displayed metres): 36 bytes per triangle, about 11 MB on a 2x3 map and
+22 MB on the largest. Rays and heights both come from them.
+
+**Smoke.** `[20266C0]`: list at +14, count +18, 0x10 per entry (used, x, y, radius), types at `[+128]`. Not masked. The
+game does not look at smoke on a map without zones.
+
+**The walk** (AEDCB0), in its own order:
+
+1. A7F590 -> DEBCD0 (circle crossings 537C50) and F6E810 -> F693D0 (grid columns left to right) -> F6D060 (triangle
+   crossings AEF4B0, inside test F6DAF0): the ray's part inside each triangle and circle, seen from above. A ray through a
+   corner that meets two edges at one distance drops the triangle.
+2. F6F630: where zones overlap the higher rank (F6CA10) counts. Sorted by start with std::sort (F66CD0), so zones that
+   begin at one point keep an order of their own past 32 entries; the tracer repeats the same sort.
+3. F6B2F0: runs over the whole ray. Gaps above 10 units are open ground (type 1), smaller ones close; a weak sliver
+   between two parts of a stronger zone joins it.
+4. AF0680, only when the ray is longer than 52000 units (700 displayed metres): runs of a zone are cut into steps of
+   52000, and of 5200 in the first and last run.
+5. Each run of a zone counts where the ray is below its canopy: a level line at the type's height (+48) over the higher
+   ground of the run's two ends. The last run always counts at its far end. AEFFB0 joins equal neighbours.
+
+`tests/check-tracer.py` runs steps 1-5 of the real code in an emulator beside the tracer over made-up maps and compares
+the result bit for bit. The terrain ray before them (BAED80) crosses the game's triangles; the tracer crosses its copy of the
+same ones. `check=1` measures in game what is left: `from_terrain` against `from_zones` in its log line, and `within_1m` for
+points that a target 1 m higher or lower would settle.
+
+**Terrain parts.** `[201D318]+1C` is a TWorld3D and its +2C whichever TWorldFloor was registered with it (6B2490, 6B2550).
+In all 46 maps (`mapconstante.ndfbin`) that is a TWorldFloorAlias (vtable 19E1CF4, +90 what it stands for) of a
+TWorldFloorUnion (1956AAC: +98 parts, +9C how many, +A8 a byte for each, set when its box is empty; +B4 the part its box
+comes from, the ground). The parts are the ground and the objects, a TWorldFloorStreamedMeshKdTree each, and the water, a
+TWorldFloorFlat (19E1D70, height at +98). The union's ray (6B4660) takes the nearest hit of its parts and its heights
+(6B6700) the highest, so heights stop at the water. The first loader took the pointer for a mesh itself and refused every
+map ("unexpected terrain class", log of 2026-12-31).
+
+**The map's border.** The ground ends at the box's sides, often high above the water (Gangjin 2x3: up to 934 displayed
+metres), and beyond them a ray down meets only the flat water, which has no end. The overlay used such rays for its heights
+and dipped under the edge. `los_ground_height` now moves a point beyond the border to just inside it, which gives the
+edge's height as 6B2930 does; the sweep and the cached world do the same. That made the ground beyond the border a flat
+hidden plain, so the drawn mesh is now cut at the box's sides (`los_contour_draw.h`).
+
+**In game** (second log of 2026-12-31, Gangjin 2x3, 512 cells, one moving eye, no smoke): 1864966 rays, 99.988% as the
+game's; of the 226 others 225 are settled by a target 1 m higher or lower. Heights were off only beyond the border. 314 sweeps:
+99.26% of 1.86 million points as the game's, 70 of the 13685 others away from a boundary (the points compared crowd along
+boundaries, since a moving mesh is refined there). A sweep took 26 to 88 ms, 49 on average, on the query thread; a ray 1.92 us against the
+game's 3.10.
+
+**The mesh from the worker threads, in game** (2026-12-31, same map, six threads, 512 cells): 45 logged meshes took 13 to 42 ms
+from start to finish, 21 on average; 99.93% of 1.09 million points of the mesh on screen as the game answers, 12 of the
+others away from a boundary. Drawing it took 0.54 s per second: 0.13 building the shapes on the render thread, about 13 ms
+at a time, and 0.40 sending them, 1.5 ms per frame. Both were addressed afterwards (layers built by the workers,
+shared corners: half as many sent on that map's terrain).
+
+**With the layers from the workers, in game** (2026-12-31, later log, same map, 512 cells, six threads, check=1 and profile=1): 141
+logged meshes took 16 to 81 ms, 34 on average, now including the shapes; up to 18087 edges, none overflowed. Over 57675 frames
+sending took 0.82 ms per frame (88000 corners in 690 batches on average) and the rest of the draw 0.33 ms. The longest draw of each
+logged second was 1.7 ms at the median; 2 of 155 seconds had one of about 11 ms, cause not known (a mode or setting change builds on
+the render thread; the log does not tell). 99.917% of 4.24 million points of the mesh as the game answers, 116 of the 3539 others away
+from a boundary; while smoke stood, 99.87% of 616000, 32 of 808 away from one. The camera differed from the earlier log's, so the two
+are not an exact comparison. Garrisons and other maps are still unmeasured.
+
+**Movement looked janky all the same** (user, after that log): a complete picture replaced the last 7 to 10 times a second, and
+another mod's LoS disc (wgrd-provider, read 2026-12-31) looked smoother. That one is far coarser (288 rays by 64 rings) but
+worked out every frame around a position that eases after the unit, with soft visibility blended over some 45 ms; its author
+notes that a unit's position changes five times a second. So our view glides between positions (`los_glide.h`) and meshes start
+every 50 to 100 ms. `LOS motion` (profile=1) in that evening's log: a unit's position changed every 66 ms, 15 times a second, not five.
+
+First try, in game 2026-12-31: each mesh faded into the next. The user saw a strong flicker, still some jaggedness and no gliding. Two
+causes, found by drawing simulated drives over Gangjin's real terrain (made-up woods, 64-bit host) and counting brightness reversals:
+1. A crossfade moves nothing: the white line stood still, then showed twice, 11 times a second.
+2. Answers flipped. A point's spoke passes up to a quarter of a cell beside it, and by another amount after each step of the eye.
+   On hilly ground about 390 of 204300 points per mesh were wrong, next to the boundary, a different set each time. Tracing every
+   point that has a differing neighbour by itself (`los_mesh_settle`) leaves 6, for about 9 ms more per mesh with six threads (16 to 25).
+Then the picture eased per point, a darkness averaged from seen and hidden, with the line traced from it. In game (2026-12-31, 19:18): no
+flicker, smoother than ever, but some points visibly flipped, faint patches had no line, and the line was not very smooth. All three come
+from averaging yes and no: a lone point makes a faint patch too weak for a line, and the line follows the lattice in steps.
+Render cost in that log: 2.55 ms work and 1.13 ms sending per moving frame, 162000 corners (174 frames/s).
+
+Now each point holds its distance to the boundary instead (`los_soft.h`). Crossings between neighbours are traced against only the ridge that
+hides the hidden one (`los_mesh_sees_past`; 0.1% of 7249 crossings on hilly ground differ from full rays, 1% on flat), a third of the time. With that and
+one spoke per cell instead of two a mesh costs what it did: 81 ms of thread time against 76, 64-bit host. In five simulated drives pixels that turned round
+four times or more went from 18, 30, 66, 26, 8 to 2, 8, 6, 8, 0. Drawing takes 6 to 38% longer than before on the host, the most in the widest
+view, for 2 to 14% fewer corners. Entering or leaving a wood that stops sight really changes the whole view at once: a line that starts in it
+is not blocked by it.
+
+In game (2026-12-31, 20:00): "perfect, this is what I wanted", but for two things, both reproduced in the simulator only
+once its camera followed the unit and the unit flew at 200 km/h:
+- The grid flickered. Its lines are 2 m wide, mostly less than a pixel, and with hard edges show only where they meet a pixel's middle: with the
+  camera on the move lines across the screen were missing 13-65% of the time. Now their edges are as wide as a pixel
+  there (`los_line_pixel`) and thinner lines are fainter: none missing, brightness within 2% from frame to frame (was 12-32%).
+  Grid and boundary are also drawn 0.1 and 0.2% nearer to the camera (`los_pull`), in case the overlay writes depth, which is not known: 32-bit
+  positions are off by more than the 6 units between fill and grid.
+- A helicopter's near edge over a forest went in surges. The picture was pulled towards each new mesh, fast at first and then slower, at 61-153% of the unit's speed. Now it
+  follows a clock (`los_soft_take`, `los_soft_step`): 95-105%, with uneven mesh times 91-111%.
+Drawing takes up to 0.2 ms a frame more on the host, for 15-41% more corners.
+
+In game (2026-12-31, 20:40) a helicopter still hopped over forests, jumped about when it stopped, and did not agree with Fire Pos. The grid was not
+mentioned again. Found with the real zones of Gangjin in the simulator (`surfaces\zones.mesh`: SEC2 a box and corners, SEC3 16 bytes per triangle:
+corners and SDBMask; A72AF0 makes the type bit of it) and the real numbers of TGameplayTerrain (dense forest: +0C 10, +10 12, height 20 x 215 = 4300):
+- **Fire Pos.**: the tool asked AB01E0 for target kind 0, so forest cost a flying helicopter 10 instead of up to 12. The fake's kind is 3 (`LOS_TARGET_KIND`).
+  `check=1` could not show it: it compares with the same call.
+- **The hops**: a helicopter's range (BAF220) goes from +14 to +18 of its optics, mostly 260000 to 364000, with its height over the ground, 0 to
+  LowAltitudeFlyingAltitude (7800) above NearGroundFlyingAltitude. It changes with every step over uneven ground and while it settles after stopping. The lattice's width was
+  made from it, and a picture on a lattice of another width was thrown away for the new mesh: nothing glided any more. Now range, radius and forest factor
+  travel with the position (`los_glide`), the lattice keeps its width through small changes (`los_mesh_reach`), and when it does change the
+  picture is carried over (`los_soft_resample`).
+Simulated, over three forests at 200 km/h: edges nearer than 40 cells stood still in over 90% of the frames and then hopped; now they move in every frame.
+Stopping with a height that swings out: 6 and 25 frames in which a tenth of them hopped, now none. Drawing takes as long as before.
+
+In game (2026-12-31, evening): "perfect", but the white boundary flickered slightly, as the grid had. Same cause: further off it was a plain ribbon of 4 m with hard
+edges, and the finished mesh's was one everywhere. Now both have soft edges a pixel wide, 1.4 m at least (`los_soft_line_end`, `los_line_replay`, shared
+with the grid). Simulated, camera along with the unit: the light along the line changed by 4-9% from frame to frame, now 2-4%; up to 9% of it was missing, now none; as bright
+on the whole. 0.1-0.2 ms more a frame. The rings are still hard-edged. Not yet seen in game.
+
+**Terrain mesh.** A TWorldFloorStreamedMeshKdTree (vtable 19E1DE8) has room for two triangle trees, +A8 and +AC, but the
+maps' two meshes use only +A8. A ray (F98380) takes the nearer hit of the two; a height batch (F99FD0) takes
+the highest triangle of either that faces up. So under a bridge the height is the deck's, while rays pass below it.
+The files are `output\occlusioninfo_terrainonly.kdt` and `..._objectsonly.kdt` in the map's package. Pages are loaded and
+unpacked on demand (68FB10 vertices and indices, 690E50 planes, 64 bytes per triangle at page+20), always with the
+same content. A page: vertices as 15-bit steps of the file's box, each the sum of a delta and an earlier vertex;
+indices as nibbles over the last eight used. `terrain_mesh.py` reads them; `terrain_rays.c` traces rays through them.
+
+A tree in memory: +18 the packed data, +2C/+38 its box, +80 and +A0 base and scale (vec4) of the 16-bit corners
+(the box's minimum, its size over 32767: 694CB0), +145 IsCompressed, set when the data is in pages. Offsets into the data, by the names the file gives its fields: +D8 triangle index lists, +E4
+index buffer, +E8 nodes, and the tables with one offset per page: +EC nodes, +F0 vertices, +F4 indices, +F8 index lists. The
+index buffer starts right after the vertex table and the index lists right after the index table, so the number of pages is
+`(+E4 - +F0)/4` and `(+D8 - +F4)/4`. A page's indices begin with their number. +158 is the page cache: `690560(page, handle,
+0)` loads and pins a page, `68FB10(handle)` unpacks its corners and indices, `68F510` on handle+4 lets it go. The handle is
+0x24 bytes, zero but for -1 at +8 (the page): +C the page, +10 corners (5 u16 each, x, y and height the last three), +14
+indices, +18 whether they are 16 bits each. The page: +4 number and address of corners, +8 bytes and address of indices,
++28 times pinned. Unpinned pages go when the cache passes 20 MB. The loader takes a few pages per cursor update this way and
+then drops them. `tests/check-pages.py` runs these three functions on a real map in an emulator and compares.
+
+Checked on _2x3_Gangjin with a log of 2026-12-30: the tracer finds terrain where the game did on all 24 logged points,
+within 0.4 units of its distance. On four maps 1500 random rays each agree with trying every triangle.
+
+The first version kept a height grid of 512 units instead. It differed from the triangles in 0.17-0.53% of the rays (100000
+random ones up to 3500 m on each of five maps), 3.5% on Hwaseong, mostly by hiding what lies under objects, at any spacing;
+without objects it missed 0.01-0.11% of the hidden ones, at sharp crests. From an eye just behind such a crest it was worse:
+4.7% of the points in that log differed, 2.1% being seen only by the game, all in one stretch of 8 seconds and probably
+under an object, but none of those was logged in full.
+There are 174000-187000 ground triangles on a 2x3 map and 0-634 of objects; a 3500 m line crosses about 90 (at most 640).
+
+**Radial sweep** (`los_sweep.h`). The mesh's points share almost all of a ray's work with their neighbours, so the sweep
+walks once along each of 8 x cells directions from the eye. The vertical plane of a direction cuts every triangle under it
+into a straight piece. Ground is solid: a point is hidden when an end of a nearer piece is steeper than its own line (along
+a piece the slope from the eye only rises or only falls, so its ends suffice). Of objects, only a piece the line passes
+through hides, so what is seen below a bridge stays visible. The runs of zones on the direction are looked up once. Each
+lattice point
+belongs to exactly one direction, at most a quarter of a cell away at the rim, and is settled with its own distance and
+height: steps 4 and 5 above, the hard-cover rule and the range cost. In the first 700 m runs stay whole, beyond that the first and
+the current one are cut finely, which is why the scratch keeps two lists. Directions write different points and need only
+their own scratch. `density` makes them closer; at 512 per cell the host test finds the tracer's answers. On real terrain
+without zones a mesh of 512 cells takes 30-45 ms on one thread of the development machine (one ray per point: 150-330 ms),
+and 0.02-0.07% of its points differ from one ray each, nearly all next to a boundary.
+
 ## Verification
 
 `[los] profile=1` enables rate-limited in-game measurements in `los_profile.h`. Query and render
@@ -515,7 +690,8 @@ threads own separate counters and each emit at most one line per second. Query f
 within a sweep: vertical terrain-ray time/calls, visibility-query time/calls (including relief and
 forest work), publication copies, first-preview age, maximum sampling chunk time and edge-cache
 size/saturation. Render fields accumulate between reports: frame copies, geometry preparation
-(including clipping/captions/cache building) and batch allocation/buffer copy/commit time. These
+(including clipping/captions/cache building) and batch allocation/buffer copy/commit time, the number
+of frames drawn (chunks), the longest of them (max_chunk_us), and the batches and corners sent. These
 are CPU durations, not GPU completion timings. Profiling is off by default and adds timer overhead.
 
 `sh tools/wgmod/build.sh` builds the PE32 DLL without CRT. `sh tools/wgmod/tests/run-los.sh` runs the

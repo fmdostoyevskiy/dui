@@ -15,7 +15,8 @@ _Static_assert(sizeof(los_mesh_allocation) == 0x14, "Fire Pos. allocation result
 
 static void los_mesh_point(los_mesh_vertex *vertex, float x, float y, float z, u32 colour)
 {
-    memset(vertex, 0, sizeof *vertex);
+    static const los_mesh_vertex blank;
+    *vertex = blank;                     /* stores, no call: there are a hundred thousand in a frame */
     vertex->position[0] = x; vertex->position[1] = y; vertex->position[2] = z;
     vertex->colour = colour;
     /* The line shader masks V outside its middle stripe and fades solid lines by
@@ -26,23 +27,35 @@ static void los_mesh_point(los_mesh_vertex *vertex, float x, float y, float z, u
     vertex->v = 0.5f;
 }
 
-static void los_mesh_quad_indices(const los_mesh_allocation *allocation, u32 quad)
+/* corner: where the quad's four corners are among the allocation's vertices. */
+static void los_mesh_quad_corners(const los_mesh_allocation *allocation, u32 quad, const u8 *corner)
 {
-    static const u32 order[6] = {0, 3, 1, 0, 2, 3}; /* same winding as 1308F70 */
-    for (u32 i = 0; i < 6; i++) {
-        u32 index = allocation->base_vertex + quad * 4 + order[i];
-        if (allocation->short_indices)
-            ((unsigned short *)allocation->indices)[quad * 6 + i] = (unsigned short)index;
-        else ((u32 *)allocation->indices)[quad * 6 + i] = index;
+    u32 base = allocation->base_vertex, a = base+corner[0], b = base+corner[1], c = base+corner[2], d = base+corner[3];
+    if (allocation->short_indices) {                            /* same winding as 1308F70 */
+        unsigned short *out = (unsigned short *)allocation->indices+quad*6;
+        out[0] = (unsigned short)a; out[1] = (unsigned short)d; out[2] = (unsigned short)b;
+        out[3] = (unsigned short)a; out[4] = (unsigned short)c; out[5] = (unsigned short)d;
+    } else {
+        u32 *out = (u32 *)allocation->indices+quad*6;
+        out[0] = a; out[1] = d; out[2] = b; out[3] = a; out[4] = c; out[5] = d;
     }
 }
 
-static int los_mesh_allocated(const los_mesh_allocation *allocation, u32 quads)
+static void los_mesh_quad_indices(const los_mesh_allocation *allocation, u32 quad)   /* each with corners of its own; 64 at most */
 {
-    return allocation->vertices && allocation->indices &&
-        (!allocation->short_indices || allocation->base_vertex <= 65536u - quads * 4);
+    u8 first = (u8)(quad*4), corner[4] = {first,(u8)(first+1),(u8)(first+2),(u8)(first+3)};
+    los_mesh_quad_corners(allocation,quad,corner);
 }
 
+static int los_mesh_allocated(const los_mesh_allocation *allocation, u32 vertices)
+{
+    return allocation->vertices && allocation->indices &&
+        (!allocation->short_indices || allocation->base_vertex <= 65536u - vertices);
+}
+
+#include "los_record.h"
+#include "los_build.h"
+#include "los_soft.h"
 #include "los_overlay_draw.h"
 #include "los_extras_draw.h"
 #include "orders.h"

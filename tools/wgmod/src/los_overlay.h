@@ -11,7 +11,7 @@
 #define LOS_MARKER_FILL .65f    /* the white dot's share of that radius */
 /* Bounded transition cache. Saturation leaves a midpoint contour at grid
  * accuracy; it never drops a sampled island or grows an unbounded queue. */
-#define LOS_CONTOUR_MAX_EDGES 16384
+#define LOS_CONTOUR_MAX_EDGES 32768
 #define LOS_CONTOUR_HASH_SIZE (LOS_CONTOUR_MAX_EDGES * 2)
 typedef struct {
     u32 a, b;
@@ -30,16 +30,24 @@ typedef struct {
 typedef struct {
     u32 sequence, active, tick, shooter_id, cells, next, complete, adaptive, started_tick;
     u32 sampled, edge_count, edge_next, edge_overflow, incremental, mesh;
+    u32 field, soft;                     /* depth and ground are filled; soft: and nothing exact came with it (los_soft.h) */
+    long long seen;                      /* performance counter: when the eye was at origin; with a field only */
     float origin[3], eye[3], radius, units_per_metre;
     /* World-aligned lattice: centre snapped to a multiple of the fine step and
      * one extra cell of extent, so every sweep samples the same ground points. */
     float grid[2], step;
+    /* The map's lowest and highest corner; the mesh ends there. bordered 0: not known. */
+    u32 bordered;
+    float border[2][2];
     los_detection_profile detection;
     /* View axes (view.h) the captions were laid out in. */
     float label_axes[4];
     /* Cursor observer only: terrain under the marker's rim around origin. */
     los_overlay_point marker[LOS_MARKER_SEGMENTS];
 } los_overlay_header;
+#define LOS_SOFT_BLOCK 8                 /* cells */
+#define LOS_SOFT_BLOCKS (LOS_OVERLAY_MAX_CELLS/LOS_SOFT_BLOCK)
+typedef struct { float low, high; u32 stride; } los_soft_ground;
 typedef struct {
     los_overlay_header header;
     los_overlay_point points[LOS_OVERLAY_MAX_POINTS];
@@ -47,6 +55,8 @@ typedef struct {
     los_overlay_point labels[LOS_OVERLAY_MAX_RINGS * 4];
     los_contour_edge edges[LOS_CONTOUR_MAX_EDGES];
     u32 edge_hash[LOS_CONTOUR_HASH_SIZE]; /* record index + 1; zero is empty */
+    short depth[LOS_OVERLAY_MAX_POINTS];  /* how far behind the boundary (los_soft.h), in LOS_SOFT_UNIT of a cell */
+    los_soft_ground ground[LOS_SOFT_BLOCKS*LOS_SOFT_BLOCKS];
 } los_overlay_frame;
 static los_overlay_frame g_los_overlay_work, g_los_overlay_published;
 static volatile u32 g_los_overlay_worker, g_los_overlay_exchange;
@@ -129,16 +139,22 @@ static void los_overlay_copy_frame(los_overlay_frame *to, const los_overlay_fram
     memcpy(to->ring,from->ring,sizeof from->ring);
     memcpy(to->labels,from->labels,sizeof from->labels);
     if (!h->mesh) return;
+    if (h->field) {
+        memcpy(to->depth,from->depth,los_overlay_mesh_points(from)*sizeof to->depth[0]);
+        memcpy(to->ground,from->ground,sizeof from->ground);
+    }
+    if (h->soft) return;
     memcpy(to->edges,from->edges,h->edge_count*sizeof from->edges[0]);
     memcpy(to->edge_hash,from->edge_hash,sizeof from->edge_hash);
 }
 
-/* 0 when it was not published: too soon after the last time (unless forced), or the renderer is copying. */
-static int los_overlay_publish(u32 tick, int force)
+/* 0 when it was not published: too soon after the last time (unless forced), or the renderer is copying. built: the back
+ * set of layers (los_record.h) is this frame's, and goes with it. */
+static void los_sets_publish(const los_overlay_header *h);
+static int los_overlay_publish_frame(los_overlay_frame *work, u32 tick, int force, int built)
 {
     if (!force && tick - g_los_overlay_publish_tick < 100) return 0;
     if (!__sync_bool_compare_and_swap(&g_los_overlay_exchange, 0, 1)) return 0;
-    los_overlay_frame *work = &g_los_overlay_work;
     work->header.tick = tick;
     if (!force && work->header.complete && g_los_overlay_published.header.complete &&
         work->header.sequence == g_los_overlay_published.header.sequence &&
@@ -153,6 +169,7 @@ static int los_overlay_publish(u32 tick, int force)
     work->header.sequence = ++g_los_overlay_sequence;
     long long copy_start = los_profile_begin();
     los_overlay_copy_frame(&g_los_overlay_published,work);
+    if (built) los_sets_publish(&work->header);
     g_los_overlay_publish_tick = tick;
     __sync_lock_release(&g_los_overlay_exchange);
     los_profile_end(copy_start,&g_los_profile_query.copy_us,0);
@@ -160,6 +177,8 @@ static int los_overlay_publish(u32 tick, int force)
         los_log_once(LOS_DIAG_PUBLISHED,"dui: LOS sampled frame published\n");
     return 1;
 }
+
+static int los_overlay_publish(u32 tick, int force) { return los_overlay_publish_frame(&g_los_overlay_work,tick,force,0); }
 
 static void los_overlay_clear(void)
 {
@@ -171,11 +190,10 @@ static void los_overlay_clear(void)
 
 /* A retained mesh can outlive the render timeout while its replacement fills.
  * Only renew its lifetime: its sequence and geometry must stay unchanged. */
-static void los_overlay_keep_alive(u32 tick)
+static void los_overlay_keep_alive(u32 tick, u32 shooter)
 {
     if (!__sync_bool_compare_and_swap(&g_los_overlay_exchange, 0, 1)) return;
-    if (g_los_overlay_published.header.active &&
-        g_los_overlay_published.header.shooter_id == g_los_overlay_work.header.shooter_id)
+    if (g_los_overlay_published.header.active && g_los_overlay_published.header.shooter_id == shooter)
         g_los_overlay_published.header.tick = tick;
     __sync_lock_release(&g_los_overlay_exchange);
 }
@@ -207,12 +225,11 @@ static void los_overlay_sample_marker(los_overlay_frame *frame)
     }
 }
 
-static void los_overlay_begin(const los_unit *unit, const float *origin, float sight_range, u32 cells,
-                              u32 tick, int clear_published, const los_detection_profile *detection,
-                              u32 mesh)
+/* A frame's header, which fixes where every point of it lies. */
+/* reach: what the lattice has room for, the sight range or more. */
+static void los_overlay_lay_out(los_overlay_frame *frame, const los_unit *unit, const float *origin, float sight_range,
+                                float reach, u32 cells, u32 tick, const los_detection_profile *detection, u32 mesh)
 {
-    los_overlay_frame *frame = &g_los_overlay_work;
-    memset(&g_los_profile_query,0,sizeof g_los_profile_query);
     memset(&frame->header, 0, sizeof frame->header);
     frame->header.active = 1;
     frame->header.mesh = mesh; /* 0: rings only */
@@ -225,21 +242,34 @@ static void los_overlay_begin(const los_unit *unit, const float *origin, float s
     view_axes(frame->header.label_axes);
     memcpy(frame->header.origin, origin, sizeof frame->header.origin);
     memcpy(frame->header.eye, unit->eye, sizeof frame->header.eye);
-    /* The lattice spans radius+step around a centre within half a step of the
+    /* The lattice spans reach+step around a centre within half a step of the
      * unit, so the whole disk stays covered. A moving unit therefore resamples
      * fixed world points instead of dragging every sample along with it. */
-    float step = 2 * sight_range / (float)(cells - 2);
+    float step = 2 * reach / (float)(cells - 2);
     frame->header.step = step;
     for (u32 i = 0; i < 2; i++) {
         float cell = origin[i] / step;
         frame->header.grid[i] = (float)(int)(cell + (cell >= 0 ? .5f : -.5f)) * step;
     }
-    if (mesh) los_heights_begin(step,frame->header.units_per_metre);
+    los_edges_refresh();
+    frame->header.bordered = (u32)g_los_edges.known;
+    memcpy(frame->header.border[0],g_los_edges.min,sizeof g_los_edges.min);
+    memcpy(frame->header.border[1],g_los_edges.max,sizeof g_los_edges.max);
+    if (unit->id == LOS_CURSOR_ID) los_overlay_sample_marker(frame);
+}
+
+static void los_overlay_begin(const los_unit *unit, const float *origin, float sight_range, u32 cells,
+                              u32 tick, int clear_published, const los_detection_profile *detection,
+                              u32 mesh)
+{
+    los_overlay_frame *frame = &g_los_overlay_work;
+    memset(&g_los_profile_query,0,sizeof g_los_profile_query);
+    los_overlay_lay_out(frame,unit,origin,sight_range,sight_range,cells,tick,detection,mesh);
+    if (mesh) los_heights_begin(frame->header.step,frame->header.units_per_metre);
     memset(frame->points, 0, los_overlay_mesh_points(frame) * sizeof frame->points[0]);
     memset(frame->ring, 0, sizeof frame->ring);
     memset(frame->labels, 0, sizeof frame->labels);
     if (mesh) memset(frame->edge_hash, 0, sizeof frame->edge_hash);
-    if (unit->id == LOS_CURSOR_ID) los_overlay_sample_marker(frame);
     if (clear_published) los_overlay_publish(tick,1);
 }
 
@@ -426,6 +456,41 @@ static u32 los_overlay_point_level(const los_overlay_frame *frame, u32 x, u32 y)
     return level;
 }
 
+/* Where ring or caption point index lies, its height apart. 1: taken whole from an earlier ring of the same size. */
+static int los_overlay_place(los_overlay_frame *frame, u32 index, los_overlay_point **out)
+{
+    u32 ring_points = los_overlay_ring_points(frame);
+    if (index >= ring_points) {
+        u32 label_index = index-ring_points;
+        *out = &frame->labels[label_index];
+        los_overlay_label_corner(&frame->header,label_index/4,label_index%4,(*out)->position);
+        return 0;
+    }
+    los_overlay_point *point = *out = &frame->ring[index];
+    float radius = frame->header.radius;
+    u32 segments = los_overlay_ring_segments(frame);
+    u32 ring = index / (segments*2);
+    float x, y;
+    los_overlay_ring_direction((index / 2 % segments)*(LOS_OVERLAY_RING/segments), &x, &y);
+    float half_width = frame->header.units_per_metre * 2;
+    float r = frame->header.detection.ranges[ring] + (index & 1 ? half_width : -half_width);
+    if (r < 0) r = 0;
+    if (r > radius) r = radius;
+    /* Equal/capped detection circles share immutable sweep coordinates.
+     * Reuse earlier height results, including misses, without retaining a
+     * terrain service pointer or caching across world updates. */
+    for (u32 previous = 0; previous < ring; previous++) {
+        float prior = frame->header.detection.ranges[previous] + (index & 1 ? half_width : -half_width);
+        if (prior < 0) prior = 0;
+        if (prior > radius) prior = radius;
+        const los_overlay_point *cached = &frame->ring[previous*segments*2+index%(segments*2)];
+        if (prior == r && cached->state) { *point = *cached; return 1; }
+    }
+    point->position[0] = frame->header.origin[0] + x*r;
+    point->position[1] = frame->header.origin[1] + y*r;
+    return 0;
+}
+
 static void los_overlay_sample(los_overlay_frame *frame, u32 index, const los_ground_context *ground)
 {
     u32 count = los_overlay_point_count(frame), cells = frame->header.cells;
@@ -446,34 +511,7 @@ static void los_overlay_sample(los_overlay_frame *frame, u32 index, const los_gr
         if (squared > guard*guard) return;
         point->position[0] = frame->header.origin[0] + x;
         point->position[1] = frame->header.origin[1] + y;
-    } else if (index-count < los_overlay_ring_points(frame)) {
-        u32 ring_index = index - count;
-        point = &frame->ring[ring_index];
-        u32 segments = los_overlay_ring_segments(frame);
-        u32 ring = ring_index / (segments*2);
-        float x, y;
-        los_overlay_ring_direction((ring_index / 2 % segments)*(LOS_OVERLAY_RING/segments), &x, &y);
-        float half_width = frame->header.units_per_metre * 2;
-        float r = frame->header.detection.ranges[ring] + (ring_index & 1 ? half_width : -half_width);
-        if (r < 0) r = 0;
-        if (r > radius) r = radius;
-        /* Equal/capped detection circles share immutable sweep coordinates.
-         * Reuse earlier height results, including misses, without retaining a
-         * terrain service pointer or caching across world updates. */
-        for (u32 previous = 0; previous < ring; previous++) {
-            float prior = frame->header.detection.ranges[previous] + (ring_index & 1 ? half_width : -half_width);
-            if (prior < 0) prior = 0;
-            if (prior > radius) prior = radius;
-            const los_overlay_point *cached = &frame->ring[previous*segments*2+ring_index%(segments*2)];
-            if (prior == r && cached->state) { *point = *cached; return; }
-        }
-        point->position[0] = frame->header.origin[0] + x*r;
-        point->position[1] = frame->header.origin[1] + y*r;
-    } else {
-        u32 label_index = index-count-los_overlay_ring_points(frame);
-        point = &frame->labels[label_index];
-        los_overlay_label_corner(&frame->header,label_index/4,label_index%4,point->position);
-    }
+    } else if (los_overlay_place(frame,index-count,&point)) return;
     if (index < count) {
         if (los_overlay_lattice_height(&frame->header,index % (cells+1),index / (cells+1),point->position))
             los_overlay_classify_disk(&frame->header,point,ground,1);

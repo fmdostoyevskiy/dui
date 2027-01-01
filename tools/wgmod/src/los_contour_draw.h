@@ -17,10 +17,19 @@ static int los_contour_crossing(const los_overlay_frame *frame, u32 a, u32 b, lo
     return 1;
 }
 
-/* A flat strip from a to b, lifted above the fill and clipped to the disk. */
-static int los_contour_strip(void *batch, const los_overlay_frame *frame,
+/* Within the map's border, where the frame knows it (los_edges_refresh). */
+static void los_border_clamp(const los_overlay_header *h, float *p)
+{
+    if (h->bordered) for (u32 i = 0; i < 2; i++) {
+        if (p[i] < h->border[0][i]) p[i] = h->border[0][i];
+        if (p[i] > h->border[1][i]) p[i] = h->border[1][i];
+    }
+}
+
+/* A flat strip from a to b, lifted above the fill and clipped to the disk and the map. */
+static int los_contour_strip(los_layer *out, const los_overlay_frame *frame,
                              const los_overlay_point *a, const los_overlay_point *b,
-                             float half_width, float lift, u32 colour, u32 *quads)
+                             float half_width, float lift, u32 colour)
 {
     float dx = b->position[0]-a->position[0], dy = b->position[1]-a->position[1];
     float squared = dx*dx+dy*dy;
@@ -43,31 +52,31 @@ static int los_contour_strip(void *batch, const los_overlay_frame *frame,
             points[i].position[0] = frame->header.origin[0]+x*(radius*.99999988f/length);
             points[i].position[1] = frame->header.origin[1]+y*(radius*.99999988f/length);
         }
+        los_border_clamp(&frame->header,points[i].position);
         points[i].position[2] += lift; /* Above fill; no render-thread terrain calls. */
     }
-    return los_overlay_add_quad(batch,&points[0],&points[1],&points[2],&points[3],colour,quads);
+    return los_layer_quad(out,&points[0],&points[1],&points[2],&points[3],colour);
 }
 
 /* The visibility boundary: opaque white, four tactical metres wide. */
-static int los_contour_stroke(void *batch, const los_overlay_frame *frame,
-                              const los_overlay_point *a, const los_overlay_point *b, u32 *quads)
+static int los_contour_stroke(los_layer *out, const los_overlay_frame *frame,
+                              const los_overlay_point *a, const los_overlay_point *b)
 {
-    return los_contour_strip(batch,frame,a,b,frame->header.units_per_metre*2,13,0xFFFFFFFFu,quads);
+    return los_contour_strip(out,frame,a,b,frame->header.units_per_metre*2,13,0xFFFFFFFFu);
 }
+
+/* Hidden ground: a faint white wash under the white grid lines. */
+static u32 los_contour_fill_colour(u32 opacity) { return (opacity*48+50)/100 << 24 | 0x00FFFFFFu; }
 
 /* Hidden ground carries a world-aligned white grid, like WARNO's grid material.
  * Lines sit at fixed world coordinates, so the pattern stays put while the unit
  * and its lattice move. Each convex hidden polygon contributes the part of every
  * grid line crossing it; collinear pieces from neighbouring polygons abut. */
-static u32 los_contour_grid_colour(void)
-{ return ((g_los_overlay_opacity*160+50)/100) << 24 | 0x00FFFFFFu; }
-
-static float los_contour_grid_spacing(const los_overlay_frame *frame)
-{ return frame->header.units_per_metre*(float)g_los_overlay_grid_metres; }
+static u32 los_contour_grid_colour(u32 opacity) { return (opacity*160+50)/100 << 24 | 0x00FFFFFFu; }
 
 /* One stretch of the grid line at coordinate c of axis: {along, height} at both ends. */
-static int los_contour_grid_line(void *batch, const los_overlay_frame *frame, u32 axis, float c, const float *from,
-                                 const float *to, u32 *quads)
+static int los_contour_grid_line(los_layer *out, const los_overlay_frame *frame, u32 axis, float c, const float *from,
+                                 const float *to)
 {
     los_overlay_point ends[2];
     for (u32 i = 0; i < 2; i++) {
@@ -75,13 +84,12 @@ static int los_contour_grid_line(void *batch, const los_overlay_frame *frame, u3
         ends[i].position[axis] = c; ends[i].position[1-axis] = at[0]; ends[i].position[2] = at[1];
         ends[i].state = 2;
     }
-    return los_contour_strip(batch,frame,&ends[0],&ends[1],frame->header.units_per_metre,6,los_contour_grid_colour(),quads);
+    return los_contour_strip(out,frame,&ends[0],&ends[1],frame->header.units_per_metre,6,los_contour_grid_colour(out->opacity));
 }
 
-static int los_contour_grid(void *batch, const los_overlay_frame *frame,
-                            const los_overlay_point *polygon, u32 count, u32 *quads)
+static int los_contour_grid(los_layer *out, const los_overlay_frame *frame, const los_overlay_point *polygon, u32 count)
 {
-    float spacing = los_contour_grid_spacing(frame);
+    float spacing = frame->header.units_per_metre*(float)out->metres;
     if (!(spacing > 0) || count < 3) return 1;
     for (u32 axis = 0; axis < 2; axis++) {
         float low = polygon[0].position[axis], high = low;
@@ -107,28 +115,26 @@ static int los_contour_grid(void *batch, const los_overlay_frame *frame,
                 ends[found].position[axis] = c;
                 ends[found++].state = 2;
             }
-            if (found == 2 && g_los_grid_joining) {
-                /* A full buffer is drawn and emptied; what the numbering cannot hold is drawn on its own. */
-                if (los_grid_add(axis,line,&ends[0],&ends[1])) continue;
-                if (g_los_grid.count == LOS_GRID_PIECES) {
-                    if (!los_grid_flush(batch,frame,los_contour_grid_line,quads)) return 0;
-                    if (los_grid_add(axis,line,&ends[0],&ends[1])) continue;
+            if (found == 2 && out->grid) {
+                /* A full buffer is put out and emptied; what the numbering cannot hold is put out on its own. */
+                if (los_grid_add(out->grid,axis,line,&ends[0],&ends[1])) continue;
+                if (out->grid->count == LOS_GRID_PIECES) {
+                    if (!los_grid_flush(out->grid,out,frame,los_contour_grid_line)) return 0;
+                    if (los_grid_add(out->grid,axis,line,&ends[0],&ends[1])) continue;
                 }
             }
-            if (found == 2 && !los_contour_strip(batch,frame,&ends[0],&ends[1],
-                    frame->header.units_per_metre,6,los_contour_grid_colour(),quads)) return 0;
+            if (found == 2 && !los_contour_strip(out,frame,&ends[0],&ends[1],
+                    frame->header.units_per_metre,6,los_contour_grid_colour(out->opacity))) return 0;
         }
     }
     return 1;
 }
 
-enum { LOS_DRAW_FILL, LOS_DRAW_STROKE, LOS_DRAW_GRID };
-
 /* Clipping to the disk. Guard-band lattice points sit at their real XY outside
  * the radius, so rim patches are whole terrain faces; cut them at the circle
  * here. The cut follows the arc in about one-degree pieces, like the rings. */
 #define LOS_CLIP_ARC_PIECES 24
-#define LOS_CLIP_MAX (4+8+4*LOS_CLIP_ARC_PIECES)
+#define LOS_CLIP_MAX (4+8+4*LOS_CLIP_ARC_PIECES+4)   /* the last 4: the map's corners */
 static int los_clip_inside(const los_overlay_frame *frame, const los_overlay_point *p)
 {
     float x = p->position[0]-frame->header.origin[0], y = p->position[1]-frame->header.origin[1];
@@ -232,19 +238,62 @@ static u32 los_clip_polygon(const los_overlay_frame *frame, const los_overlay_po
     return total >= 3 ? total : 0;
 }
 
+/* ---- the map's border: there is no ground beyond it, whatever height the lattice has there ---- */
+
+/* Convex polygon AND map, one side of the map after the other. */
+static u32 los_border_polygon(const los_overlay_header *h, los_overlay_point *polygon, u32 count)
+{
+    los_overlay_point kept[LOS_CLIP_MAX];
+    for (u32 side = 0; side < 4 && count >= 3; side++) {
+        u32 axis = side & 1, n = 0;
+        float at = h->border[side >> 1][axis], sign = side >> 1 ? -1.0f : 1.0f;
+        for (u32 i = 0; i < count; i++) {
+            const los_overlay_point *p = &polygon[i], *q = &polygon[(i+1)%count];
+            float from = (p->position[axis]-at)*sign, to = (q->position[axis]-at)*sign;
+            if (from >= 0 && n < LOS_CLIP_MAX) kept[n++] = *p;
+            if ((from > 0 && to < 0) || (from < 0 && to > 0)) {
+                if (n == LOS_CLIP_MAX) return 0;
+                los_clip_lerp(p,q,from/(from-to),&kept[n]);
+                kept[n++].position[axis] = at;
+            }
+        }
+        count = n;
+        for (u32 i = 0; i < n; i++) polygon[i] = kept[i];
+    }
+    return count >= 3 ? count : 0;
+}
+/* The part of a segment on the map, in place; 0 when none is. */
+static int los_border_segment(const los_overlay_header *h, los_overlay_point *ends)
+{
+    float t0 = 0, t1 = 1;
+    for (u32 side = 0; side < 4; side++) {
+        u32 axis = side & 1;
+        float at = h->border[side >> 1][axis], sign = side >> 1 ? -1.0f : 1.0f;
+        float from = (ends[0].position[axis]-at)*sign, to = (ends[1].position[axis]-at)*sign;
+        if (from < 0 && to < 0) return 0;
+        if (from < 0 && from/(from-to) > t0) t0 = from/(from-to);
+        if (to < 0 && from/(from-to) < t1) t1 = from/(from-to);
+    }
+    if (!(t0 < t1)) return 0;
+    los_overlay_point cut[2];
+    los_clip_lerp(&ends[0],&ends[1],t0,&cut[0]); los_clip_lerp(&ends[0],&ends[1],t1,&cut[1]);
+    ends[0] = cut[0]; ends[1] = cut[1];
+    return 1;
+}
+
 /* A fan over a convex polygon, two triangles per batch quad. */
-static int los_clip_fan(void *batch, const los_overlay_point *polygon, u32 count, u32 *quads)
+static int los_clip_fan(los_layer *out, const los_overlay_point *polygon, u32 count)
 {
     for (u32 i = 1; i+1 < count; i += 2) {
         /* Map to the batch's 0,3,1 / 0,2,3 winding: (0,i,i+1) and (0,i+1,i+2). */
         const los_overlay_point *last = &polygon[i+2 < count ? i+2 : i+1];
-        if (!los_overlay_add_quad(batch,&polygon[0],last,&polygon[i],&polygon[i+1],0,quads)) return 0;
+        if (!los_layer_quad(out,&polygon[0],last,&polygon[i],&polygon[i+1],los_contour_fill_colour(out->opacity))) return 0;
     }
     return 1;
 }
 
-static int los_contour_triangle(void *batch, const los_overlay_frame *frame,
-                                u32 a, u32 b, u32 c, int pass, u32 *quads)
+/* cut: the map's border may cross it. */
+static int los_contour_triangle(los_layer *out, const los_overlay_frame *frame, u32 a, u32 b, u32 c, int pass, int cut)
 {
     u32 indices[3] = {a,b,c}, count = 0, crossings = 0;
     los_overlay_point polygon[4], cross[2], clipped[LOS_CLIP_MAX];
@@ -269,17 +318,18 @@ static int los_contour_triangle(void *batch, const los_overlay_frame *frame,
             los_clip_lerp(&cross[0],&cross[1],in1 ? 1 : t1,&ends[1]);
             cross[0] = ends[0]; cross[1] = ends[1];
         }
-        return los_contour_stroke(batch,frame,&cross[0],&cross[1],quads);
+        if (cut && !los_border_segment(&frame->header,cross)) return 1;
+        return los_contour_stroke(out,frame,&cross[0],&cross[1]);
     }
     if (count < 3) return 1;
     const los_overlay_point plane[3] = {frame->points[a],frame->points[b],frame->points[c]};
     count = los_clip_polygon(frame,plane,polygon,count,clipped);
-    if (pass == LOS_DRAW_GRID) return los_contour_grid(batch,frame,clipped,count,quads);
-    return los_clip_fan(batch,clipped,count,quads);
+    if (cut) count = los_border_polygon(&frame->header,clipped,count);
+    if (pass == LOS_DRAW_GRID) return los_contour_grid(out,frame,clipped,count);
+    return los_clip_fan(out,clipped,count);
 }
 
-static int los_contour_draw_patch(void *batch, const los_overlay_frame *frame,
-                                  const los_overlay_quad *q, int pass, u32 *quads)
+static int los_contour_draw_patch(los_layer *out, const los_overlay_frame *frame, const los_overlay_quad *q, int pass)
 {
     if (frame->header.cells) {
         /* Guard-band vertices outside a cell can all project onto the same
@@ -294,16 +344,22 @@ static int los_contour_draw_patch(void *batch, const los_overlay_frame *frame,
     }
     const los_overlay_point *a = &frame->points[q->a], *b = &frame->points[q->b];
     const los_overlay_point *c = &frame->points[q->c], *d = &frame->points[q->d];
+    int cut = 0;
+    if (frame->header.bordered) for (u32 i = 0; i < 2; i++) {     /* b is its lowest corner, c its highest */
+        float low = frame->header.border[0][i], high = frame->header.border[1][i];
+        if (c->position[i] <= low || b->position[i] >= high) return 1;
+        cut |= b->position[i] < low || c->position[i] > high;
+    }
     /* Whole hidden faces inside the disk; rim faces take the clipped path. */
-    if (a->state == 2 && b->state == 2 && c->state == 2 && d->state == 2 &&
+    if (!cut && a->state == 2 && b->state == 2 && c->state == 2 && d->state == 2 &&
         los_clip_inside(frame,a) && los_clip_inside(frame,b) &&
         los_clip_inside(frame,c) && los_clip_inside(frame,d)) {
         if (pass == LOS_DRAW_STROKE) return 1;
-        if (pass == LOS_DRAW_FILL) return los_overlay_add_quad(batch,a,b,c,d,0,quads);
+        if (pass == LOS_DRAW_FILL) return los_layer_quad(out,a,b,c,d,los_contour_fill_colour(out->opacity));
         /* Follow the mesh's own a-d diagonal so lines stay on its two planes. */
         const los_overlay_point first[3] = {*a,*d,*b}, second[3] = {*a,*c,*d};
-        return los_contour_grid(batch,frame,first,3,quads) && los_contour_grid(batch,frame,second,3,quads);
+        return los_contour_grid(out,frame,first,3) && los_contour_grid(out,frame,second,3);
     }
-    return los_contour_triangle(batch,frame,q->a,q->d,q->b,pass,quads) &&
-           los_contour_triangle(batch,frame,q->a,q->c,q->d,pass,quads);
+    return los_contour_triangle(out,frame,q->a,q->d,q->b,pass,cut) &&
+           los_contour_triangle(out,frame,q->a,q->c,q->d,pass,cut);
 }

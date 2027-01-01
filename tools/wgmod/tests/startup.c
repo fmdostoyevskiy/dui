@@ -23,6 +23,14 @@ void WINAPI OutputDebugStringA(const char *s) { (void)s; }
 BOOL WINAPI WriteFile(HANDLE h, const void *p, u32 n, u32 *w, void *o)
 { (void)h; (void)p; (void)o; *w = n; return 1; }
 HANDLE WINAPI GetCurrentProcess(void) { return (HANDLE)-1; }
+HANDLE WINAPI CreateThread(void *a, u32 stack, u32 (WINAPI *run)(void *), void *with, u32 flags, u32 *id) { (void)a; (void)stack; (void)run; (void)with; (void)flags; (void)id; return 0; }
+BOOL WINAPI SetThreadPriority(HANDLE h, int p) { (void)h; (void)p; return 1; }
+BOOL WINAPI CloseHandle(HANDLE h) { (void)h; return 1; }
+HANDLE WINAPI CreateSemaphoreA(void *a, int first, int most, const char *name) { (void)a; (void)first; (void)most; (void)name; return 0; }
+BOOL WINAPI ReleaseSemaphore(HANDLE h, int n, int *before) { (void)h; (void)n; (void)before; return 1; }
+u32 WINAPI WaitForSingleObject(HANDLE h, u32 ms) { (void)h; (void)ms; return 1; }
+void WINAPI GetSystemInfo(void *out) { ((u32 *)out)[5] = 1; }
+BOOL WINAPI VirtualFree(void *p, u32 n, u32 kind) { (void)p; (void)n; (void)kind; return 1; }
 void *WINAPI VirtualAlloc(void *p, u32 n, u32 kind, u32 protection)
 {
     (void)p; (void)kind; (void)protection;

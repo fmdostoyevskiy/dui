@@ -2,10 +2,12 @@
 
 /* Optional in-game measurements, never substituted with mock timings. Query and
  * render own separate counters/log throttles. Disabled profiling makes no QPC
- * calls here. Units are microseconds except the preview/snapshot ages in ms. */
+ * calls here. Units are microseconds except the preview/snapshot ages in ms. For render, chunks counts the drawn frames
+ * and max_chunk_us is the longest of them. */
 typedef struct {
     u32 terrain_us, terrain_calls, visibility_us, visibility_calls;
     u32 copy_us, mesh_us, submit_us, chunks, max_chunk_us, preview_ms, edges, overflow;
+    u32 batches, corners, soft;          /* render: what was sent; frames with the moving picture */
 } los_profile_stats;
 static los_profile_stats g_los_profile_query, g_los_profile_render;
 static u32 g_los_profile_query_log_tick, g_los_profile_render_log_tick;
@@ -40,7 +42,7 @@ static void los_profile_report(const char *stage, const los_profile_stats *stats
     u32 tick = GetTickCount();
     if (tick-*last < 1000) return;
     *last = tick;
-    /* Fixed labels plus fourteen maximum-width u32s fit in this buffer. */
+    /* Fixed labels plus seventeen maximum-width u32s fit in this buffer. */
     sbuf b = SBUF(512);
     sb_s(&b,"dui: LOS profile "); sb_s(&b,stage);
     sb_s(&b," age_ms="); sb_u(&b,age);
@@ -56,5 +58,8 @@ static void los_profile_report(const char *stage, const los_profile_stats *stats
     sb_s(&b," max_chunk_us="); sb_u(&b,stats->max_chunk_us);
     sb_s(&b," edges="); sb_u(&b,stats->edges);
     sb_s(&b," overflow="); sb_u(&b,stats->overflow);
+    sb_s(&b," batches="); sb_u(&b,stats->batches);
+    sb_s(&b," corners="); sb_u(&b,stats->corners);
+    sb_s(&b," soft="); sb_u(&b,stats->soft);
     sb_log(&b);
 }

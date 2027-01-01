@@ -66,5 +66,5 @@ for kind, section, key, rest in rows:
 offered = {(section, key) for _, section, key, _ in rows}
 assert len(offered) == len(rows)
 read = set(re.findall(r'GetPrivateProfile(?:Int|String)A\(\s*"(\w+)"\s*,\s*"(\w+)"', config))
-assert read - offered == {('los', 'profile'), ('panel', 'font_face')}, read - offered
+assert read - offered == {('los', 'profile'), ('los', 'check'), ('los', 'sweep'), ('panel', 'font_face')}, read - offered
 print(f'options page: {len(guards)} native fingerprints, {len(pages)} pages and {len(rows)} rows match')

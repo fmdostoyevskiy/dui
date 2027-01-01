@@ -159,11 +159,49 @@ static fn_los_terrain g_los_terrain = (fn_los_terrain)0xBAED80;
 static void **g_los_terrain_manager = (void **)0x201D31C;
 #include "los_profile.h"
 
+static void **g_los_floor_root = (void **)0x201D318;     /* +1C the world, +2C its terrain (a TWorldFloor) */
+static const u8 *los_floor_object(void)
+{
+    const u8 *root = *g_los_floor_root;
+    if (!mapped_ptr(root,0x20)) return 0;
+    const u8 *scene = (const u8 *)*(const u32 *)(root+0x1C);
+    if (!mapped_ptr(scene,0x30)) return 0;
+    const u8 *floor = (const u8 *)*(const u32 *)(scene+0x2C);
+    return mapped_ptr(floor,0xB0) ? floor : 0;
+}
+
+/* The map's border, read again a few times a second: another map can have its objects at the same addresses. */
+#define LOS_EDGES_MS 250
+#define LOS_EDGE_INSET 1.0f       /* just inside: a ray down the very edge could miss it */
+static struct { const void *manager; u32 tick; int known; float min[2], max[2]; } g_los_edges;
+static void los_edges_refresh(void)
+{
+    u32 tick = GetTickCount();
+    if (g_los_edges.manager == *g_los_terrain_manager && tick-g_los_edges.tick < LOS_EDGES_MS) return;
+    g_los_edges.manager = *g_los_terrain_manager; g_los_edges.tick = tick; g_los_edges.known = 0;
+    const u8 *floor = los_floor_object();
+    if (!floor) return;
+    memcpy(g_los_edges.min,floor+0x20,sizeof g_los_edges.min); memcpy(g_los_edges.max,floor+0x30,sizeof g_los_edges.max);
+    for (u32 i = 0; i < 2; i++)
+        if (!los_finite(g_los_edges.min[i]) || !los_finite(g_los_edges.max[i]) ||
+            !(g_los_edges.max[i]-g_los_edges.min[i] > 4*LOS_EDGE_INSET)) return;
+    g_los_edges.known = 1;
+}
+static float los_edges_clamp(float v, u32 axis)
+{
+    float low = g_los_edges.min[axis]+LOS_EDGE_INSET, high = g_los_edges.max[axis]-LOS_EDGE_INSET;
+    return v < low ? low : v > high ? high : v;
+}
+
+/* The ground's height. Beyond the map's border it is the edge's, as in the game's own lookup (6B2930): a ray there meets
+ * only the water, which can lie hundreds of metres below the edge. */
 static int los_ground_height(float x, float y, float *height)
 {
+    if (!los_finite(x) || !los_finite(y) || !*g_los_terrain_manager) return 0;
+    los_edges_refresh();
+    if (g_los_edges.known) { x = los_edges_clamp(x,0); y = los_edges_clamp(y,1); }
     /* BAED80 converts XYZ to XZY internally. Keep game coordinates here. */
     float from[3] = {x,y,1000000}, to[3] = {x,y,-1000000}, hit[3];
-    if (!los_finite(x) || !los_finite(y) || !*g_los_terrain_manager) return 0;
     long long start = los_profile_begin();
     int found = g_los_terrain(*g_los_terrain_manager,from,to,hit,0);
     los_profile_end(start,&g_los_profile_query.terrain_us,&g_los_profile_query.terrain_calls);
@@ -181,6 +219,14 @@ static int los_ground_height(float x, float y, float *height)
 #include "los_extras.h"
 #include "los_update.h"
 #include "los_mesh.h"
+#include "los_world.h"
+#include "los_tracer.h"
+#include "los_sweep.h"
+#include "los_workers.h"
+#include "los_world_load.h"
+#include "los_mesh_job.h"
+#include "los_check.h"
+#include "los_mesh_check.h"
 
 /* The selected-feedback observer's update: a stack or a mouse override samples the mouse, one unit follows the
  * feedback position. */
@@ -202,7 +248,7 @@ static void THISCALL hk_cursor_feedback(void *cursor, u32 event, void *order, vo
         orig_cursor_feedback(cursor,event,order,position,flag); return;
     }
     orig_cursor_feedback(cursor,event,order,position,flag);
-    WG_GUARD(WF_LOS) { los_feedback_update(cursor,position); }
+    WG_GUARD(WF_LOS) { los_feedback_update(cursor,position); los_mesh_check(); los_check_run(); }
     od_update(cursor);   /* guards its own steps */
     __sync_lock_release(&g_los_overlay_worker);
 }
@@ -219,7 +265,7 @@ static u32 THISCALL hk_cursor_input(void *cursor, const float *position, void *u
      * has already copied/clamped the mouse's world XYZ into cursor+0C. */
     /* Produce once for either observer, after the under-mouse list is refreshed.
      * Selected feedback can carry a unit/order position instead of mouse XYZ. */
-    WG_GUARD(WF_LOS) { los_update(cursor,(const float *)((u8 *)cursor+0x0C)); }
+    WG_GUARD(WF_LOS) { los_update(cursor,(const float *)((u8 *)cursor+0x0C)); los_mesh_check(); los_check_run(); }
     od_update(cursor);   /* guards its own steps */
     __sync_lock_release(&g_los_overlay_worker);
     return result;
@@ -263,6 +309,25 @@ static void install_los(void)
         {0xB388F0,0x80,0x97E4B178u}, {0xC80627,0xF,0x0C6EB355u},
         {0xC85A00,0x8,0x91473025u},
         {0x1304F50,0x24,0x0A4313E8u}, {0x1304F80,0x40,0xE893B81Au},
+        /* Cached world: how heights are clamped and looked up, the pages of terrain triangles (acquire, unpack, release),
+         * the zone map and its layout, and every step of the sight walk los_tracer.h repeats. */
+        {0x6B2930,0x56,0x8B1DD760u}, {0x53DD70,0x18,0xB68F2640u}, {0xF99FD0,0x2F,0xA6B3EE9Du},
+        {0x690560,0xC1,0x56CC4DC0u}, {0x691000,0x11D,0x5E1EA7C5u}, {0x690C40,0x20A,0x87A855D7u},
+        {0x68FB10,0x2D0,0x59B6E68Au}, {0x68FDE0,0x5C,0x373BB07Eu}, {0x68F510,0x10,0xE8B446DEu},
+        {0x68F883,0xA5,0x0B9A5088u}, {0x19E1E40,0x4,0x946BB1F1u},
+        /* The terrain's parts: the alias, the union (ray, heights, set-up) and the flat water. */
+        {0x19E1D2C,0x4,0xE81F12A4u}, {0x19E1D4C,0x4,0x550E3011u}, {0xF98030,0x2C,0xEEA8437Bu},
+        {0xF99F30,0xB,0xE2233526u}, {0x1956AE4,0x4,0xA3498810u}, {0x1956B04,0x4,0x2ACFFEBBu},
+        {0x6B4660,0x10D,0xCCBDC654u}, {0x6B6700,0x242,0x77C237E5u}, {0x6B2550,0x211,0x227D19BBu},
+        {0x19E1DC8,0x4,0x0D1BFBE1u}, {0xF99F40,0x87,0xE42B845Du},
+        {0xF6C020,0x4A,0x0E9C9510u}, {0xF6E810,0x27,0x8A15F759u},
+        {0xF6EB60,0x217,0x65E0832Du}, {0xF6EDB0,0x2A6,0x1C604F69u}, {0xF693D0,0x456,0x4B3FEF01u},
+        {0xF6FFF0,0x8C2,0x39C9F264u}, {0xF708C0,0x10F,0xFE18EED6u}, {0xF6D060,0x21D,0x3A5423F4u},
+        {0xF6D280,0x1F1,0xF0F1E216u}, {0xF6DAF0,0x76,0xF1FDA376u}, {0xF6CA10,0x123,0x888468B4u},
+        {0xF6F630,0x557,0x46E1E425u}, {0xF66CD0,0xA2,0x49A21CFBu}, {0xF6B2F0,0x414,0x5CE2A635u},
+        {0xAF0680,0x251,0x817765DEu}, {0xAEF4B0,0xBE,0xEC5691A9u}, {0xAEFFB0,0xBC,0x7C06BA52u},
+        {0xDEBCB0,0x16,0xA2598391u}, {0xDEBCD0,0x3BD,0x0C0DE5F2u}, {0x537C50,0x28D,0xBF3AE11Bu},
+        {0x537EE0,0x179,0x5CE6905Cu},
         /* Weapon module lookup/layout, ammunition properties and hull sector. */
         {0xA80670,0x1C,0xC5046CB6u}, {0xDA0225,0x38,0xDD9AEE07u},
         {0xDAF925,0x20,0x75C4F904u}, {0xC2F81D,0x79,0x73D41E8Eu},

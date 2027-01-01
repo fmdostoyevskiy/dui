@@ -42,6 +42,9 @@ static fn_los_cells g_los_cells = (fn_los_cells)0xA7F590;
 static fn_los_walk g_los_walk = (fn_los_walk)0xAEDCB0;
 static fn_los_terrain_type g_los_type = (fn_los_terrain_type)0xAB06F0;
 static fn_los_type_blocks g_los_type_blocks = (fn_los_type_blocks)0xAAC940;
+/* Its second argument is the target's A72D10 kind. The ground fake of Fire Pos. has 3 (B9B27E: flag 104): between a flying
+ * helicopter (4) and 1 or 3, either way round, the cost goes from +0C to +10 with the helicopter's height (BB12B0). */
+#define LOS_TARGET_KIND 3
 static fn_los_forest_cost g_los_forest_cost = (fn_los_forest_cost)0xAB01E0;
 static fn_los_map_add g_los_map_add = (fn_los_map_add)0xAEAE70;
 static fn_los_cleanup g_los_map_cleanup = (fn_los_cleanup)0xAEBC20;
@@ -136,6 +139,11 @@ static void los_ground_vector_release(u8 *v, u32 capacity_offset)
         g_los_vector_free(0, (void *)*(u32 *)(v + capacity_offset + 8));
 }
 
+/* Of the last los_ground_trace: the distance to the terrain in the way, below 0 when there was none. For los_check.h. */
+static float g_los_trace_relief;
+static void los_check_note(const los_ground_context *ground, const float *eye, const float *endpoint, const float *offset,
+                           u32 state, long long start);
+
 /* The sight range from eye towards endpoint. decide: the caller only asks whether the endpoint is within it, so a
  * terrain hit that already settles that ends the query. The result is then the hit's distance, an upper bound: the
  * rest could only shorten it, and the minimum range is allowed for. Hidden ground behind relief is the common case
@@ -145,6 +153,7 @@ static float los_ground_trace(const los_ground_context *context, const float *ey
 {
     float to[3], length_squared = 0, range = context->range, cutoff = range;
     *blocked = 0;
+    g_los_trace_relief = -1;
     for (u32 i = 0; i < 3; i++) {
         to[i] = endpoint[i] + target_offset[i];
         float delta = to[i] - eye[i];
@@ -156,7 +165,7 @@ static float los_ground_trace(const los_ground_context *context, const float *ey
         if (g_los_terrain(*g_los_terrain_manager, eye, to, hit, 0)) {
             float squared = 0;
             for (u32 i = 0; i < 3; i++) { float d = hit[i]-eye[i]; squared += d*d; }
-            float distance = wg_sqrt(squared);
+            float distance = g_los_trace_relief = wg_sqrt(squared);
             if (distance < cutoff) { cutoff = distance; *blocked = 1; }
             float reach = cutoff, minimum = *g_los_overlay_minimum_range;
             if (los_finite(minimum) && minimum > reach) reach = minimum;
@@ -205,7 +214,7 @@ static float los_ground_trace(const los_ground_context *context, const float *ey
     data = (const u32 *)*(u32 *)(totals+4);   /* lint: ok a vector in our own scratch */
     for (u32 i = 0; i < count; i++) {
         u8 *descriptor = g_los_type(*g_los_types_manager, data[i*2]);
-        float cost = g_los_forest_cost(descriptor, context->kind, 0, context->forest);
+        float cost = g_los_forest_cost(descriptor, context->kind, LOS_TARGET_KIND, context->forest);
         range -= cost * ((const float *)data)[i*2+1]; /* BAF2F0 is just multiplication. */
         if (range <= *g_los_overlay_minimum_range) { range = *g_los_overlay_minimum_range; break; }
     }
@@ -229,6 +238,8 @@ static u32 los_ground_classify_from(const los_ground_context *ground, const floa
                                     const float *endpoint, const float *offset)
 {
     u8 blocked;
+    long long start = 0;
+    if (g_los_check) QueryPerformanceCounter(&start);
     float range = los_ground_trace(ground,eye,endpoint,offset,&blocked,1);
     if (!los_finite(range) || range < 0) return 3;
     float minimum = *g_los_overlay_minimum_range;
@@ -239,7 +250,9 @@ static u32 los_ground_classify_from(const los_ground_context *ground, const floa
         float delta = endpoint[axis]+offset[axis]-eye[axis];
         squared += delta*delta;
     }
-    return squared <= range*range ? 1 : 2;
+    u32 state = squared <= range*range ? 1 : 2;
+    if (g_los_check) los_check_note(ground,eye,endpoint,offset,state,start);
+    return state;
 }
 
 /* A garrison sees from every available district position, irrespective of its

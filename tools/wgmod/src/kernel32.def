@@ -6,6 +6,7 @@ EXPORTS
     VirtualQuery@12
     VirtualProtect@16
     VirtualAlloc@16
+    VirtualFree@12
     FlushInstructionCache@12
     GetCurrentProcess@0
     GetModuleFileNameA@12
@@ -22,6 +23,12 @@ EXPORTS
     GetCurrentThreadId@0
     QueryPerformanceCounter@4
     QueryPerformanceFrequency@4
+    CreateThread@24
+    SetThreadPriority@8
+    CreateSemaphoreA@16
+    ReleaseSemaphore@12
+    WaitForSingleObject@8
+    GetSystemInfo@4
     AddVectoredExceptionHandler@8
     TlsAlloc@0
     TlsGetValue@4

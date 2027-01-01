@@ -15,11 +15,22 @@ static u32 los_contour_slot(const los_overlay_frame *frame, u32 a, u32 b)
     return slot;
 }
 
-static void los_contour_track_edge(los_overlay_frame *frame, u32 a, u32 b)
+/* Both ends more than a lattice step beyond the same side of the map: nothing of the edge can show. */
+static int los_contour_off_map(const los_overlay_header *h, const float *p, const float *q)
+{
+    if (h->bordered) for (u32 i = 0; i < 2; i++) {
+        float low = h->border[0][i]-h->step, high = h->border[1][i]+h->step;
+        if ((p[i] < low && q[i] < low) || (p[i] > high && q[i] > high)) return 1;
+    }
+    return 0;
+}
+
+/* Enters the edge between two neighbours when the boundary crosses it: its index, or LOS_CONTOUR_MAX_EDGES for none. */
+static u32 los_contour_enter(los_overlay_frame *frame, u32 a, u32 b)
 {
     if (a > b) { u32 swap = a; a = b; b = swap; }
     const los_overlay_point *pa = &frame->points[a], *pb = &frame->points[b];
-    if (!((pa->state == 1 && pb->state == 2) || (pa->state == 2 && pb->state == 1))) return;
+    if (!((pa->state == 1 && pb->state == 2) || (pa->state == 2 && pb->state == 1))) return LOS_CONTOUR_MAX_EDGES;
     /* Guard-band edges wholly outside the disk are clipped away: spend no
      * probes on them. A chord through the rim keeps its midpoint crossing. */
     float radius = frame->header.radius*frame->header.radius, outside = 0;
@@ -28,15 +39,23 @@ static void los_contour_track_edge(los_overlay_frame *frame, u32 a, u32 b)
         float x = p->position[0]-frame->header.origin[0], y = p->position[1]-frame->header.origin[1];
         outside += x*x+y*y > radius;
     }
-    if (outside == 2 && frame->header.radius > 0) return;
+    if (outside == 2 && frame->header.radius > 0) return LOS_CONTOUR_MAX_EDGES;
+    if (los_contour_off_map(&frame->header,pa->position,pb->position)) return LOS_CONTOUR_MAX_EDGES;
     u32 slot = los_contour_slot(frame,a,b);
-    if (frame->edge_hash[slot]) return;
+    if (frame->edge_hash[slot]) return LOS_CONTOUR_MAX_EDGES;
     if (frame->header.edge_count == LOS_CONTOUR_MAX_EDGES) {
-        frame->header.edge_overflow = 1; return;
+        frame->header.edge_overflow = 1; return LOS_CONTOUR_MAX_EDGES;
     }
     u32 index = frame->header.edge_count++;
     frame->edges[index] = (los_contour_edge){a,b,.5f,(pa->position[2]+pb->position[2])*.5f};
     frame->edge_hash[slot] = index+1;
+    return index;
+}
+
+static void los_contour_track_edge(los_overlay_frame *frame, u32 a, u32 b)
+{
+    u32 index = los_contour_enter(frame,a,b);
+    if (index == LOS_CONTOUR_MAX_EDGES) return;
     g_los_contour_bounds[index][0] = 0;
     g_los_contour_bounds[index][1] = 1;
     g_los_contour_rounds[index] = 0;
