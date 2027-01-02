@@ -58,23 +58,6 @@ static u32 ep_add(ep_policy *p, u32 id, u32 now, u32 window, float damage, float
     }
     return result;
 }
-enum { EP_DRAW, EP_AHEAD, EP_BEHIND };
-/* The game's result rule (0xC15750 with the ratio from 0xC17840): the leader's score over the other's, each at least 1,
- * minus one. Below the first victory step it is a draw. */
-static int ep_score_state(int ours, int theirs, float margin)
-{
-    float a = ours > 1 ? (float)ours : 1.0f, b = theirs > 1 ? (float)theirs : 1.0f;
-    if (a > b) return margin > a/b-1.0f ? EP_DRAW : EP_AHEAD;
-    return margin > b/a-1.0f ? EP_DRAW : EP_BEHIND;
-}
-/* Early on a few points decide that ratio, so the standing counts only once either side has a quarter of the points that
- * end the match. A match without such a limit has nothing to wait for. */
-static int ep_score_open(const int *score, const int *target)
-{
-    if (target[0] <= 0 && target[1] <= 0) return 1;
-    for (int i = 0; i < 2; i++) if (target[i] > 0 && (float)score[i] >= (float)target[i]*.25f) return 1;
-    return 0;
-}
 typedef struct { int reported, candidate; u32 since; } ep_score; /* zeroed: a draw, as at 0:0 */
 /* Debounce: returns 1 once a state other than the reported one has lasted `hold` ms without interruption. While not
  * open nothing is reported, but the time a state has lasted still counts. */

@@ -9,6 +9,7 @@
 #include "rail_layout.h"
 #include "lib/hud_root.h"
 #include "lib/native_widgets.h"
+#include "lib/match.h"
 #include "lib/players.h"
 #include "lib/camera_follow.h"   /* MINIMAP_VT */
 
@@ -235,7 +236,7 @@ static int rh_collect(rh_model *m)
     u8 **teams = *(u8 ***)(visual+0xDC);
     u32 nt = *(u32 *)(visual+0xE0);
     if (nt > 2 || !readable(teams,nt*4)) return 0;
-    u8 *local = events_local();
+    u8 *local = local_team();
     int local_number = readable(local,0x60) ? *(int *)(local+0x5C) : -1, own = -1, sides = 0;
     for (u32 t = 0; t < nt; t++) {
         u8 *team = teams[t];
@@ -268,11 +269,11 @@ static int rh_collect(rh_model *m)
     }
     if (sides == 2) m->own = own;
     if (m->own >= 0) g_player_side = m->own;
-    float margin = sides == 2 ? events_win_margin() : 0;
+    float margin = sides == 2 ? match_win_margin() : 0;
     if (margin) {
         /* team 0's standing */
-        int state = ep_score_open(m->score,m->target) ? ep_score_state(m->score[0],m->score[1],margin) : EP_DRAW;
-        m->dim[0] = state != EP_AHEAD; m->dim[1] = state != EP_BEHIND;
+        int state = score_open(m->score,m->target) ? score_state(m->score[0],m->score[1],margin) : SCORE_DRAW;
+        m->dim[0] = state != SCORE_AHEAD; m->dim[1] = state != SCORE_BEHIND;
     }
     rh_roster_update(&g_rh_roster,m,GetTickCount());
     m->open = g_rh_open;

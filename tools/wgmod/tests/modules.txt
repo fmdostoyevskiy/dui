@@ -20,9 +20,6 @@ orders -> artillery: ar_ticks
 orders -> artillery: ar_update
 orders -> artillery: g_ar_world
 orders -> artillery: g_artillery
-rail -> events: EP_AHEAD
-rail -> events: EP_BEHIND
-rail -> events: EP_DRAW
 rail -> events: EQ_BOAT_LOST
 rail -> events: EQ_CAPACITY
 rail -> events: EQ_DESTROYED
@@ -31,17 +28,13 @@ rail -> events: EQ_FOB_LOST
 rail -> events: EQ_MATCH_LOST
 rail -> events: EQ_SUPPLY_LOST
 rail -> events: EQ_TEAM_WINNING_LOST
-rail -> events: ep_score_open
-rail -> events: ep_score_state
 rail -> events: eq_event
 rail -> events: eq_queue
-rail -> events: events_local
 rail -> events: events_navigate
 rail -> events: events_reset
 rail -> events: events_score
 rail -> events: events_snapshot
 rail -> events: events_update_view
-rail -> events: events_win_margin
 rail -> events: g_events_active
 rail -> los: LOS_CONTROL_MESH
 rail -> los: LOS_CONTROL_TOGGLES

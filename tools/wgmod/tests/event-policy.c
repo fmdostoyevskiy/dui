@@ -6,6 +6,7 @@
 typedef unsigned int u32;
 #include "modules/events/event_queue.h"
 #include "modules/events/event_policy.h"
+#include "lib/score.h"
 static void hit_checks(void)
 {
     static ep_policy p;
@@ -88,38 +89,38 @@ static void state_checks(void)
 static void score_checks(void)
 {
     /* A draw until the leader is ahead by the margin, either way round; scores count as at least 1. */
-    assert(ep_score_state(0,0,.1f) == EP_DRAW && ep_score_state(1,0,.1f) == EP_DRAW);
-    assert(ep_score_state(109,100,.1f) == EP_DRAW && ep_score_state(100,109,.1f) == EP_DRAW);
-    assert(ep_score_state(110,100,.1f) == EP_AHEAD && ep_score_state(100,110,.1f) == EP_BEHIND);
-    assert(ep_score_state(2,0,.1f) == EP_AHEAD && ep_score_state(0,500,.1f) == EP_BEHIND);
+    assert(score_state(0,0,.1f) == SCORE_DRAW && score_state(1,0,.1f) == SCORE_DRAW);
+    assert(score_state(109,100,.1f) == SCORE_DRAW && score_state(100,109,.1f) == SCORE_DRAW);
+    assert(score_state(110,100,.1f) == SCORE_AHEAD && score_state(100,110,.1f) == SCORE_BEHIND);
+    assert(score_state(2,0,.1f) == SCORE_AHEAD && score_state(0,500,.1f) == SCORE_BEHIND);
     ep_score s = {0};
     int was = -1;
-    assert(!ep_score_step(&s,EP_DRAW,1,0,60000,&was) && !ep_score_step(&s,EP_DRAW,1,500000,60000,&was));
-    assert(!ep_score_step(&s,EP_AHEAD,1,600000,60000,&was) && !ep_score_step(&s,EP_AHEAD,1,659999,60000,&was));
-    assert(ep_score_step(&s,EP_AHEAD,1,660000,60000,&was) && was == EP_DRAW);
-    assert(!ep_score_step(&s,EP_AHEAD,1,900000,60000,&was)); /* reported once */
+    assert(!ep_score_step(&s,SCORE_DRAW,1,0,60000,&was) && !ep_score_step(&s,SCORE_DRAW,1,500000,60000,&was));
+    assert(!ep_score_step(&s,SCORE_AHEAD,1,600000,60000,&was) && !ep_score_step(&s,SCORE_AHEAD,1,659999,60000,&was));
+    assert(ep_score_step(&s,SCORE_AHEAD,1,660000,60000,&was) && was == SCORE_DRAW);
+    assert(!ep_score_step(&s,SCORE_AHEAD,1,900000,60000,&was)); /* reported once */
     /* A change that does not hold restarts the minute, however often it recurs. */
     for (u32 t = 1000000; t < 1600000; t += 100000) {
-        assert(!ep_score_step(&s,EP_DRAW,1,t,60000,&was));
-        assert(!ep_score_step(&s,EP_AHEAD,1,t+59000,60000,&was));
+        assert(!ep_score_step(&s,SCORE_DRAW,1,t,60000,&was));
+        assert(!ep_score_step(&s,SCORE_AHEAD,1,t+59000,60000,&was));
     }
-    assert(!ep_score_step(&s,EP_DRAW,1,1700000,60000,&was));
-    assert(!ep_score_step(&s,EP_BEHIND,1,1730000,60000,&was)); /* a different state restarts it too */
-    assert(!ep_score_step(&s,EP_BEHIND,1,1789999,60000,&was));
-    assert(ep_score_step(&s,EP_BEHIND,1,1790000,60000,&was) && was == EP_AHEAD && s.reported == EP_BEHIND);
+    assert(!ep_score_step(&s,SCORE_DRAW,1,1700000,60000,&was));
+    assert(!ep_score_step(&s,SCORE_BEHIND,1,1730000,60000,&was)); /* a different state restarts it too */
+    assert(!ep_score_step(&s,SCORE_BEHIND,1,1789999,60000,&was));
+    assert(ep_score_step(&s,SCORE_BEHIND,1,1790000,60000,&was) && was == SCORE_AHEAD && s.reported == SCORE_BEHIND);
     /* Closed until either side has a quarter of its limit; without a limit there is nothing to wait for. */
     const int limit[2] = {6000,6000}, none[2] = {0,0}, one[2] = {0,2000};
     const int early[2] = {1499,1000}, first[2] = {1500,0}, second[2] = {0,1500}, start[2] = {0,0};
-    assert(!ep_score_open(start,limit) && !ep_score_open(early,limit));
-    assert(ep_score_open(first,limit) && ep_score_open(second,limit));
-    assert(ep_score_open(start,none) && ep_score_open(second,one) && !ep_score_open(first,one));
+    assert(!score_open(start,limit) && !score_open(early,limit));
+    assert(score_open(first,limit) && score_open(second,limit));
+    assert(score_open(start,none) && score_open(second,one) && !score_open(first,one));
     /* While closed nothing is reported, but the time counts: a lead held long enough is reported as it opens. */
     ep_score c = {0};
-    assert(!ep_score_step(&c,EP_AHEAD,0,1000,60000,&was) && !ep_score_step(&c,EP_AHEAD,0,500000,60000,&was));
-    assert(c.reported == EP_DRAW && ep_score_step(&c,EP_AHEAD,1,500001,60000,&was) && was == EP_DRAW);
+    assert(!ep_score_step(&c,SCORE_AHEAD,0,1000,60000,&was) && !ep_score_step(&c,SCORE_AHEAD,0,500000,60000,&was));
+    assert(c.reported == SCORE_DRAW && ep_score_step(&c,SCORE_AHEAD,1,500001,60000,&was) && was == SCORE_DRAW);
     ep_score d = {0};
-    assert(!ep_score_step(&d,EP_AHEAD,0,1000,60000,&was) && !ep_score_step(&d,EP_AHEAD,1,60999,60000,&was));
-    assert(ep_score_step(&d,EP_AHEAD,1,61000,60000,&was));
+    assert(!ep_score_step(&d,SCORE_AHEAD,0,1000,60000,&was) && !ep_score_step(&d,SCORE_AHEAD,1,60999,60000,&was));
+    assert(ep_score_step(&d,SCORE_AHEAD,1,61000,60000,&was));
 }
 int main(void)
 {

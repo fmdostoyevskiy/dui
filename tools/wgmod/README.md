@@ -529,6 +529,7 @@ one folder:
 | `unit_labels.h` | Service: the engaged turret behind each unit label, for the lock-on tile and the selection panel |
 | `unit_panel.h` | Service: the end of the game's selected-unit panel, for click bindings and weapon prediction |
 | `damage_tick.h` | Service: the sim-side damage tick, for the panel's suppression and the labels' stun stripes |
+| `match.h`, `score.h` | The local player's team; who is winning, by the game's own rule |
 | `services.h` | The services' entries in the list of modules |
 | `game_text.h` | UI-side unit data by key, localised names, and the check of both |
 | `view.h` / `camera.h` | Map rotation, eye and clip matrix as copied values; reading them from the game's camera |

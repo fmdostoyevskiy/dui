@@ -532,7 +532,7 @@ static void match_checks(void)
 
     clear();
     *(void **)(world+0x3C) = rules; *(u32 *)(rules+4) = 1;
-    *(float *)EVENTS_MARGIN = .1f;
+    *(float *)MATCH_MARGIN = .1f;
     float now = *(float *)(world+0x98);
     int ahead[2] = {100,200}, level[2] = {200,200}, limit[2] = {800,800}, far[2] = {801,801};
     events_score(1,ahead,limit); assert(!g_events.count);

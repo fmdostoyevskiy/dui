@@ -7,5 +7,6 @@
 #include "lib/patch.h"
 #include "lib/fault_guard.h"
 #include "lib/game_api.h"
+#include "lib/pointers.h"
 
 #endif

@@ -8,6 +8,7 @@
 #include "event_policy.h"
 #include "event_sound.h"
 #include "event_objective.h"
+#include "lib/match.h"
 #include "lib/view.h"
 #include "lib/camera.h"
 #include "lib/text_ascii.h"
@@ -30,7 +31,6 @@ static u32 g_events_battle; /* game time at which the battle was first seen runn
 /* Pointers refer only to immutable startup configuration, never to engine/stack data. */
 static const es_sound *g_events_pending_sound[EQ_KINDS];
 
-#define EVENTS_MARGIN 0x2026358u
 #define EVENTS_PHASE_SLOT 0x19FF310u
 #define EVENTS_PHASE_UPDATE 0x11BC990u
 static fn_void events_phase_original = (fn_void)EVENTS_PHASE_UPDATE;
@@ -77,19 +77,14 @@ static void events_reset(void)
     g_events_epoch = g_events_viewer = g_events_time = 0;
     events_unlock();
 }
-static u8 *events_local(void)
-{
-    void *game = *(void **)0x201D31C;
-    return readable(game,4) ? ((fn_ptr)0x70AC20)(game) : 0;
-}
 static int events_own_manager(u8 *manager)
 {
-    u8 *local = events_local();
+    u8 *local = local_team();
     return local && readable(manager,0xC) && ((fn_ptr)0xB00700)(manager+8) == local;
 }
 static int events_own_unit(u8 *unit)
 {
-    u8 *local = events_local();
+    u8 *local = local_team();
     return local && readable(unit,0x28) && ((fn_ptr)0xB00700)(unit+0x24) == local;
 }
 static u32 events_now(void)
@@ -134,7 +129,7 @@ static void events_emit_subject(u32 kind, const char *text, const float *positio
                                 const es_sound *sound)
 {
     if (!g_events_active) return;
-    u32 viewer = (u32)events_local();
+    u32 viewer = (u32)local_team();
     u32 tick = kind == EQ_DESTROYED ? GetTickCount() : 0;
     events_lock();
     u32 now = events_now();
@@ -163,7 +158,7 @@ static void events_update_view(void)
     if (!g_events_active) return;
     float matrix[16];
     int valid = camera_matrix(matrix);
-    u32 viewer = (u32)events_local(), tick = GetTickCount();
+    u32 viewer = (u32)local_team(), tick = GetTickCount();
     events_lock();
     events_sync_locked(events_now(),*(u32 *)0x201D318,viewer);
     if (valid) memcpy(g_events_view_matrix,matrix,sizeof matrix);
@@ -172,7 +167,7 @@ static void events_update_view(void)
 }
 static void events_snapshot(eq_queue *out)
 {
-    u32 viewer = (u32)events_local();
+    u32 viewer = (u32)local_team();
     events_lock();
     u32 now = events_now();
     events_sync_locked(now,*(u32 *)0x201D318,viewer);
@@ -318,7 +313,7 @@ static void events_batch_after(u8 *m, const events_hit *h)
     if (!readable(m,0x1A0)) return;
     float damage = *(float *)(m+0x19C)-h->before_damage, suppression = *(float *)(m+0x190)-h->before;
     int alive = *(float *)(m+0x19C) < *(float *)(m+0x194);
-    u32 viewer = (u32)events_local(), tick = GetTickCount();
+    u32 viewer = (u32)local_team(), tick = GetTickCount();
     events_lock();
     u32 now = events_now();
     events_sync_locked(now,*(u32 *)0x201D318,viewer);
@@ -413,7 +408,7 @@ static void events_objective_run(void *manager, void *event)
     const u8 *zone_id = events_value(event,0x203C020);
     const u8 *team = events_value(event,0x203C021);
     const u8 *previous = events_value(event,0x203C022);
-    u8 *local = events_local();
+    u8 *local = local_team();
     if (!zone_id || !team || !previous || !readable(local,0x60)) return;
     u8 *zones = events_zones();
     if (!zones) return;
@@ -465,7 +460,7 @@ static void THISCALL events_objective(void *manager, void *event)
 #define EVENTS_EVALUATE_CALL 0xBDB36Cu
 static void events_contest_run(void)
 {
-    u8 *local = events_local();
+    u8 *local = local_team();
     u8 *zones = readable(local,0x60) ? events_zones() : 0;
     if (!zones || *(u32 *)(zones+4) != 2) return;
     u32 n = *(u32 *)(zones+0xC) & 0x7FFFFFF;
@@ -636,7 +631,7 @@ static void events_play_sound(u32 kind, const es_sound *sound)
 static int events_pact(void)
 {
     typedef int (THISCALL *camp_fn)(void *);
-    u8 *local = events_local(), *data = *(u8 **)0x201E6A0;
+    u8 *local = local_team(), *data = *(u8 **)0x201E6A0;
     return readable(local,0x60) && readable(data,0xE0) && ((camp_fn)EVENTS_CAMP)(local) == 1;
 }
 /* Match start/end/result and pings are one-offs: they neither wait for nor restart the cooldown. */
@@ -673,34 +668,23 @@ static void events_audio(void)
     if (play) events_play_sound(kind,sounds[kind]);
     for (u32 i = 0; i < EQ_KINDS; i++) if (forced & EQ_BIT(i)) events_play_sound(i,sounds[i]);
 }
-
-/* The lead that wins under the running match's rules, as a fraction; 0 when the score ratio does not decide it. */
-static float events_win_margin(void)
-{
-    /* The campaign's rules (end condition 5) judge against the target score instead. */
-    u8 *world = *(u8 **)0x201D318;
-    u8 *rules = readable(world,0x40) ? *(u8 **)(world+0x3C) : 0;
-    if (!readable(rules,8) || *(u32 *)(rules+4) == 5) return 0;
-    float margin = *(const float *)EVENTS_MARGIN; /* the game's PalierVictoireMineure, 0.1 as shipped */
-    return margin > 0 && margin < 100 ? margin : 0;
-}
 /* UI thread, from the rail with the score panel's two totals and score limits; own is the local player's side. */
 static void events_score(int own, const int *score, const int *target)
 {
     if (!g_events_active || !g_events_score_margin || own < 0 || own > 1) return;
-    float margin = events_win_margin();
+    float margin = match_win_margin();
     if (!margin) return;
     u8 *world = *(u8 **)0x201D318;
-    int state = ep_score_state(score[own],score[1-own],margin), previous = EP_DRAW;
-    u32 viewer = (u32)events_local();
+    int state = score_state(score[own],score[1-own],margin), previous = SCORE_DRAW;
+    u32 viewer = (u32)local_team();
     events_lock();
     u32 now = events_now();
     events_sync_locked(now,(u32)world,viewer);
-    int changed = ep_score_step(&g_events_score,state,ep_score_open(score,target),now,EVENTS_SCORE_HOLD_MS,&previous);
+    int changed = ep_score_step(&g_events_score,state,score_open(score,target),now,EVENTS_SCORE_HOLD_MS,&previous);
     events_unlock();
     if (!changed) return;
-    events_message(state == EP_AHEAD ? EQ_TEAM_WINNING : state == EP_BEHIND ? EQ_ENEMY_WINNING :
-                   previous == EP_AHEAD ? EQ_TEAM_WINNING_LOST : EQ_ENEMY_WINNING_LOST,0,0);
+    events_message(state == SCORE_AHEAD ? EQ_TEAM_WINNING : state == SCORE_BEHIND ? EQ_ENEMY_WINNING :
+                   previous == SCORE_AHEAD ? EQ_TEAM_WINNING_LOST : EQ_ENEMY_WINNING_LOST,0,0);
 }
 /* Every opening zone changes hands in the battle's first seconds; those rows stay silent. */
 #define EVENTS_OPENING_MS 10000u
@@ -752,7 +736,7 @@ static u32 events_result(int winner, int reason)
     typedef int (THISCALL *alliance_fn)(void *);
     typedef u32 *(__attribute__((cdecl)) *side_fn)(u32 *, int);
     typedef int (__attribute__((cdecl)) *grade_fn)(void *, const u32 *, int, const u32 *, int);
-    u8 *local = events_local(), *world = *(u8 **)0x201D318;
+    u8 *local = local_team(), *world = *(u8 **)0x201D318;
     if (!readable(local,0x60) || !readable(world,0x40)) return EQ_KINDS;
     int alliance = ((alliance_fn)EVENTS_ALLIANCE)(local);
     if (alliance < 0) return EQ_KINDS;
