@@ -352,7 +352,6 @@ static void THISCALL rh_score_children(void *w, void *ctx)
 
 static void rh_reset(void)
 {
-    wb_controls_clear();
     events_reset();
     g_rh_event_press = 0;
     g_rh_visible = g_rh_replacing = g_rh_open = g_rh_pressed = g_rh_hover = g_rh_custom_placing = 0;

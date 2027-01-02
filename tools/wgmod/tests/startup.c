@@ -657,8 +657,10 @@ static void panel_destroy_checks(void)
 {
     fixture();
     g_panel_redraw = g_weapon_icons = 1;
-    patch_begin("panel destructor"); install_panel_dtor();
+    patch_begin("panel destructor"); install_unit_panel();
     assert(patch_commit() && g_panel_dtor_ok && orig_panel_destroy);
+    handler_add(WH_PANEL_GONE,WF_PANEL,0,(void *)wb_panel_gone);
+    handler_add(WH_PANEL_GONE,WF_WEAPON_ICONS,0,(void *)weapon_icons_forget);
     /* Keep the real deleting wrappers and this-adjusting thunks. Only native
      * cleanup and free are mocked, so routing, return value and flags are real. */
     orig_panel_destroy = panel_destroy_mock;
@@ -687,7 +689,7 @@ static void panel_destroy_checks(void)
     assert(panel_destroy_calls == 7 && panel_free_calls == 3);
 
     fixture(); fail_alloc = 1; g_tramp_mem = 0;
-    patch_begin("panel destructor allocation failure"); install_panel_dtor();
+    patch_begin("panel destructor allocation failure"); install_unit_panel();
     assert(!patch_commit() && !g_panel_dtor_ok);
     assert(!memcmp((void *)0x11D60A0,executable_image()+0x11D60A0-WG_IMAGE_BASE,10));
     assert(*(u32 *)PANEL_VTABLE == 0x11D6C50);
@@ -950,6 +952,7 @@ static void panel_damage_snapshot_checks(void)
     assert(!model.u[0].morale && !model.u[0].supp && model.u[0].supp_max == 1);
     *(u32 *)(damage_ui[0]+0x20) = 1;
     orig_damage_tick = damage_publish_mock; g_label_redesign = 0; g_panel_redraw = 1;
+    handler_add(WH_DAMAGE_TICK,WF_PANEL,0,(void *)pm_damage_tick);
     hk_damage_tick(mod,mod);
     assert(damage_publishes == 2 && record_find(&g_pm_damage,damage_ui[0],&d) && d.supp == 42);
     memset(g_pm_damage_heads,0,sizeof g_pm_damage_heads);

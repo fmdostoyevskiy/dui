@@ -1,6 +1,5 @@
 /* See module.h. */
 #include "panel.h"
-#include "panel_lifecycle.h"
 
 /* Click bindings could outlive the panel without its destructor hook. */
 static void panel_installed(int ok)
@@ -13,5 +12,5 @@ static void panel_installed(int ok)
 
 static const wg_module module_panel = {
     .config = panel_config, .rows = panel_rows, .row_count = sizeof panel_rows/sizeof panel_rows[0], .on = &g_panel_redraw,
-    .install = install_panel_redraw, .installed = panel_installed, .uses = WG_NEEDS(HUD),
+    .install = install_panel_redraw, .installed = panel_installed, .uses = WG_NEEDS(HUD) | WG_NEEDS(UNIT_PANEL) | WG_NEEDS(DAMAGE_TICK),
 };

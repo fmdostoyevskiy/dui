@@ -520,12 +520,14 @@ one folder:
 | `players.h` | What the roster knows of the players, for captions on the ground |
 | `unit_orders.h` | Reading a unit's order, its queue and its target from the simulation |
 | `unit_labels.h` | Service: the engaged turret behind each unit label, for the lock-on tile and the selection panel |
+| `unit_panel.h` | Service: the end of the game's selected-unit panel, for click bindings and weapon prediction |
+| `damage_tick.h` | Service: the sim-side damage tick, for the panel's suppression and the labels' stun stripes |
+| `services.h` | The services' entries in the list of modules |
 | `game_text.h` | UI-side unit data by key, localised names, and the check of both |
 | `view.h` / `camera.h` | Map rotation, eye and clip matrix as copied values; reading them from the game's camera |
 | `panel_damage.h` | Copied suppression values for the redesigned panel and their guarded sim hooks |
 | `income.h` | One-decimal purchase-button points/income formatting and native text ownership |
 | `airport.h` | Refit countdown state, rendering and installation |
-| `panel_lifecycle.h` | Panel destructor hook shared by click bindings and weapon prediction |
 | `weapon_icons.h` | Weapons-off icon prediction and installation |
 | `los*.h` | LOS input, native queries and progressive geometry |
 | `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
@@ -538,7 +540,6 @@ one folder:
 | `panel*.h` | Selected-unit model, simulation snapshots, input, layout and rendering |
 | `events.h` / `event_queue.h` / `event_policy.h` | Native event collection, admission filters and bounded copied-data history |
 | `panel_glyphs.h` | Characters the panel font lacks (Chinese, Japanese, Korean, Cyrillic...), rendered through GDI from the installed fonts |
-| `damage_tick.h` | The sim-side damage tick shared by the panel's suppression and the labels' stun stripes |
 | `event_sound.h` / `event_objective.h` | Event cues and per-objective text/sound configuration |
 | `rail.h` / `rail_layout.h` | Native rail integration, drawing and hit geometry |
 | `selection.h` / `selection_layout.h` | Selection panel: native integration, clicks and Tab; its drawing and hit geometry |

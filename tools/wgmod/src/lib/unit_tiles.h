@@ -2,6 +2,8 @@
 #ifndef WGMOD_UNIT_TILES_H
 #define WGMOD_UNIT_TILES_H
 
+#include "lib/draw.h"
+
 /* A unit's status tiles and lock-on tile: pure drawing (no game memory)                             */
 /*
  * The battlefield labels' redesign, shared with the selection panel. Everything here only queues shapes on a pdraw (draw.h), so the host test (tests/label-tile.c) renders it with the

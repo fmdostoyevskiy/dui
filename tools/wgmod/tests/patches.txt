@@ -8,6 +8,8 @@ battlefield: 01305750 hook 5 -> hk_los_proxy_destroy
 battlefield: 0130AA30 hook 6 -> hk_los_proxy_update
 unit labels: 00BFDF20 hook 7 -> lr_wpn_unit
 unit labels: 00C017C0 hook 6 -> lr_wpn_label
+unit panel: 011D60A0 hook 5 -> hk_panel_destroy
+damage tick: 00CA0620 hook 6 -> hk_damage_tick
 income: 011DFE59 call -> income_format
 income: 011DFF80 call -> income_format
 income: 011DFFD5 call -> income_format_shared
@@ -16,14 +18,12 @@ income: 011DFEC6 call -> income_module_hook
 airport: 01203B20 hook 9 -> hk_icon_dtor
 airport: 0120AFC0 hook 7 -> hk_set_refit_bar
 airport: 0120CF90 hook 8 -> hk_icon_draw
-panel destructor: 011D60A0 hook 5 -> hk_panel_destroy
 weapon icons: 011E0040 hook 5 -> hk_panel_update
 weapon icons: 011CEB16 call -> hk_send_all_weapons
 los: 011E8A60 hook 5 -> hk_los_battle_ctor
 los: 011EA500 hook 9 -> hk_los_battle_dtor
 los: 012C9600 hook 5 -> hk_los_armory_ctor
 los: 007D1DC8 bytes 02
-damage tick: 00CA0620 hook 6 -> hk_damage_tick
 panel: 00DAF8F0 hook 10 -> hk_wpn_publish
 panel: 00C95E00 hook 5 -> hk_pm_damage_update
 panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
@@ -331,7 +331,7 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 == objective names broken
 - objective names: 00BC77DD call -> zn_name
 == panel destructor broken
-- panel destructor: 011D60A0 hook 5 -> hk_panel_destroy
+- unit panel: 011D60A0 hook 5 -> hk_panel_destroy
 - weapon icons: 011E0040 hook 5 -> hk_panel_update
 - weapon icons: 011CEB16 call -> hk_send_all_weapons
-+ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=0 panel_dtor=0 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
++ state: income=1 airport=1 weapon_icons=0 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=0 panel_dtor=0 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1

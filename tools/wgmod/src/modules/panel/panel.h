@@ -207,9 +207,10 @@ static void install_panel_redraw(void)
 #ifndef PANEL_NO_GAME
     if (!install_panel_damage()) {
         g_panel_redraw = 0;
-        g_patch_failed = 1; /* roll back the model hook staged earlier in this transaction */
+        patch_refuse();     /* roll back the model hook staged earlier in this transaction */
         return;
     }
+    handler_add(WH_DAMAGE_TICK,WF_PANEL,0,(void *)pm_damage_tick);
 #endif
     hook_replace(PANEL_DRAW, b_draw, 8, (void *)hk_panel_draw, &orig_panel_draw);
     if (orig_panel_draw) {

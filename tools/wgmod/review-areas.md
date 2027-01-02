@@ -87,7 +87,7 @@ All files are in `src/`. `panel_font.h` and `ground_font.h` are generated and ou
 
 ### 8. Panel UI (~2060 lines)
 
-- Files: `panel.h`, `panel_layout.h`, `panel_buttons.h`, `panel_lifecycle.h`, `panel_textures.h`,
+- Files: `panel.h`, `panel_layout.h`, `panel_buttons.h`, `unit_panel.h`, `panel_textures.h`,
   `panel_gdifont.h`
 - Tests: `run-panel.sh`
 - Check: click bindings that outlive the panel; texture and GDI leaks; device reset and resolution change; long

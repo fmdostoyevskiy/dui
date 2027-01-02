@@ -44,7 +44,7 @@ static void WbToggleAction(void *listener, void *button, int active)
     actions++; action_active = active;
 }
 static int g_hud_root_ok = 1;
-enum { WH_HUD_INPUT, HUD_INPUT_PANEL };
+enum { WH_HUD_INPUT, WH_PANEL_GONE, HUD_INPUT_PANEL };
 static void handler_add(u32 list, u32 feature, int place, void *call) { (void)list; (void)feature; (void)place; (void)call; }
 #include "modules/panel/panel_buttons.h"
 

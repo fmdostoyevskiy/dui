@@ -1,5 +1,6 @@
 /* Every module, in the order they are installed: id for the fault guards (WF_<id>), symbol, name in the log and in
- * dui.fault. Handlers of the same hook run in this order. A module stands below the ones it needs.
+ * dui.fault. Handlers of the same hook run in this order. A module stands below the ones it needs, the services
+ * (lib/services.h) first.
  * A new module takes a line here and its includes in modules.h and settings_all.h. */
 #ifndef WGMOD_MODULE_LIST_H
 #define WGMOD_MODULE_LIST_H
@@ -9,14 +10,14 @@
     X(CAMERA,camera,"camera") \
     X(WORLD,battlefield,"battlefield") \
     X(UNIT_LABELS,unit_labels,"unit labels") \
+    X(UNIT_PANEL,unit_panel,"unit panel") \
+    X(DAMAGE_TICK,damage_tick,"damage tick") \
     X(INCOME,income,"income") \
     X(AIRPORT,airport,"airport") \
-    X(PANEL_DTOR,panel_dtor,"panel destructor") \
     X(WEAPON_ICONS,weapon_icons,"weapon icons") \
     X(LOS,los,"los") \
     X(ORDERS,orders,"orders") \
     X(ARTILLERY,artillery,"artillery") \
-    X(DAMAGE_TICK,damage_tick,"damage tick") \
     X(PANEL,panel,"panel") \
     X(MINIMAP,minimap,"minimap") \
     X(ZONE_NAMES,zone_names,"objective names") \

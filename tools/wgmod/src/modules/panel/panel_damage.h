@@ -48,6 +48,9 @@ static void THISCALL hk_pm_damage_publish(void *mod, void *arg)
     WG_GUARD(WF_PANEL) { pm_damage_capture(mod); }
 }
 
+/* After the damage module's tick (damage_tick.h). */
+static void pm_damage_tick(void *mod, void *tick) { (void)tick; pm_damage_capture(mod); }
+
 static const wg_fingerprint g_pm_damage_guards[] = {
     {0xC95E00,0xB6,0xACD068C1u}, /* suppression update and state offsets */
     {0xCA04C0,0x37,0x928E86E3u}, /* initial publish and bridge offset */

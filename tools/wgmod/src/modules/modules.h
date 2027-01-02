@@ -1,11 +1,11 @@
 /* Every module of modules/list.h: the code, then the table the core walks. */
+#include "lib/services.h"
 #include "income/module.h"
 #include "airport/module.h"
 #include "los/module.h"
 #include "orders/module.h"
 #include "artillery/module.h"
 #include "panel/module.h"
-#include "shared.h"
 #include "weapon_icons/module.h"
 #include "events/module.h"
 #include "rail/module.h"

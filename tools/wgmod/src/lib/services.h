@@ -1,15 +1,14 @@
-/* Hooks that several modules share; they have no settings of their own. See module.h. */
-#include "modules/panel/panel_lifecycle.h"
-#include "damage_tick.h"
+/* The library's services as modules: hooks that several modules share. They have no settings; each is installed when a
+ * module that is switched on needs or uses it (module.h). */
+#ifndef WGMOD_SERVICES_H
+#define WGMOD_SERVICES_H
+
 #include "lib/hud_root.h"
 #include "lib/camera_follow.h"
 #include "lib/battlefield.h"
 #include "lib/unit_labels.h"
-
-static void panel_dtor_disable(void) { g_panel_dtor_ok = 0; }
-static const wg_module module_panel_dtor = {.install = install_panel_dtor, .disable = panel_dtor_disable};
-
-static const wg_module module_damage_tick = {.install = install_damage_tick};
+#include "lib/unit_panel.h"
+#include "lib/damage_tick.h"
 
 static void hud_root_disable(void) { g_hud_root_ok = 0; }
 static const wg_module module_hud_root = {.install = install_hud_root, .disable = hud_root_disable, .service = 1};
@@ -23,3 +22,11 @@ static const wg_module module_battlefield = {.install = install_battlefield, .di
 
 static void unit_labels_disable(void) { g_unit_labels_ok = 0; }
 static const wg_module module_unit_labels = {.install = install_unit_labels, .disable = unit_labels_disable, .service = 1};
+
+static void unit_panel_disable(void) { g_panel_dtor_ok = 0; }
+static const wg_module module_unit_panel = {.install = install_unit_panel, .disable = unit_panel_disable, .service = 1};
+
+static void damage_tick_disable(void) { g_damage_tick_ok = 0; }
+static const wg_module module_damage_tick = {.install = install_damage_tick, .disable = damage_tick_disable, .service = 1};
+
+#endif

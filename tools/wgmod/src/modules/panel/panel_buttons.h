@@ -70,6 +70,9 @@ static void wb_controls_clear(void)
     memset(&g_pl_click, 0, sizeof g_pl_click);
 }
 
+/* The panel's own controls must not outlive it. */
+static void wb_panel_gone(void *panel) { if (panel == g_wb_panel) wb_controls_clear(); }
+
 static int wb_orders_blocked(void)
 {
     const u8 *game = *(const u8 *const *)0x0201AC70;
@@ -386,6 +389,7 @@ static void install_panel_input(void)
     if (!g_hud_root_ok) {   /* the cells would be dead, and let the click through to the battlefield */
         log_s("dui: panel clicks disabled (no HUD root hook)\n"); return;
     }
+    handler_add(WH_PANEL_GONE,WF_PANEL,0,(void *)wb_panel_gone);
     handler_add(WH_HUD_INPUT,WF_PANEL,HUD_INPUT_PANEL,(void *)wb_controls_input);
     g_wb_actions_enabled = 1;
     log_s("dui: panel clicks v2: weapon/supply cells use root input and native actions\n");

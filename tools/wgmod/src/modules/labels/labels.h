@@ -38,6 +38,7 @@
 #include "lib/pointer_map.h"
 #include "lib/unit_tiles.h"
 #include "lib/unit_labels.h"
+#include "lib/damage_tick.h"
 
 #define LP_LABEL_UPDATE 0x009B4930u   /* its vt[5] */
 #define LP_X_VT         0x019FF3ACu   /* TUIWargame2InGameCompanyLabelContainer */
@@ -371,8 +372,9 @@ static float lr_stun_left(const u8 *l)
 }
 
 /* From the shared damage tick (damage_tick.h), after the game's own. */
-static void lr_stun_tick(const void *tick)
+static void lr_stun_tick(void *mod, void *tick)
 {
+    (void)mod;
     if (!tick) return;
     float now = ((const float *)tick)[2];
     if (now != g_lr_last_now && g_los_frequency) {   /* sim clock rate, measured over a second or more */
@@ -1129,7 +1131,8 @@ static void install_labels(void)
     if (g_label_stun_stripes) {
         static const u8 h_unit[7] = {0x8B, 0x4C, 0x24, 0x04, 0x83, 0x39, 0x00};   /* mov ecx,[esp+4]; cmp dword [ecx],0 */
         static const u8 h_lbl[6] = {0x57, 0x8B, 0xF9, 0x8B, 0x4F, 0x10};          /* push edi; mov edi,ecx; mov ecx,[edi+0x10] */
-        if (orig_damage_tick) {
+        if (g_damage_tick_ok) {
+            handler_add(WH_DAMAGE_TICK, WF_LABELS, 10, (void *)lr_stun_tick);
             hook(LR_DMG_UNIT, h_unit, 7, (void *)lr_dmg_unit, &orig_dmg_unit);
             if (orig_dmg_unit) hook(LR_DMG_LABEL, h_lbl, 6, (void *)lr_dmg_label, &orig_dmg_label);
         }

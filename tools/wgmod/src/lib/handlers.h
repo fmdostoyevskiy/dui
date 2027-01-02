@@ -11,6 +11,8 @@ enum {
     WH_WORLD_DRAW,    /* battlefield.h: world_draw_fn, on the render thread */
     WH_LABEL_UNIT,    /* unit_labels.h: label_unit_fn and label_tick_fn, on the thread that owns the simulation's objects */
     WH_LABEL_TICK,
+    WH_DAMAGE_TICK,   /* damage_tick.h: damage_tick_fn, same thread */
+    WH_PANEL_GONE,    /* unit_panel.h: panel_gone_fn, before the game frees the selected-unit panel */
     WH_LISTS
 };
 #define WG_HANDLERS 16

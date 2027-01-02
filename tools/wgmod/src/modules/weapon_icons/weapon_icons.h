@@ -1,4 +1,4 @@
-/* Immediate UI feedback for weapons-off orders. Requires game_api.h, patch.h and panel_lifecycle.h. */
+/* Immediate UI feedback for weapons-off orders. Requires game_api.h and patch.h. */
 #ifndef WGMOD_WEAPON_ICONS_H
 #define WGMOD_WEAPON_ICONS_H
 
@@ -22,6 +22,8 @@
  * sent ones. UI only: the sent action is untouched.
  */
 
+#include "lib/unit_panel.h"
+
 #define PANEL_WLIST    0x124
 #define PANEL_WCOUNT   0x128
 #define W_BUTTON       0x0D0
@@ -37,6 +39,9 @@
 typedef struct { u32 cap, unused; u32 *data; u32 count; } pair_vec;   /* (turret, weapon) pairs */
 typedef void(__attribute__((cdecl)) *fn_send_weapons)(pair_vec *, int off, u32 *unit_id);
 #define SendWeaponsActive ((fn_send_weapons)0x00CFFA10)
+
+static u8 *g_panel; /* the prediction's target; cleared before native panel cleanup */
+static void weapon_icons_forget(void *panel) { if (panel == g_panel) g_panel = 0; }
 
 static fn_void orig_panel_update;
 static void THISCALL hk_panel_update(void *panel)
@@ -116,6 +121,7 @@ static void install_weapon_icons(void)
     }
     hook(0x11E0040, b_update, 5, (void *)hk_panel_update, &orig_panel_update);
     if (!orig_panel_update) return;
+    handler_add(WH_PANEL_GONE,WF_WEAPON_ICONS,0,(void *)weapon_icons_forget);
     patch_call(0x11CEB15, (void *)hk_send_all_weapons);
     log_s("dui: instant weapon icons enabled\n");
 }
