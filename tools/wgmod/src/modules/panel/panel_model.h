@@ -437,7 +437,7 @@ static int install_panel_model(void)
     static const u8 c_ammo[7] = {0x80, 0xBF, 0x05, 0x01, 0x00, 0x00, 0x00};           /* 0x11DDF44 allied ammo text */
 
     if (orig_wpn_publish) return 1;
-    if (!unit_data_match() || !bytes_match(0xDAF8F0, b_pub, 10) || !bytes_match(0xDAF8FA, c_pub, 3) ||
+    if (!bytes_match(0xDAF8F0, b_pub, 10) || !bytes_match(0xDAF8FA, c_pub, 3) ||
         !bytes_match(0x11E0121, c_ids, 6) || !bytes_match(0x11E0090, c_cnt, 7) ||
         !bytes_match(0x11E1110, c_wgroup, 7) || !bytes_match(0x11E1120, c_whidden, 4) ||
         !bytes_match(0xA96A0C, c_xp, 6) || !bytes_match(0xC7182C, c_burn, 37) ||

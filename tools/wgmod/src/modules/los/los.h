@@ -283,7 +283,7 @@ static void install_los(void)
         {0x11E8A60,0x38,0x8FCE7610u}, {0x11EA500,0x20,0x57559927u}, {0x12C9600,0x37,0x3096F354u},
         {0x11FF5B7,0x1F,0x2F95CC15u}, {0x12C9B10,0x10,0x8097C974u}
     };
-    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match()) {
+    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: LOS disabled (query/task helper fingerprint mismatch)\n");
         g_los_overlay = 0; return;
     }

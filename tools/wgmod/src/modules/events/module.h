@@ -6,6 +6,6 @@
 static void events_disable(void) { g_events_active = 0; }
 
 static const wg_module module_events = {
-    .config = events_config, WG_ROWS(events_rows), .on = &g_events_enabled, WG_GUARDS(g_events_guards),
+    .config = events_config, WG_ROWS(events_rows), .on = &g_events_enabled, .guards = {WG_GUARDS(g_events_guards)},
     .install = install_events, .disable = events_disable, .needs = WG_NEEDS(RAIL),   /* the rail shows the log */
 };

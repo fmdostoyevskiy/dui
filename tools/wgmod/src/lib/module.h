@@ -41,12 +41,16 @@ typedef struct {
 
 /* ---- the module ---- */
 
+#define WG_GUARD_TABLES 5
+typedef struct { const struct wg_fingerprint *at; u32 n; } wg_guards;
+
 typedef struct {
     void (*config)(const char *ini);     /* reads its settings; before anything is installed */
     const st_row *rows; u32 row_count;   /* WG_ROWS(..): its settings on the options page */
     int *on;                             /* its switch; 0 for one without. Off: nothing below happens, and the log says so */
-    const struct wg_fingerprint *guards; u32 guard_count;   /* WG_GUARDS(..): the game's code and tables it was written
-                                          * against (patch.h). One that differs switches the module off */
+    wg_guards guards[WG_GUARD_TABLES];   /* {WG_GUARDS(..), ..}: the game's code and tables it was written against
+                                          * (patch.h), its own and those of the library it uses. One that differs
+                                          * switches the module off */
     void (*install)(void);               /* stages its hooks and patches (patch.h) and adds its handlers (handlers.h) */
     void (*installed)(int ok);           /* after that transaction; ok 0: it was rolled back and the module disabled */
     void (*disable)(void);               /* more to clear than the switch: from now on its hooks only forward to the game */
@@ -56,6 +60,6 @@ typedef struct {
 } wg_module;
 #define WG_NEEDS(id) (1u << WF_##id)
 #define WG_ROWS(table) .rows = table, .row_count = sizeof table/sizeof table[0]
-#define WG_GUARDS(table) .guards = table, .guard_count = sizeof table/sizeof table[0]
+#define WG_GUARDS(table) {table, sizeof table/sizeof table[0]}
 
 #endif

@@ -5,5 +5,5 @@
 
 static const wg_module module_zone_names = {
     .config = zone_names_config, WG_ROWS(zone_names_rows), .on = &g_zone_names_fixed,
-    WG_GUARDS(g_zn_guards), .install = install_zone_names,
+    .guards = {WG_GUARDS(g_zn_guards)}, .install = install_zone_names,
 };

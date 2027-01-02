@@ -5,5 +5,5 @@
 
 static const wg_module module_minimap = {
     .config = minimap_config, WG_ROWS(minimap_rows), .on = &g_minimap_compass,
-    WG_GUARDS(g_mm_guards), .install = install_minimap, .needs = WG_NEEDS(DRAW),
+    .guards = {WG_GUARDS(g_mm_guards)}, .install = install_minimap, .needs = WG_NEEDS(DRAW),
 };

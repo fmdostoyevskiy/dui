@@ -4,6 +4,6 @@
 #include "labels.h"
 
 static const wg_module module_labels = {
-    .config = labels_config, WG_ROWS(labels_rows), .on = &g_label_redesign, WG_GUARDS(g_labels_guards),
+    .config = labels_config, WG_ROWS(labels_rows), .on = &g_label_redesign, .guards = {WG_GUARDS(g_labels_guards)},
     .install = install_labels, .needs = WG_NEEDS(DRAW), .uses = WG_NEEDS(UNIT_LABELS) | WG_NEEDS(DAMAGE_TICK),
 };

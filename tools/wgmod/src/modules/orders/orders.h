@@ -1262,7 +1262,7 @@ static int od_install_frame(void)
 {
     /* Land route consumer: waypoint data +25C, index +264, 0x34 stride. */
     static const wg_fingerprint guards[] = {{0xB129C0,0x40,0xC08FBE57u}};
-    if (!unit_orders_match() || !images_match(guards,1)) return 0;
+    if (!images_match(g_unit_orders_guards,sizeof g_unit_orders_guards/sizeof g_unit_orders_guards[0]) || !images_match(guards,1)) return 0;
     /* Both guard their own steps. */
     handler_add(WH_WORLD_TICK,WF_NONE,WORLD_TICK_ORDERS,(void *)od_update);
     handler_add(WH_WORLD_DRAW,WF_NONE,WORLD_DRAW_ORDERS,(void *)od_render);

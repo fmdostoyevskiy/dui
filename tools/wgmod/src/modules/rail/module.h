@@ -4,6 +4,6 @@
 #include "rail.h"
 
 static const wg_module module_rail = {
-    .config = rail_config, WG_ROWS(rail_rows), .on = &g_rail_redraw, WG_GUARDS(g_rail_guards),
+    .config = rail_config, WG_ROWS(rail_rows), .on = &g_rail_redraw, .guards = {WG_GUARDS(g_rail_guards)},
     .install = install_rail, .needs = WG_NEEDS(DRAW) | WG_NEEDS(HUD),
 };

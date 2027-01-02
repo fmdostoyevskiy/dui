@@ -2,7 +2,7 @@
  * position. For the thread that owns the simulation's objects (battlefield.h), inside a module's guard. Only for the
  * player's own side: all of this is lockstep state that every client holds, so what an enemy is ordered to do must not
  * be shown. The layouts are described in modules/orders/orders.h and tools/re/order-display-notes.md. An installer
- * that reads any of it asks unit_orders_match first. */
+ * that reads any of it lists g_unit_orders_guards. */
 #ifndef WGMOD_UNIT_ORDERS_H
 #define WGMOD_UNIT_ORDERS_H
 
@@ -192,23 +192,19 @@ static const u8 *uo_queue_find(u32 id, u32 *stack)
     return *stack != UO_NO_UNIT ? sim_module(0,0x80,*stack,UO_VT_GROUPABLE) : 0;
 }
 
-static int unit_orders_match(void)
-{
-    static const wg_fingerprint guards[] = {
-        /* Token singleton constructor: names and field offsets. */
-        {0xB66DF7,0x2A9,0x6DDC817Cu},
-        /* State engine setter: token +10, revision +14, parameters +18. */
-        {0xB71550,0x16,0xC96CBD05u},
-        /* Queue append: group key +88 in bank 1, groupable +1C/+20, two-span lookup. */
-        {0xB36D10,0x1A0,0x7551769Bu},
-        /* Object id resolution and the bank count loop. */
-        {0xB006D0,0x27,0xAC4424CFu}, {0xAF868D,0x38,0xE856169Cu},
-        /* LinkTeam module: constructor and owner resolution. */
-        {0xAE0CBB,0x21,0xD4602CF0u}, {0xAEA1A0,0x22,0xB4117DB2u},
-        /* TMoveOrderParameters copy and default constructors. */
-        {0xCFA509,0x26,0x40306C80u}, {0xCFA775,0x28,0x1AC635C6u}
-    };
-    return images_match(guards,sizeof guards/sizeof guards[0]);
-}
+static const wg_fingerprint g_unit_orders_guards[] = {
+    /* Token singleton constructor: names and field offsets. */
+    {0xB66DF7,0x2A9,0x6DDC817Cu},
+    /* State engine setter: token +10, revision +14, parameters +18. */
+    {0xB71550,0x16,0xC96CBD05u},
+    /* Queue append: group key +88 in bank 1, groupable +1C/+20, two-span lookup. */
+    {0xB36D10,0x1A0,0x7551769Bu},
+    /* Object id resolution and the bank count loop. */
+    {0xB006D0,0x27,0xAC4424CFu}, {0xAF868D,0x38,0xE856169Cu},
+    /* LinkTeam module: constructor and owner resolution. */
+    {0xAE0CBB,0x21,0xD4602CF0u}, {0xAEA1A0,0x22,0xB4117DB2u},
+    /* TMoveOrderParameters copy and default constructors. */
+    {0xCFA509,0x26,0x40306C80u}, {0xCFA775,0x28,0x1AC635C6u}
+};
 
 #endif

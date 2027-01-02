@@ -5,5 +5,5 @@
 
 static const wg_module module_airport = {
     .config = airport_config, WG_ROWS(airport_rows), .on = &g_countdown,
-    WG_GUARDS(g_airport_guards), .install = install_airport,
+    .guards = {WG_GUARDS(g_airport_guards)}, .install = install_airport,
 };

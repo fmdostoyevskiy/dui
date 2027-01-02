@@ -64,7 +64,9 @@ static int module_install(u32 i)
     const wg_module *m = g_modules[i];
     if (WG_FEATURE_OFF(i)) return 0;     /* marker_apply has said why */
     if (m->on && !*m->on) { module_log(i," off in dui.ini"); return 0; }
-    if (m->guard_count && !images_match(m->guards,m->guard_count)) {
+    int match = 1;
+    for (u32 g = 0; g < WG_GUARD_TABLES && match; g++) match = images_match(m->guards[g].at,m->guards[g].n);
+    if (!match) {
         module_log(i," disabled: the game's code is not the one it was made for (WarGame3.exe build 131544)");
         feature_disable(i); return 0;
     }

@@ -17,15 +17,11 @@ static short WINAPI game_key_state(int key)      /* as GetAsyncKeyState */
 }
 static int key_down(u32 key) { return (game_key_state((int)key) & 0x8000) != 0; }
 
-/* For the installers: the input adapter singleton, its use by the window procedure, the keyboard object at +18 and the
- * left Alt byte the pump keeps current. */
-static int keys_match(void)
-{
-    static const wg_fingerprint guards[] = {
-        {0x7C543F,0x6,0xA576FCEBu}, {0x7D1B00,0x24,0xCCA18B88u}, {0x7CBE95,0xA,0xB4CBD34Fu}, {0x7CB3C0,0x79,0xD7893AF0u},
-        {0x7CC2E4,0x10,0x05F4C091u}
-    };
-    return images_match(guards,sizeof guards/sizeof guards[0]);
-}
+/* For the modules that read keys: the input adapter singleton, its use by the window procedure, the keyboard object at +18
+ * and the left Alt byte the pump keeps current. */
+static const wg_fingerprint g_keys_guards[] = {
+    {0x7C543F,0x6,0xA576FCEBu}, {0x7D1B00,0x24,0xCCA18B88u}, {0x7CBE95,0xA,0xB4CBD34Fu}, {0x7CB3C0,0x79,0xD7893AF0u},
+    {0x7CC2E4,0x10,0x05F4C091u}
+};
 
 #endif

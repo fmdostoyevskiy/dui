@@ -1013,7 +1013,7 @@ static void install_selection(void)
         /* The state engine's bridge and the UI's unit id in what it carries. */
         {0x19A2764,0x34,0xEDE427FAu}, {0xB6CD60,0x130,0xC979EF13u}, {0x131A680,0x77,0x31659298u}, {0xAF87F0,0x69,0x9A9D0B91u}, {0x1A12268,0x4,0xF6AFAB25u}
     };
-    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match() || !unit_data_match()) {
+    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: selection panel disabled (expected WarGame3.exe build 131544)\n");
         g_selection = 0; return;
     }
@@ -1026,7 +1026,7 @@ static void install_selection(void)
     hook_slot_replace(SL_HOLDER_VT+8,0x11F9E90,(void *)sl_holder_draw,&orig_sl_holder_draw);
     hook_slot_replace(SL_HOLDER_VT+12,0x10C5290,(void *)sl_holder_input,&orig_sl_holder_input);
     hook_replace(SL_TAB_KEY,b_key,7,(void *)sl_key_event,&orig_sl_key);
-    if (g_battlefield_ok && unit_orders_match()) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
+    if (g_battlefield_ok && images_match(g_unit_orders_guards,sizeof g_unit_orders_guards/sizeof g_unit_orders_guards[0])) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
     else log_s("dui: selection panel: no movement states\n");
     log_s("dui: selection panel on\n");
 }
