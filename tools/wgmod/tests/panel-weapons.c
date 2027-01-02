@@ -44,7 +44,7 @@ static void reset(void)
     snapshot.nt = 3;
     *(u8 **)(data + 0x20) = turrets;
     *(u32 *)(data + 0x24) = 3;
-    const int groups[] = {0, 2, 3}; /* Tomcat's SalvoStockIndex, including the hole at 1. */
+    const int groups[] = {0, 2, 3}; /* Tomcat's SalvoStockIndex_ForInterface, including the hole at 1. */
     for (u32 t = 0; t < 3; t++) {
         u8 *tur = turrets + t * 0x28;
         *(u8 **)(tur + 0x20) = weapons[t];

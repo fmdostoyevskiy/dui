@@ -2423,8 +2423,8 @@ static u8 cw_manager[0x130], cw_scene[0x30], cw_root[0x20], cw_zone_root[0x24], 
 static u8 cw_types[LOS_TYPES][0x60];
 static void *cw_floor_root = cw_root, *cw_zones_root = cw_zone_root;
 static u32 cw_corner[64][3], cw_type[64], cw_cells[CW_GRID*CW_GRID], cw_list[CW_GRID*CW_GRID][64];
-static u8 cw_cell[CW_GRID*CW_GRID][0x20], cw_smoke[80][0x10];
-static u32 cw_smoke_type[80];
+static u8 cw_cell[CW_GRID*CW_GRID][0x20], cw_smoke[LOS_WORLD_OBSTACLES+1][0x10];
+static u32 cw_smoke_type[LOS_WORLD_OBSTACLES+1];
 static float cw_vertex[64*3][2], cw_hills, cw_zone_scale = 1;
 static float cw_ground(float x, float y)
 {
@@ -2699,8 +2699,9 @@ static void check_cached_world(void)
     CHECK(los_world_obstacles() && g_los_world_of.obstacle_epoch == epoch);
     cw_smoke_at(2,30,40,501); CHECK(los_world_obstacles() && g_los_world_of.obstacle_epoch == epoch+1);
     cw_smoke_at(2,30,40,0); CHECK(los_world_obstacles() && g_los_world_of.obstacle_epoch == epoch+2 && g_los_world.obstacles == 1);
-    for (u32 i = 0; i < 80; i++) cw_smoke_at(i,0,0,5);
-    *(u32 *)(cw_manager+0x18) = 80; CHECK(!los_world_obstacles());   /* more than the copy holds */
+    for (u32 i = 0; i <= LOS_WORLD_OBSTACLES; i++) cw_smoke_at(i,0,0,5);
+    *(u32 *)(cw_manager+0x18) = LOS_WORLD_OBSTACLES; CHECK(los_world_obstacles() && g_los_world.obstacles == LOS_WORLD_OBSTACLES);
+    *(u32 *)(cw_manager+0x18) = LOS_WORLD_OBSTACLES+1; CHECK(!los_world_obstacles());   /* more than the copy holds */
     *(u32 *)(cw_manager+0x18) = 0; CHECK(los_world_obstacles() && !g_los_world.obstacles);
     cw_end();
 }

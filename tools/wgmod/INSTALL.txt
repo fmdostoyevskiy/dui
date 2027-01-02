@@ -13,10 +13,15 @@ INSTALL (Linux, Steam + Proton)
      Without this the mod does not load.
   3. Start the game.
 
+UPDATE
+  Close the game and replace version.dll and dui.dll. Keep your dui.ini: it holds
+  your settings, and any new ones take their defaults.
+
 CHECK
-  A file named dui.log appears next to WarGame3.exe. If it does not, the mod was
-  not loaded. If it says dui.ini was not found, check that Windows did not save
-  it as dui.ini.txt.
+  Each start of the game writes a log to the dui_logs folder next to
+  WarGame3.exe, named by date and time like the game's replays. If there is none,
+  version.dll was not loaded. If it says dui.ini was not found, check that Windows
+  did not save it as dui.ini.txt.
 
 SETTINGS
   In the game: options menu, DOSTOYEVSKY UI tab. Some changes apply after a
@@ -25,16 +30,21 @@ SETTINGS
 
 FONT (optional)
   The mod uses a built-in font unless BOMBARD_.ttf, the Bombardier font, is next
-  to dui.dll. It is not included. "BOMBARD_.ttf not found" in dui.log is
+  to dui.dll. It is not included. "BOMBARD_.ttf not found" in the log is
   harmless.
 
 UNINSTALL
   Delete version.dll, dui.dll and dui.ini (and the Proton launch option).
-  dui.log and dui.fault can go too.
+  The dui_logs folder and dui.fault can go too.
 
 PROBLEMS
+  If the game says at the start that the mod could not be loaded, the message
+  gives the reason. Antivirus programs and Windows Smart App Control can block
+  dui.dll.
   If part of the mod stays off after a crash, delete dui.fault to turn it back
-  on. When reporting a problem, include dui.log: its first lines name the version.
+  on. When reporting a problem, include the log of that game from dui_logs: it
+  names the version, your Windows, processor and screen size. Old logs can be
+  deleted.
 
 Wargame: Red Dragon is the intellectual property of Eugen Systems. This is an
 unofficial fan-made mod, not endorsed or supported by Eugen Systems. See

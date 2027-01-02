@@ -1081,6 +1081,9 @@ static int orders_test_main(void)
         full.h.next = OD_MAX_POINTS-OD_SPARE_POINTS; full.h.strips = 0;
         g_od_unpicked = 1; CHECK(!od_room(&full,1));
         g_od_unpicked = 0; CHECK(od_room(&full,OD_SPARE_POINTS/2) && !od_room(&full,OD_SPARE_POINTS/2+1));
+        g_od_markers_due = 1;
+        CHECK(od_room(&full,OD_SPARE_POINTS/4) && !od_room(&full,OD_SPARE_POINTS/4+1));
+        g_od_markers_due = 0;
         full.h.next = 0; full.h.strips = OD_MAX_STRIPS-OD_SPARE_STRIPS;
         g_od_unpicked = 1; CHECK(!od_room(&full,1));
         g_od_unpicked = 0; CHECK(od_room(&full,1));

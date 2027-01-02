@@ -77,7 +77,7 @@ static const st_row g_st_rows[] = {
     ST_SWITCH(ST_FIELD,"LINE OF SIGHT","los","enabled","Line of sight tool","Hold left Alt. Orders, artillery and the unit list's movement icons need it.",ST_RESTART,g_los_overlay,0),
     ST_SWITCH(ST_FIELD,0,"los","alt_double_tap","Double-tap left Alt keeps it open","Double-tap again to close it.",ST_LIVE,g_los_alt_double_tap,&g_los_overlay),
     ST_STEPS(ST_FIELD,0,"los","opacity","Shading strength","Hidden ground only; rings and outlines stay as they are.",ST_PERCENT,g_los_overlay_opacity,&g_los_overlay,0,0,10,100,10),
-    ST_LIST(ST_FIELD,0,"los","grid_m","Grid spacing","The grid over hidden ground.",ST_METRES,g_los_overlay_grid_metres,&g_los_overlay,"OFF",0,8,0,25,50,100,200,250,500,1000),
+    ST_LIST(ST_FIELD,0,"los","grid_m","Grid spacing","The grid over hidden ground.",ST_METRES,g_los_overlay_grid_metres,&g_los_overlay,"OFF",0,7,0,50,100,200,250,500,1000),
     ST_LIST(ST_FIELD,0,"los","cells","Terrain detail","Lower values update faster, with coarser edges.",ST_NUMBER,g_los_overlay_cells,&g_los_overlay,0,0,6,64,128,192,256,384,512),
     ST_STEPS(ST_FIELD,0,"los","budget_us","Time per frame","More makes it follow faster and may lower the frame rate.",ST_THOUSANDTHS,g_los_overlay_budget,&g_los_overlay,0," ms",1000,10000,1000),
     ST_SWITCH(ST_FIELD,"ORDERS AND ARTILLERY","orders","enabled","Unit orders","The current order's route, then the queued ones.",ST_RESTART,g_orders,&g_los_overlay),
@@ -434,7 +434,7 @@ static void st_hint(sbuf *b, int row, int unsaved)
     }
     /* on at the start and off since: an installer or a fault guard did that */
     if (r->when == ST_RESTART && r->kind == ST_TOGGLE && g_st_want[row] && g_st_was[row] && !*r->value && st_blocker((u32)row,1) < 0) {
-        sb_s(b,"Off for now because of a problem; dui.log has the details."); return;
+        sb_s(b,"Off for now because of a problem; the newest file in dui_logs has the details."); return;
     }
     sb_s(b,r->hint);
 }

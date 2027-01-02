@@ -374,18 +374,15 @@ static void wb_relocate(u8 *panel) { (void)panel; }
 static void install_panel_input(void) {}
 #endif
 
-/* Horizontal centre of the picture the game draws: the width of the display mode it stores (0x5B6E26). Not the window's:
+/* Horizontal centre of the picture the game draws (camera.h). Not the window's:
  * "fullscreen windowed" stretches a smaller picture over the whole monitor. The vanilla rectangle's centre without it. */
-#define PD_DISPLAY     0x200A41C
-#define PD_DISPLAY_W   0x80
 static float pd_center_x(const float *rect)
 {
 #ifndef PANEL_NO_GAME
-    const u8 *display = *(const u8 *const *)PD_DISPLAY;
-    if (readable(display, PD_DISPLAY_W + 4)) {
-        u32 w = *(const u32 *)(display + PD_DISPLAY_W);
-        float cx = w / 2.0f;
-        if (w >= 320 && w <= 32768 && cx > rect[0] - 2000 && cx < rect[2] + 2000) return cx;
+    u32 size[2];
+    if (display_size(size)) {
+        float cx = size[0] / 2.0f;
+        if (cx > rect[0] - 2000 && cx < rect[2] + 2000) return cx;
     }
 #endif
     return (rect[0] + rect[2]) / 2;

@@ -62,7 +62,8 @@
 #define OD_CACHE_BITS     16
 #define OD_CACHE          (1u << OD_CACHE_BITS)
 /* Kept from units that are not selected, so that always=1 with a whole army on the move cannot starve the selected
- * units (drawn first) or the artillery markers (drawn last) of room or of terrain heights. */
+ * units (drawn first) or the artillery markers (drawn last) of room or of terrain heights. Half of the room is kept from the
+ * selected units too, for the markers. */
 #define OD_SPARE_STRIPS   512
 #define OD_SPARE_POINTS   16384
 #define OD_SPARE_QUERIES  96
@@ -171,6 +172,7 @@ static float g_od_units;
 static u32 g_od_queries;
 static view_lens g_od_lens;           /* the camera at this refresh */
 static u32 g_od_unpicked;      /* 1 while drawing units that are not selected: OD_SPARE_* are kept back */
+static u32 g_od_markers_due;   /* 1 while the artillery markers are still to come: half of that room is */
 static u32 g_od_scanned;       /* tick of the last od_scan */
 
 /* One line per milestone, as los_log_once. */
@@ -494,8 +496,8 @@ static float od_circle_share(u32 style, float x, float y, float z)
 
 static int od_room(const od_frame *f, u32 pairs)
 {
-    u32 strips = OD_MAX_STRIPS-(g_od_unpicked ? OD_SPARE_STRIPS : 0);
-    u32 points = OD_MAX_POINTS-(g_od_unpicked ? OD_SPARE_POINTS : 0);
+    u32 strips = OD_MAX_STRIPS-(g_od_unpicked ? OD_SPARE_STRIPS : g_od_markers_due ? OD_SPARE_STRIPS/2 : 0);
+    u32 points = OD_MAX_POINTS-(g_od_unpicked ? OD_SPARE_POINTS : g_od_markers_due ? OD_SPARE_POINTS/2 : 0);
     if (f->h.strips < strips && f->h.next+pairs*2 <= points) return 1;
     od_log_once(OD_DIAG_FULL,"dui: orders: frame full; some order lines dropped\n");
     return 0;
@@ -1229,9 +1231,10 @@ static void od_update(void *cursor)
     g_od_round.player = 0;
     WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { od_round_begin(); }
     if (!g_od_round.player) { od_match_over(); od_publish(tick); return; }
+    g_od_markers_due = g_artillery != 0;
     if (g_orders) { WG_GUARD(WF_ORDERS) { od_orders(cursor,f,tick); } }
     else g_od_tracked = 0;
-    g_od_unpicked = 0;   /* here, for od_orders may be left from the middle */
+    g_od_unpicked = g_od_markers_due = 0;   /* here, for od_orders may be left from the middle */
     f->h.orders = f->h.strips;
     if (g_artillery) {
         WG_GUARD(WF_ARTILLERY) { ar_update(f,g_od_round.world,g_od_round.player,g_od_round.team,tick); }

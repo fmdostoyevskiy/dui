@@ -59,12 +59,12 @@ Confirmed in game (2026-11-12 log; one unit firing 3-round salvos with a 30 s sa
 ```
 
 Weapon cards are grouped by the signed UI weapon `+0x1C` (the mounted descriptor's
-`SalvoStockIndex`). Native Update `0x11E1110..0x11E1192` collects `(turret, weapon)`
+`SalvoStockIndex_ForInterface`). Native Update `0x11E1110..0x11E1192` collects `(turret, weapon)`
 pairs by this key, skips negative keys, and `0x11E1201..0x11E125B` assigns nonempty groups in
 ascending key order to the available widgets. Keys are not column positions: both Tomcat variants
 use **0, 2, 3**, so the redraw must compact them to columns **0, 1, 2**. The old `+0x20 < 3`
 column check silently dropped the last group (the reported AIM-9). `+0x20` is the mounted
-descriptor's `SalvoStockIndex_ForInterface`, used as an ammo-deduplication bit index:
+descriptor's `SalvoStockIndex`, used as an ammo-deduplication bit index:
 native `0x11DEC97..0x11DECDE` uses it to avoid counting the same stock twice inside a card.
 The redraw's UI weapon reader is in `panel_weapons.h`; `tests/panel-weapons.c` exercises the
 actual reader with 32-bit native records, including sparse and reordered groups, shared-stock

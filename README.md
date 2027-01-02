@@ -84,7 +84,7 @@ Self-explanatory.
 Redfor uses a really stupid adaptation of the Russian phonetic alphabet for objective names. Not only does this complicate communication, it's not even immersive since the names are adapted however Eugen felt like it and the order of the letters is still based on the English alphabet. Use all-NATO objectives for both sides, or all-PACT if you hate yourself I suppose.
 
 ## Installation and configuration
-Please navigate to the [releases section](https://github.com/fmdostoyevskiy/dui/releases) and download the latest version of `dui.zip`. Copy all the files into your game's installation folder. To update, repeat the process overwriting the existing files. To uninstall, delete the files.
+Please navigate to the [releases section](https://github.com/fmdostoyevskiy/dui/releases) and download the latest version of `dui.zip`. Copy all the files into your game's installation folder. To update, replace only `version.dll` and `dui.dll`, and keep your `dui.ini`: it holds your settings, and any new ones take their defaults. To uninstall, delete the files.
 
 Due to legal restrictions, I am not allowed to redistribute the game's font with this mod. A placeholder (Noto) is used by default. If you want the mod's fonts to match the game's, also download the Bombardier font from [this link](https://www.dafont.com/bombardier.font) and place BOMBARD_.ttf into the game's folder.
 

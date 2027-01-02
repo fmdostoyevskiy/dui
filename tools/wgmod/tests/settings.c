@@ -143,7 +143,7 @@ static void steps(void)
     CHECK(st_next(scale, 200, 1) == 200 && st_next(scale, 75, -1) == 75);
     CHECK(st_next(scale, 127, 1) == 130 && st_next(scale, 127, -1) == 125);
     CHECK(st_next(opacity, 5, 1) == 10 && st_next(opacity, 5, -1) == 10 && st_next(opacity, 100, 1) == 100);
-    CHECK(st_next(grid, 0, -1) == 0 && st_next(grid, 0, 1) == 25 && st_next(grid, 100, 1) == 200 && st_next(grid, 70, -1) == 50);
+    CHECK(st_next(grid, 0, -1) == 0 && st_next(grid, 0, 1) == 50 && st_next(grid, 100, 1) == 200 && st_next(grid, 70, -1) == 50);
     CHECK(st_next(grid, 1000, 1) == 1000 && st_next(cells, 512, 1) == 512 && st_next(cells, 16, -1) == 16);
     for (u32 i = 0; i < ST_ROWS; i++) {   /* every step can be reached, and both directions end */
         const st_row *r = &g_st_rows[i];

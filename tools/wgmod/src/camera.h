@@ -1,5 +1,6 @@
 /* The game's camera, read on the UI thread for the event log (what is on screen, where to jump) and, through view.h,
- * for ground ribbons and captions. Requires fn_ptr, readable, WG_GUARD and view.h. */
+ * for ground ribbons and captions. Requires fn_ptr, readable, WG_GUARD, view.h, and screen_log() from
+ * system_log.h. */
 #ifndef WGMOD_CAMERA_H
 #define WGMOD_CAMERA_H
 
@@ -29,10 +30,31 @@ static int camera_matrix(float *matrix)
     return valid;
 }
 
-/* From every HUD Draw hook that runs in a match (rail, panel, minimap): the eye ground ribbons pull
- * toward (view.h). Off unless install_orders found the chain's layouts. */
+/* Width and height of the picture the game draws, from the display mode it stores (0x5B6E26). 0 when not readable. */
+#define GAME_DISPLAY   0x200A41C
+#define GAME_DISPLAY_W 0x80
+static int display_size(u32 size[2])
+{
+    const u8 *display = *(const u8 *const *)GAME_DISPLAY;
+    if (!readable(display,GAME_DISPLAY_W+8)) return 0;
+    for (u32 i = 0; i < 2; i++) {
+        size[i] = *(const u32 *)(display+GAME_DISPLAY_W+4*i);
+        if (size[i] < 200 || size[i] > 16384) return 0;
+    }
+    return 1;
+}
+
+/* From every HUD Draw hook that runs in a match (rail, panel, minimap): the screen, and the eye ground ribbons pull
+ * toward (view.h). The eye is off unless install_orders found the chain's layouts. */
 static void camera_follow(void)
 {
+    WG_GUARD(WF_CAMERA) {
+        u32 size[2];
+        if (display_size(size)) {
+            if (!g_rail_redraw) view_set_screen((float)size[0],(float)size[1]);   /* the rail sets the HUD root's */
+            screen_log(size);
+        }
+    }
     if (!g_view_camera_ok) return;
     WG_GUARD(WF_CAMERA) {
         float matrix[16];

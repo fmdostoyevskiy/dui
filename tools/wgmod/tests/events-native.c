@@ -103,6 +103,8 @@ static u32 GetPrivateProfileIntA(const char *section, const char *key, int fallb
     if (!strcmp(key,"merge_ms")) return 999999; /* invalid setting falls back */
     return (u32)fallback;
 }
+static int g_rail_redraw = 1;
+static void screen_log(const u32 size[2]) { (void)size; }
 #include "../src/events.h"
 
 static u8 local[0x60], ally[0x60], manager[0x50], unit[0x100], module[0x240];

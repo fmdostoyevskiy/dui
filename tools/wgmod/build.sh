@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 LLVM=${LLVM:-/usr/lib/llvm/20/bin}   # clang, lld and the rest all come from here; releases use 20 as well
-VERSION=${VERSION:-dev}              # the release tag, shown on dui.log's first line
+VERSION=${VERSION:-dev}              # the release tag, shown on the log's first line
 mkdir -p build
 "$LLVM/llvm-dlltool" -m i386 -k -d src/kernel32.def -l build/kernel32.lib
 

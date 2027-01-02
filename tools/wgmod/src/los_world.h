@@ -15,7 +15,7 @@ typedef struct {
     los_face *face; u32 count, ground;           /* face[ground] is the first of the objects' */
     u32 *start, *list;                           /* cell c's faces: list[start[c]] .. list[start[c+1]-1], ascending */
 } los_faces;
-#define LOS_WORLD_OBSTACLES 64
+#define LOS_WORLD_OBSTACLES 256                  /* smoke rounds standing at once, everybody's; more: the coarse view */
 
 /* A zone triangle with its corners resolved, and its one-bit terrain type. */
 typedef struct { float x[3], y[3]; u32 type; } los_zone;

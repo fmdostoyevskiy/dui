@@ -215,7 +215,7 @@ only swaps two sets of layers; the render thread builds the rings, and everythin
 setting changes. The mesh is cut at the map's border. Grid-line pieces that follow each other are joined. Terrain heights of the lattice are kept from one sweep to
 the next, and a visibility query stops as soon as relief alone settles it.
 
-`[los]` exposes `enabled`, `cells` (even 16..512), `opacity` (1..100), `grid_m` (0, or 25..1000),
+`[los]` exposes `enabled`, `cells` (even 16..512), `opacity` (1..100), `grid_m` (0, or 50..1000),
 `budget_us` (1000..10000), `sweep` (0/1), and optional `profile` and `check` (0/1). Opacity scales the white wash's
 alpha 48 and grid lines' alpha 160; strokes and detection rings retain their own strength. `true_colours` (0/1): see *Colours on the ground*.
 `grid_m=0` hides the grid lines while keeping the wash.
@@ -332,7 +332,8 @@ size), not as the 14 px font magnified, so they stay sharp when zoomed in; with 
 much of the growth they get that would keep them 18 px high times the size; 0 leaves them a fixed size on the ground. They are drawn
 taller where the ground tilts away, and sized again in every frame, so zooming changes them smoothly. The ring's band and outline keep a
 least width on screen as well; its radius stays the real one. An ally's
-marker carries their 4-character name. The marker goes when the last round lands, except for a smoke salvo:
+marker carries their 4-character name. An attack on a unit goes on until the target is gone: each of its salvos gets a marker of its own.
+The marker goes when the last round lands, except for a smoke salvo:
 its ring stays and counts down the first cloud's 70 s (the game's smoke TimeToLive), from that round's impact. The
 ring turns black, with one light band that drains clockwise, notched every 10 s, and the caption reads "SMOKE Ns". Orders are told apart per gun: the game
 recycles ground targets' ids, so a new order that gets the last one's id (often, while the last rounds are still
@@ -352,13 +353,25 @@ The ground target's sight offset uses the stock game data (0,0,520 engine units)
 that offset require a corresponding code change. The old probes, test shapes, tracing and compatibility
 modes have been removed.
 
+## Log
+
+Each start of the game writes its own file, `dui_logs/dui_2027-01-31_20-15-09.log` beside the exe (local time, as the game
+names its replays), so a crash's lines outlive the next start (`src/log_file.h`). Old files are never deleted. A `dui.log`
+left by an earlier version is moved into the folder; when the folder cannot be used, `dui.log` beside the exe is written
+instead. `dui.log` in the rest of this file and in the notes means the newest of these files. The first lines give the
+mod's version, Windows' version (and Wine's), and the processor; the picture size, the monitor's and what Windows tells
+the game about it follow in the first battle (`src/system_log.h`).
+
+If `dui.dll` cannot be loaded, `version.dll` writes the log and shows a message with Windows' reason; the game runs
+without the mod.
+
 ## Faults
 
 The mod reads game objects that other threads own, so a read can now and then land on memory the game just freed.
 Each place where a hook runs our code over such objects is guarded (`src/fault_guard.h`), except the income
 counter, which only repeats what the game's own code around it reads. If the code faults, the
 frame is cut short instead of the game crashing: a label tile, a panel frame or an order line is missing for a
-moment. `dui.log` starts with the mod's version and build stamp, and gets a `dui: FAULT ...` line either way, naming the feature (labels, los, orders, artillery,
+moment. The log starts with the mod's version and build stamp, and gets a `dui: FAULT ...` line either way, naming the feature (labels, los, orders, artillery,
 panel, rail, events, minimap, camera, airport, weapon icons, selection, settings) and whether it was recovered; map its address against `dui.map` of the same
 build (attached to each release).
 
@@ -407,8 +420,8 @@ without executing game callbacks. Like the native-boundary regressions, it needs
 32-bit libc and an environment that permits 32-bit executables. These checks do
 not replace native Windows gameplay and teardown validation.
 
-`sh package.sh` builds `build/dui.zip`, containing `version.dll`, `dui.dll`, the source `dui.ini` unchanged,
-`INSTALL.txt` and the licences. `VERSION=tag` sets the version named in `dui.log`.
+`sh package.sh` builds `build/dui.zip`, containing `version.dll`, `dui.dll`, the source `dui.ini`,
+`INSTALL.txt` and the licences, the text files with Windows line ends. `VERSION=tag` sets the version named in `dui.log`.
 The source INI enables the overlay by default; set `[los] enabled=0` to disable it.
 
 `sh tests/run-orders.sh` checks the order display's fingerprints, class vtables (RTTI) and decoded order token
@@ -452,8 +465,9 @@ the game's 32-bit pointer fields. Mocks do not establish native Windows ABI or g
 
 1. Close the game. If an earlier version of the mod (`wgmod`) is installed, delete `wgmod.ini` from the game folder,
    copying any settings you changed into `dui.ini`. `wgmod.log` and `wgmod.fault` can be deleted too.
-2. Copy `build/version.dll`, `build/dui.dll` and `dui.ini` next to `WarGame3.exe` in the Windows game folder.
-3. Launch normally. `dui.log` appears next to the exe. No launch options are required.
+2. Copy `build/version.dll`, `build/dui.dll` and `dui.ini` next to `WarGame3.exe` in the Windows game folder. To update,
+   replace only the two DLLs; `dui.ini` holds the player's settings.
+3. Launch normally. A log appears in `dui_logs` next to the exe. No launch options are required.
 
 Alternatively, extract `dui.zip` (from a release, or `build/`) and copy the two DLLs and `dui.ini` beside `WarGame3.exe`; its INI enables
 the overlay. Select one ground unit/helicopter and hold left Alt. No Fire Pos. command or special launch option is needed.
@@ -467,7 +481,7 @@ so settings left from the earlier version are not silently ignored.
 1. Remove any earlier version as in step 1 above. Copy `build/version.dll`, `build/dui.dll` and `dui.ini` next to
    `WarGame3.exe` in the Steam install.
 2. Steam → Wargame: Red Dragon → Properties → Launch Options: `WINEDLLOVERRIDES="version=n,b" %command%`
-3. Start the game. `dui.log` appears next to the exe and records what was hooked.
+3. Start the game. A log appears in `dui_logs` next to the exe and records what was hooked.
 
 To uninstall, delete `version.dll` and `dui.dll` (and remove the launch option).
 

@@ -12,6 +12,7 @@ static void events_config(const char *path);
 #include "fault_guard.h"
 #include "game_api.h"
 #include "crash_log.h"
+#include "system_log.h"
 
 #include "income.h"
 #include "airport.h"
@@ -95,10 +96,12 @@ BOOL WINAPI DllMain(HANDLE self, u32 reason, void *reserved)
     (void)reserved;
     if (reason == 1 /*DLL_PROCESS_ATTACH*/) {
         DisableThreadLibraryCalls(self);
+        log_open(self);
         load_config(self);
         st_remember(g_panel_font,g_zone_names);
         install_fault_log(self);
         log_hex("dui: Dostoyevsky UI " WG_VERSION ", build ",g_fault_self_stamp);
+        log_system();
         if (!validate_game_image()) {
             log_s("dui: unsupported executable image; no game hooks\n");
             return 1;

@@ -3,6 +3,7 @@
 #define WGMOD_CONFIG_H
 
 #include "colors.h"
+#include "log_file.h"
 
 static int g_countdown = 1;   /* [airport] countdown */
 static int g_label_redesign;     /* [labels] redesign: the redesigned label status elements (labels.h) */
@@ -55,18 +56,15 @@ static int folder_ansi(const unsigned short *folder, char *out, int cap)
 }
 
 /* g_dir, this DLL's folder. The mod's file calls take ANSI paths, so a folder that code page cannot spell goes by its
- * short (8.3) name. A drive without short names leaves the lossy path: no settings, log or font file then. */
+ * short (8.3) name. A drive without short names leaves the lossy path: no settings or font file then. */
 static void find_folder(HANDLE self)
 {
     GetModuleFileNameA(self, g_dir, sizeof g_dir);
     for (int i = (int)slen(g_dir) - 1; i >= 0 && g_dir[i] != '\\' && g_dir[i] != '/'; i--) g_dir[i] = 0;
     unsigned short folder[260], brief[260];
     char ansi[sizeof g_dir];
-    u32 n = GetModuleFileNameW(self, folder, 260);
-    if (!n || n >= 260) return;
-    while (n && folder[n-1] != '\\' && folder[n-1] != '/') n--;
-    folder[n] = 0;
-    if (folder_ansi(folder, ansi, sizeof ansi)) return;
+    u32 n = module_folder(self, folder);
+    if (!n || folder_ansi(folder, ansi, sizeof ansi)) return;
     n = GetShortPathNameW(folder, brief, 260);
     if (n && n < 260 && folder_ansi(brief, ansi, sizeof ansi)) { g_dir[0] = 0; scat(g_dir, ansi); }
 }
@@ -75,9 +73,6 @@ static void load_config(HANDLE self)
 {
     char path[300];
     find_folder(self);
-
-    path[0] = 0; scat(path, g_dir); scat(path, "dui.log");
-    g_log = CreateFileA(path, 0x40000000 /*GENERIC_WRITE*/, 1 /*SHARE_READ*/, 0, 2 /*CREATE_ALWAYS*/, 0x80, 0);
 
     path[0] = 0; scat(path, g_dir); scat(path, "dui.ini");
     /* Missing keys, or the whole file, mean the shipped settings (tests/check-config.py compares them). */
@@ -141,8 +136,9 @@ static void load_config(HANDLE self)
     if (g_los_overlay_budget < 1000 || g_los_overlay_budget > 10000) g_los_overlay_budget = 3000;
     if (g_los_overlay_opacity < 1 || g_los_overlay_opacity > 100) g_los_overlay_opacity = 100;
     if (g_los_overlay_grid_metres > 1000) g_los_overlay_grid_metres = 100;
-    /* A closer grid is a white sheet on screen, and takes millions of quads. */
-    if (g_los_overlay_grid_metres && g_los_overlay_grid_metres < 25) g_los_overlay_grid_metres = 25;
+    /* A closer grid is a white sheet on screen, and in hilly country does not fit its memory (LOS_GRID_QUADS): it would
+     * be worked out again in every frame. */
+    if (g_los_overlay_grid_metres && g_los_overlay_grid_metres < 50) g_los_overlay_grid_metres = 50;
 }
 
 #endif
