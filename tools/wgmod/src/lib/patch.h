@@ -130,6 +130,9 @@ static void patch_begin(const char *name)
     g_patch_failed = 0; g_patch_active = 1;
 }
 
+/* The installer cannot go on: nothing it staged goes in, and the module is disabled. */
+static void patch_refuse(void) { g_patch_failed = 1; }
+
 static void patch_conflict(u32 at, const char *owner)
 {
     sbuf b = SBUF(200);

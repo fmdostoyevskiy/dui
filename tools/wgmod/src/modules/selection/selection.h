@@ -22,7 +22,7 @@
 #define SL_GROUPS_VT    0x019B4608u
 #define SL_LAYOUT       ((fn_void)0x010C4250)
 #define SL_LEFT_UPDATE  ((fn_void)0x011CFD90)
-#define SL_CONTAINER_INPUT ((rh_input_fn)0x010C5290)
+#define SL_CONTAINER_INPUT ((ui_input_fn)0x010C5290)
 #define SL_SELECT       ((sl_select_fn)0x00993030)   /* what a control group's recall ends in: mode 0 replaces */
 #define SL_KEY_BASE     ((sl_key_fn)0x0099A090)   /* what the Tab handler hands every key on to */
 #define SL_RECALL       ((sl_recall_fn)0x00ACA6C0)
@@ -754,7 +754,7 @@ static void sl_tab_poll(void);
 
 /* What the four places had before. The two draws repeat the game's own step by step, so they never call theirs. */
 static fn_panel_draw orig_sl_left_draw, orig_sl_holder_draw;
-static rh_input_fn orig_sl_left_input = (rh_input_fn)SL_LEFT_INPUT, orig_sl_holder_input = SL_CONTAINER_INPUT;
+static ui_input_fn orig_sl_left_input = (ui_input_fn)SL_LEFT_INPUT, orig_sl_holder_input = SL_CONTAINER_INPUT;
 
 /* The game's draw of the block (0x11D0A30) step by step, ours between them; the native calls stay out of the guards. */
 static void THISCALL sl_left_draw(void *l, void *ctx)
@@ -1028,8 +1028,8 @@ static void install_selection(void)
     hook_slot_replace(SL_HOLDER_VT+8,0x11F9E90,(void *)sl_holder_draw,&orig_sl_holder_draw);
     hook_slot_replace(SL_HOLDER_VT+12,0x10C5290,(void *)sl_holder_input,&orig_sl_holder_input);
     hook_replace(SL_TAB_KEY,b_key,7,(void *)sl_key_event,&orig_sl_key);
-    if (g_los_overlay) g_od_also = sl_order_hook;
-    else log_s("dui: selection panel: no movement states ([los] is off)\n");
+    if (g_battlefield_ok) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
+    else log_s("dui: selection panel: no movement states\n");
     log_s("dui: selection panel on\n");
 }
 

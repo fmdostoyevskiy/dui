@@ -370,10 +370,10 @@ static float lr_stun_duration(u8 *m)   /* as 0xCA0637 / 0xCA070F */
 static float lr_stun_left(const u8 *l)
 {
     lr_stun s;
-    if (!g_pd_freq || !record_get(&g_lr_stun, l, &s) || !(s.dur > 0)) return -1;
+    if (!g_los_frequency || !record_get(&g_lr_stun, l, &s) || !(s.dur > 0)) return -1;
     long long t;
     QueryPerformanceCounter(&t);
-    float real = (float)((double)(t - s.qpc) / (double)g_pd_freq);
+    float real = (float)((double)(t - s.qpc) / (double)g_los_frequency);
     if (real < 0) real = 0;
     if (real > 0.5f) real = 0.5f;   /* paused or no tick since: stop at the last known value + half a second */
     float f = (s.dur - (s.now - s.start) - real * g_lr_rate) / s.dur;
@@ -385,12 +385,12 @@ static void lr_stun_tick(const void *tick)
 {
     if (!tick) return;
     float now = ((const float *)tick)[2];
-    if (now != g_lr_last_now && g_pd_freq) {   /* sim clock rate, measured over a second or more */
+    if (now != g_lr_last_now && g_los_frequency) {   /* sim clock rate, measured over a second or more */
         long long q;
         QueryPerformanceCounter(&q);
         if (!g_lr_q0 || now < g_lr_last_now) { g_lr_q0 = q; g_lr_now0 = now; }
-        else if (q - g_lr_q0 >= g_pd_freq) {
-            float r = (float)((now - g_lr_now0) / ((double)(q - g_lr_q0) / (double)g_pd_freq));
+        else if (q - g_lr_q0 >= g_los_frequency) {
+            float r = (float)((now - g_lr_now0) / ((double)(q - g_lr_q0) / (double)g_los_frequency));
             if (r > 0.05f && r < 20) g_lr_rate = r;
             g_lr_q0 = q; g_lr_now0 = now;
         }
@@ -1239,7 +1239,6 @@ static void install_labels(void)
         g_label_redesign = 0;
         return;
     }
-    if (!g_pd_freq) QueryPerformanceFrequency(&g_pd_freq);
     if (!lr_checks()) {
         log_s("dui: label redesign disabled (expected WarGame3.exe build 131544)\n");
         g_label_redesign = 0;

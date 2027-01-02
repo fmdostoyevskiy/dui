@@ -5,21 +5,10 @@
 #define WGMOD_MINIMAP_H
 
 #include "minimap_layout.h"
-#include "lib/view.h"
+#include "lib/camera_follow.h"   /* MM_VT */
 
-#define MM_VT 0x01A02AF8u
 static fn_panel_draw mm_native_draw = (fn_panel_draw)0x0120DF10;
 typedef void *(__attribute__((cdecl)) *mm_sincos_fn)(float *, float);
-
-/* Ground captions turn with the map (view.h): its applied rotation while RotateWithCamera is on, else the
- * world frame. Read after native Draw, which refreshes +0xD0 only while the minimap is shown. UI thread only. */
-static void view_follow_minimap(u8 *w)
-{
-    if (!readable(w,0xD4) || *(u32 *)w != MM_VT || !(*(float *)(w+0xC4) > 0)) return;
-    u8 *resource = *(u8 **)(w+0x90);
-    if (!readable(resource,0x59)) return;
-    view_set_angle(resource[0x58] ? *(float *)(w+0xD0) : 0);
-}
 
 static void mm_draw_compass(void *widget, void *ctx)
 {
@@ -52,8 +41,6 @@ static void mm_draw_compass(void *widget, void *ctx)
 static void THISCALL mm_draw_minimap(void *widget, void *ctx)
 {
     mm_native_draw(widget,ctx);
-    WG_GUARD(WF_MINIMAP) { view_follow_minimap(widget); }
-    camera_follow();
     WG_GUARD(WF_MINIMAP) { mm_draw_compass(widget,ctx); }
 }
 

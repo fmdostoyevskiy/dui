@@ -1,5 +1,5 @@
 /* Whether a battle is on screen. The armory (ShowRoom) shows its units in a 3D scene of its own, with the same
- * tactical feedback proxy and cursor code as a battle, so the LoS hooks run there too. The UI roots differ:
+ * tactical feedback proxy and cursor code as a battle, so the battlefield's hooks run there too. The UI roots differ:
  * TUIWargame2InGameMainContainer (ctor 11E8A60, dtor body 11EA500) is built by the in-game bootstrap for every
  * match or replay, TUIWargame2ShowRoomMainContainer (ctor 12C9600) by the armory's. LoS works from the first's
  * construction until it is destroyed or an armory is built. Only the pointer's value is kept, never followed. */

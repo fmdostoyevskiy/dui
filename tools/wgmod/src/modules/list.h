@@ -5,6 +5,9 @@
 #define WGMOD_MODULE_LIST_H
 
 #define WG_MODULES(X) \
+    X(HUD,hud_root,"HUD root") \
+    X(CAMERA,camera,"camera") \
+    X(WORLD,battlefield,"battlefield") \
     X(INCOME,income,"income") \
     X(AIRPORT,airport,"airport") \
     X(PANEL_DTOR,panel_dtor,"panel destructor") \
@@ -12,7 +15,6 @@
     X(LOS,los,"los") \
     X(ORDERS,orders,"orders") \
     X(ARTILLERY,artillery,"artillery") \
-    X(CAMERA,camera,"camera") \
     X(DAMAGE_TICK,damage_tick,"damage tick") \
     X(PANEL,panel,"panel") \
     X(MINIMAP,minimap,"minimap") \

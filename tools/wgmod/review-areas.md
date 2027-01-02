@@ -59,7 +59,7 @@ All files are in `src/`. `panel_font.h` and `ground_font.h` are generated and ou
 ### 4. LoS drawing and input (~1240 lines)
 
 - Files: `los_mesh.h`, `los_overlay_draw.h`, `los_contour.h`, `los_contour_draw.h`, `los_extras_draw.h`,
-  `los_labels_draw.h`, `los_render_task.h`, `los_controls.h`, `los_selection.h`, `los_follow.h`,
+  `los_labels_draw.h`, `lib/battlefield.h`, `los_controls.h`, `los_selection.h`, `los_follow.h`,
   `los_battle.h`, `view.h`
 - Tests: `run-los.sh`
 - Check: vertex and index buffer limits; render task ownership; Alt, double tap and click state after Alt+Tab,

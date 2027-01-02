@@ -185,6 +185,7 @@ static void sl_order_update(void)
         record_store(&g_sl_orders,sl_key(g_sl_link[i].shown),0,&r);
     }
 }
-static void sl_order_hook(void) { WG_GUARD(WF_SELECTION) { sl_order_update(); } }
+static void sl_order_tick(void *cursor, void *position, int feedback)
+{ (void)cursor; (void)position; (void)feedback; sl_order_update(); }
 
 #endif

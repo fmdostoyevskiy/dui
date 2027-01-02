@@ -30,8 +30,30 @@ static void modules_config(const char *ini)
 static void feature_disable(u32 feature)
 {
     if (feature == WF_NONE || feature >= WF_COUNT) return;
+    if (g_modules[feature]->on) *g_modules[feature]->on = 0;
     if (g_modules[feature]->disable) g_modules[feature]->disable();
     for (u32 i = feature+1; i < WF_COUNT; i++) if (g_modules[i]->needs & 1u << feature) feature_disable(i);
+}
+
+/* Bit per module to install: what is switched on, and the services those need or use, directly or through another
+ * service (services come first in the list, so one pass from the end finds them all). */
+static u32 modules_wanted(void)
+{
+    u32 wanted = 0;
+    for (u32 i = WF_COUNT; i-- > 1;) {
+        const wg_module *m = g_modules[i];
+        int on = !WG_FEATURE_OFF(i) && (m->service ? (int)(wanted >> i & 1) : !m->on || *m->on);
+        wanted = on ? wanted | 1u << i | m->needs | m->uses : wanted & ~(1u << i);
+    }
+    return wanted;
+}
+
+/* The picture's size, in the log once for each one seen. */
+static void screen_size_log(void *root, void *ctx)
+{
+    (void)root; (void)ctx;
+    u32 size[2];
+    if (display_size(size)) screen_log(size);
 }
 
 /* The release tag, from build.sh. */
@@ -42,13 +64,24 @@ static void feature_disable(u32 feature)
 /* One patch transaction per module: all of it goes in, or none and the module is off. */
 static void install_game_features(void)
 {
+    QueryPerformanceFrequency(&g_los_frequency);
+    handler_add(WH_HUD_DRAW,WF_HUD,0,(void *)screen_size_log);
+    u32 wanted = modules_wanted(), failed = 0;
     for (u32 i = 1; i < WF_COUNT; i++) {
         const wg_module *m = g_modules[i];
-        if (!m->install) continue;
+        u32 missing = m->needs & failed;
+        if (missing) {          /* switched off with it */
+            failed |= 1u << i;
+            if (!(wanted >> i & 1)) continue;
+            log_s("dui: "); log_s(g_feature_name[i]); log_s(" stays off: it needs the ");
+            log_s(g_feature_name[__builtin_ctz(missing)]); log_s("\n");
+            continue;
+        }
+        if (!m->install || (m->service && !(wanted >> i & 1))) continue;
         patch_begin(g_feature_name[i]);
         m->install();
         int ok = patch_commit();
-        if (!ok) feature_disable(i);
+        if (!ok) { failed |= 1u << i; handlers_drop(i); feature_disable(i); }
         if (m->installed) m->installed(ok);
     }
 }

@@ -12,9 +12,9 @@
  * type has WARNO's look (g_od_looks, from its OrderDisplay.ndf): colour, arrowhead or reversed arrowhead or none,
  * hatching, circles at the destination and start, and a line that fades in from the unit.
  *
- * Threads, as the LoS overlay: the producer (od_update) runs inside the LoS cursor hooks on the IA thread, which
+ * Threads, as the LoS overlay: the producer (od_update) runs inside the cursor hooks (battlefield.h) on the IA thread, which
  * owns the sim objects it reads, and publishes values only (positions, colours) through a try-lock exchange. The
- * renderer (od_render) runs in the LoS render task and submits quads through the same line batch, under the same
+ * renderer (od_render) runs in its render task and submits quads through the same line batch, under the same
  * render lock. No game pointer crosses threads and nothing is written to game memory.
  *
  * Between two refreshes the renderer moves what belongs to a unit along with it (glide.h): a line's first leg runs from where
@@ -41,6 +41,9 @@
 
 #include "lib/text.h"
 #include "lib/sim_modules.h"
+#include "lib/battlefield.h"
+#include "lib/glide.h"
+#include "lib/colors.h"
 
 #define OD_MAX_UNITS      512     /* tracked units (selected or fading; every own one with always=1) */
 #define OD_MAX_QUEUED     8       /* Shift orders drawn after the current one */
@@ -1182,7 +1185,7 @@ static void od_orders(void *cursor, od_frame *f, u32 tick)
     od_emit_units(f,0,tick,team);
 }
 
-/* IA thread, inside the LoS cursor hooks: rebuild the order lines of the tracked units. Orders and artillery are
+/* IA thread, inside the cursor hooks: rebuild the order lines of the tracked units. Orders and artillery are
  * guarded apart (a faulting one is skipped, or switched off, without the other), and publishing is not guarded:
  * it only copies our own buffers under the exchange flag. */
 /* Whether anything the last refresh drew has moved since. Lines follow a step at once then: taken up only at the next refresh,
@@ -1219,10 +1222,9 @@ static int od_due(u32 tick)
     return 1;
 }
 
-static void (*g_od_also)(void);   /* selection_sim.h's share of this thread; guards itself */
-static void od_update(void *cursor)
+static void od_update(void *cursor, void *position, int feedback)
 {
-    if (g_od_also) g_od_also();
+    (void)position; (void)feedback;
     if (!g_orders && !g_artillery) return;
     u32 tick = GetTickCount();
     if (!od_due(tick)) return;
@@ -1371,7 +1373,7 @@ static int od_draw_strip(const od_frame *f, const od_strip *s)
     return 1;
 }
 
-/* Render thread, in the LoS render task: draw the newest published lines, queued legs under current ones. */
+/* Render thread, a battlefield.h handler: draw the newest published lines, queued legs under current ones. */
 static void od_render(void *batch)
 {
     g_los_text = 0;     /* a fault may have left it on */
@@ -1425,19 +1427,10 @@ static void od_render(void *batch)
     __sync_lock_release(&g_los_overlay_render_busy);
 }
 
-/* Called from install_los once its hooks and render task are in: the orders reuse both. */
+/* Also artillery's: its markers are drawn in the orders' frame. */
 static void install_orders(void)
 {
-    /* Camera chain for the ribbons' pull toward the eye (camera.h): HUD getter, Space descriptor, camera
-     * layouts and the world-to-clip matrix at camera +10. Without them lines keep the fixed lift only. */
-    static const wg_fingerprint camera[] = {
-        {0xBB7F70,0x30,0x8EA9FF17u}, {0x19873E8,0x2C,0x80C2781Au}, {0x19444EC,0x40,0xA5958296u},
-        {0x195A6F0,0x40,0x4B20B20Eu}, {0x5A4030,0x185,0x03BE612Bu}
-    };
-    g_view_camera_ok = images_match(camera,sizeof camera/sizeof camera[0]);
-    if (!g_view_camera_ok) log_s("dui: orders: camera layout fingerprint mismatch, lines not pulled toward the eye\n");
     if (!g_orders && !g_artillery) { if (!WG_FEATURE_OFF(WF_ORDERS) && !WG_FEATURE_OFF(WF_ARTILLERY)) log_s("dui: orders and artillery markers off in dui.ini\n"); return; }
-    if (!g_los_overlay) { g_orders = g_artillery = 0; log_s("dui: orders off (they need the LoS hooks: [los] enabled=1)\n"); return; }
     static const wg_fingerprint guards[] = {
         /* Token singleton constructor: names and field offsets. */
         {0xB66DF7,0x2A9,0x6DDC817Cu},
@@ -1464,6 +1457,9 @@ static void install_orders(void)
     }
     g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
     if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
+    /* Both guard their own steps. */
+    handler_add(WH_WORLD_TICK,WF_NONE,WORLD_TICK_ORDERS,(void *)od_update);
+    handler_add(WH_WORLD_DRAW,WF_NONE,WORLD_DRAW_ORDERS,(void *)od_render);
     if (g_artillery) log_s("dui: artillery: own and allied stacks' salvo markers on\n");
     if (!g_orders) return;
     log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :

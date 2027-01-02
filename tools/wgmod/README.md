@@ -275,8 +275,7 @@ left clicks even when the panel and rail redraws are disabled; LoS never edits t
 copied geometry, with no simulation queries or pointers on the render thread. The tactical UI proxy removes its task before
 freeing resources. Code fingerprints disable the feature if the expected game code does not match.
 
-**Visible orders** (WARNO-style, `[orders] enabled=1`, the default; needs `[los] enabled=1`, whose hooks it
-shares). Your own selected units show what they have been told to do, drawn on the ground without holding any key:
+**Visible orders** (WARNO-style, `[orders] enabled=1`, the default). Your own selected units show what they have been told to do, drawn on the ground without holding any key:
 the current order follows the unit's planned route (road and detour included) to an arrowhead, and each
 Shift-queued order follows as a fainter straight leg from where the previous one ends. Queued legs are straight because the game plans a route
 only when an order starts; each becomes the real route once the unit begins it. Each order type has WARNO's look
@@ -316,7 +315,7 @@ score, red on the right one (blue while `[rail] redraw=0` leaves the side unknow
 finder gives for the unit that will drive, straight when there is none. Your own purchases only, not planes. This is the
 one place the mod asks the simulation for a route; the call writes only to its caller's memory.
 
-**Artillery salvo marker** (`[artillery] enabled=1`, the default; needs `[los] enabled=1`). When your stack, or
+**Artillery salvo marker** (`[artillery] enabled=1`, the default). When your stack, or
 an ally's, gets an indirect-fire order, a ring lies on the ground around the aim point. Its size is the scatter
 radius, the widest of the stack's guns. The ring is split into one arc per gun (up to four):
 
@@ -492,13 +491,14 @@ To uninstall, delete `version.dll` and `dui.dll` (and remove the launch option).
 `dui.dll` is one freestanding translation unit. `src/core/wgmod.c` includes private implementation headers
 in dependency order; it reads the configuration, then installs the modules of `src/modules/list.h` one by one, each
 in a patch transaction of its own. `src/loader` is the separate `version.dll`, `src/core` what starts the mod, `src/lib`
-what modules share, and `src/modules/<name>` one feature each. Includes name the path from `src`, or just the file within
+what modules share, and `src/modules/<name>` one feature each. A service is a module that only hooks the game for others:
+it is installed when a module that is switched on needs or uses it. Includes name the path from `src`, or just the file within
 one folder:
 
 | File | Responsibility |
 | --- | --- |
 | `runtime.h` | Windows imports, minimal CRT functions and logging |
-| `module.h` | What a module is (settings, options rows, installer, switch, needs) and the row macros |
+| `module.h` | What a module is (settings, options rows, installer, switch, needs, uses) and the row macros |
 | `modules/list.h` / `modules/modules.h` | Every module in install order; their code and the table the core walks |
 | `modules/<name>/config.h` / `module.h` | One module's variables, INI defaults and options rows; its description |
 | `config.h` | Finds the DLL's folder and `dui.ini`, reads `[colors]` and hands the file to each module |
@@ -510,13 +510,17 @@ one folder:
 | `record_table.h` | Values the sim thread copies out for the UI, found by object or by bridge buffer |
 | `pointer_map.h` | Pointer-to-pointer map for one thread |
 | `sim_modules.h` | Checked lookup of a unit's sim modules by unit id |
+| `handlers.h` | Lists of the modules' handlers for a shared hook, each behind its module's guard |
+| `hud_root.h` | Service: draw and input of the in-game HUD's root widget, for the panel, the rail and LoS |
+| `battlefield.h` | Service: a turn on the simulation's thread and one on the render thread, for LoS, orders, artillery and the selection |
+| `camera_follow.h` | Service: the camera and the minimap's rotation for `view.h`, each frame |
 | `view.h` / `camera.h` | Map rotation, eye and clip matrix as copied values; reading them from the game's camera |
 | `panel_damage.h` | Copied suppression values for the redesigned panel and their guarded sim hooks |
 | `income.h` | One-decimal purchase-button points/income formatting and native text ownership |
 | `airport.h` | Refit countdown state, rendering and installation |
 | `panel_lifecycle.h` | Panel destructor hook shared by click bindings and weapon prediction |
 | `weapon_icons.h` | Weapons-off icon prediction and installation |
-| `los*.h` | LOS input, native queries, progressive geometry and render-task ownership |
+| `los*.h` | LOS input, native queries and progressive geometry |
 | `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
 | `incoming.h` | Arrows for bought units that have not arrived: the purchase and its route |
 | `artillery.h` / `artillery_ring.h` | Artillery salvo marker: stack orders, guns and rounds; the ring's layout |
@@ -531,7 +535,7 @@ one folder:
 | `event_sound.h` / `event_objective.h` | Event cues and per-objective text/sound configuration |
 | `rail.h` / `rail_layout.h` | Native rail integration, drawing and hit geometry |
 | `selection.h` / `selection_layout.h` | Selection panel: native integration, clicks and Tab; its drawing and hit geometry |
-| `selection_track.h` / `selection_sim.h` | The whole selection against the picked part (pure); unit orders and helicopter heights (both need the LoS overlay on) and turrets, published by the sim |
+| `selection_track.h` / `selection_sim.h` | The whole selection against the picked part (pure); unit orders and helicopter heights and turrets, published by the sim |
 | `minimap.h` / `minimap_layout.h` | Native minimap compass hook, rotation and inset letter geometry |
 | `labels.h` | Unit-label hooks and status rendering |
 | `colors.h` | `[colors]`: what is drawn on the ground in which colour, and the cells the COLORS tab offers |
@@ -677,7 +681,7 @@ shows only the rank icon, for any unit). An **unidentified** unit (`P+0xDE`) is 
 Untested in game.
 
 Clicks: weapon and supply cells bind directly to the game's ready weapon components. The in-game root input
-hook (`src/modules/rail/rail.h`) gives native modal windows first refusal, then handles a press/release on the same cell,
+hook (`src/lib/hud_root.h`) gives native modal windows first refusal, then handles a press/release on the same cell,
 just as the right-side rail does. The cell flips the native button's checked state and invokes the component's
 own listener (`0x11DCF00` on `W+0xB0`, with `active = !checked`, as `0x11F5110` does). That listener updates its
 pending counter and sends the existing weapon/supply order. Enemy/allied units, blocked orders, stale frames,
@@ -687,9 +691,9 @@ by their turret/weapon pairs, so native salvo-stock order can differ from the di
 Weapon/supply input and hover no longer depend on traversing, showing, moving or hit-testing undrawn native
 buttons. Previously a control excluded by that path lost both its click target and its custom hover highlight.
 The unit info and passenger buttons still use relocated native input; the rest of the panel consumes clicks so
-they do not reach the map. The root hook is installed with `[rail] redraw=0` too. If it can't be installed (a
-rail dependency doesn't match), the cells are not bound at all and the log says `panel clicks disabled (no root
-input hook)`: the panel's input then goes to the game's own buttons, as it does without the destructor hook.
+they do not reach the map. The root hook does not depend on the rail. If it can't be installed (the
+game's code doesn't match), the cells are not bound at all and the log says `panel clicks disabled (no HUD root
+hook)`: the panel's input then goes to the game's own buttons, as it does without the destructor hook.
 
 Bounded diagnostics are always enabled: `panel clicks v2` identifies this input implementation, `panel controls
 bound` reports the number of weapon/supply cells, `receive root input` confirms delivery, and `click dispatched`
@@ -766,8 +770,8 @@ Reverse-engineering notes and helper scripts are in `../re/`.
 ### Line of sight
 
 The implementation and decoded engine addresses are documented in [the LOS notes](../re/los-notes.md).
-The entry point is `src/modules/los/los.h`; it installs the cursor and UI task-lifecycle hooks. Ground queries,
-sampling, transition refinement/clipping, mesh submission and task ownership are kept in separate
+The entry point is `src/modules/los/los.h`; the cursor hooks and the render task it shares with orders and artillery are in
+`src/lib/battlefield.h`. Ground queries, sampling, transition refinement/clipping and mesh submission are kept in separate
 headers. The runtime keeps bounded failure logs and setup messages. Optional `profile=1` adds
 rate-limited timing summaries, `check=1` a comparison of the mod's own answers with the game's; normal use leaves both off.
 
@@ -857,8 +861,7 @@ the game.
 
 One status per stack, the first that applies: engaging (the labels' lock-on tile), laying smoke, out of fuel, repairing,
 rearming, refuelling, supplying (its load went down in the last three seconds), attack-moving, moving fast, landing,
-moving, reversing, hovering, landed; and when idle, low health, fuel or ammunition (below 25 %). Hovering and landed need
-`[los] enabled=1`, whose thread can ask for the terrain height. Only the player's own units are listed.
+moving, reversing, hovering, landed; and when idle, low health, fuel or ammunition (below 25 %). Only the player's own units are listed.
 
 The game's own strip of unit labels for a mixed selection, at the bottom centre, is hidden while the panel is up. The
 selected-unit panel appears there once a single stack or type is picked. `dui.log` has one `selection panel:` line per

@@ -20,7 +20,8 @@ static int fail_alloc;
 static u32 unreadable_page;
 
 HANDLE WINAPI GetModuleHandleA(const char *name) { (void)name; return (HANDLE)mock_base; }
-void WINAPI OutputDebugStringA(const char *s) { (void)s; }
+static char logged[65536];
+void WINAPI OutputDebugStringA(const char *s) { if (strlen(logged)+strlen(s) < sizeof logged) strcat(logged,s); }
 BOOL WINAPI WriteFile(HANDLE h, const void *p, u32 n, u32 *w, void *o)
 { (void)h; (void)p; (void)o; *w = n; return 1; }
 HANDLE WINAPI GetCurrentProcess(void) { return (HANDLE)-1; }
@@ -135,6 +136,7 @@ static const u8 *executable_image(void)
 
 static void fixture(void)
 {
+    memset(g_handlers,0,sizeof g_handlers);
     assert(!mprotect((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_WRITE));
     memcpy((void *)WG_IMAGE_BASE,executable_image(),WG_IMAGE_SIZE);
     assert(!mprotect((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_EXEC));
@@ -370,8 +372,8 @@ static void label_checks(void)
     assert(!pointer_map_get(&map,b) && pointer_map_get(&map,c) == la);
 
     /* The stun timer runs on with the wall clock between sim ticks, by at most half a second. */
-    long long saved = g_pd_freq, qpc;
-    g_pd_freq = 1LL << 62;   /* no wall time passes */
+    long long saved = g_los_frequency, qpc;
+    g_los_frequency = 1LL << 62;   /* no wall time passes */
     QueryPerformanceCounter(&qpc);
     lr_stun stun = {10,8,12,qpc};
     record_store(&g_lr_stun,la,0,&stun);
@@ -380,7 +382,7 @@ static void label_checks(void)
     assert(lr_stun_left(la) == (6-.5f*g_lr_rate)/8);
     stun.now = 30; record_store(&g_lr_stun,la,0,&stun); assert(lr_stun_left(la) == 0);
     stun.dur = 0; record_store(&g_lr_stun,la,0,&stun); assert(lr_stun_left(la) == -1);
-    g_pd_freq = saved;
+    g_los_frequency = saved;
 
     /* Low-fuel blinking is independent of resupply. The cached widget count may be stale. */
     union { u32 align; u8 bytes[0x140]; } feedback = {0};
@@ -694,21 +696,52 @@ static void panel_destroy_checks(void)
 
 static void root_input_dependency_checks(void)
 {
-    /* The redrawn panel's weapon/supply cells are clicked through the rail's root input hook. With the panel in
-     * but that hook rejected (a rail-only helper changed), the cells must go back to the game's own buttons
-     * rather than stay bound and dead. */
+    /* The redrawn panel's weapon/supply cells are clicked through the HUD root. Without that hook they must go back to
+     * the game's own buttons rather than stay bound and dead, and the rail stays off. A helper only the rail calls
+     * (the flare SetState) takes nothing from the panel. */
+    static const u32 broken[] = {0x10D4F00,0x11DE2A0};
+    for (u32 i = 0; i < 2; i++) {
+        fixture();
+        orig_wpn_publish = 0; orig_panel_draw = 0;
+        g_wb_actions_enabled = g_hud_root_ok = g_panel_dtor_ok = 0;
+        g_countdown = g_los_overlay = g_orders = g_artillery = g_label_redesign = g_selection = 0;
+        g_weapon_icons = g_panel_redraw = g_rail_redraw = g_events_enabled = 1;
+        void *page = (void *)(broken[i]&~4095u);
+        assert(!mprotect(page,4096,PROT_READ|PROT_WRITE));
+        *(u8 *)broken[i] ^= 1;
+        assert(!mprotect(page,4096,PROT_READ|PROT_EXEC));
+        logged[0] = 0;
+        install_game_features();
+        assert(orig_panel_draw && g_panel_dtor_ok && *(u32 *)(PANEL_VTABLE+12) == (u32)hk_panel_input && !g_rail_redraw);
+        assert(*(u32 *)(HUD_ROOT_VT+12) == (i ? (u32)hk_hud_input : 0x10D4F00));
+        assert((g_hud_root_ok != 0) == (i == 1) && (g_wb_actions_enabled != 0) == (i == 1));
+        assert(g_handlers[WH_HUD_INPUT].count == i);
+        if (!i) assert(strstr(logged,"rail stays off: it needs the HUD root"));
+    }
     fixture();
-    orig_wpn_publish = 0; orig_panel_draw = 0;
-    g_wb_actions_enabled = g_rh_input_ok = g_panel_dtor_ok = 0;
-    g_countdown = g_los_overlay = g_label_redesign = 0;
-    g_weapon_icons = g_panel_redraw = g_rail_redraw = g_events_enabled = 1;
-    assert(!mprotect((void *)(0x11DE2A0&~4095u),4096,PROT_READ|PROT_WRITE));
-    *(u8 *)0x11DE2A0 ^= 1;      /* the flare SetState the rail calls; nothing in the panel depends on it */
-    assert(!mprotect((void *)(0x11DE2A0&~4095u),4096,PROT_READ|PROT_EXEC));
-    install_game_features();
-    assert(orig_panel_draw && g_panel_dtor_ok && *(u32 *)(PANEL_VTABLE+12) == (u32)hk_panel_input);
-    assert(*(u32 *)(RH_MAIN_VT+12) == 0x10D4F00 && !g_rh_input_ok && !g_wb_actions_enabled);
-    fixture();
+}
+
+static u32 handler_calls[4], handler_order;
+static void handler_a(void *r, void *c) { (void)r; (void)c; handler_calls[0] = ++handler_order; }
+static void handler_b(void *r, void *c) { (void)r; (void)c; handler_calls[1] = ++handler_order; }
+static void handler_c(void *r, void *c) { (void)r; (void)c; handler_calls[2] = ++handler_order; }
+static void handler_checks(void)
+{
+    memset(g_handlers,0,sizeof g_handlers);
+    handler_add(WH_HUD_DRAW,WF_RAIL,10,(void *)handler_a);
+    handler_add(WH_HUD_DRAW,WF_PANEL,0,(void *)handler_b);
+    handler_add(WH_HUD_DRAW,WF_LOS,10,(void *)handler_c);
+    handler_add(WH_HUD_DRAW,WF_LOS,10,(void *)handler_c);     /* once */
+    assert(g_handlers[WH_HUD_DRAW].count == 3);
+    HANDLERS_CALL(WH_HUD_DRAW,hud_draw_fn,(0,0));
+    assert(handler_calls[1] == 1 && handler_calls[0] == 2 && handler_calls[2] == 3);
+    /* One that is off leaves the others running; one that was rolled back is gone. */
+    g_feature_off[WF_RAIL] = 1; handler_order = 0; memset(handler_calls,0,sizeof handler_calls);
+    HANDLERS_CALL(WH_HUD_DRAW,hud_draw_fn,(0,0));
+    assert(handler_calls[1] == 1 && !handler_calls[0] && handler_calls[2] == 2);
+    g_feature_off[WF_RAIL] = 0; handlers_drop(WF_PANEL); assert(g_handlers[WH_HUD_DRAW].count == 2);
+    memset(g_handlers,0,sizeof g_handlers);
+    puts("handlers: order, guards and removal pass");
 }
 
 static int zn_camp;
@@ -768,9 +801,10 @@ static void executable_checks(void)
     assert(*(u32 *)(LP_LABEL_VT) == (u32)lr_label_dtor);
     assert(*(u32 *)(LR_FEEDBACK_VT+8) == (u32)lr_feedback_draw && *(u32 *)(LR_AIM_VT+8) == (u32)lr_aim_draw);
     assert(*(u32 *)(LP_ICON_VT+8) == (u32)lp_icon_draw && *(u32 *)(LR_TEXT_VT+8) == (u32)lr_text_draw);
-    assert(*(u32 *)(RH_MAIN_VT+8) == (u32)rh_draw_main);
+    /* The HUD root's service comes before the rail, the minimap's rotation is read after the compass. */
+    assert(*(u32 *)(HUD_ROOT_VT+8) == (u32)hk_hud_draw && orig_hud_draw == rh_draw_main && (u32)rh_main_draw == 0x11FA310);
     assert(*(u32 *)(ST_LISTENER_VT) == (u32)st_menu_button);
-    assert(*(u32 *)(MM_VT+8) == (u32)mm_draw_minimap);
+    assert(*(u32 *)(MM_VT+8) == (u32)hk_camera_minimap && orig_camera_minimap == mm_draw_minimap);
     for (u32 i = 0; i < 3; i++)
         assert(g_income_calls[i]+5+*(u32 *)(g_income_calls[i]+1) ==
                (i == 2 ? (u32)income_format_shared : (u32)income_format));
@@ -1283,8 +1317,8 @@ static void feature_off_checks(void)
     events_silent_key(0,0); events_space(0); assert(events_no_hq(0,0,0,0,0,5,0) == 7);
     assert(off_sounds == 1 && off_spaces == 1 && off_hq == 1);
     /* The rail: the native draw runs once, and nothing is replaced. */
-    fn_panel_draw saved_draw = rh_main_draw; rh_input_fn saved_input = rh_main_input;
-    rh_main_draw = off_main_draw; rh_main_input = follow_native_input; follow_native_consumed = 0;
+    fn_panel_draw saved_draw = rh_main_draw; ui_input_fn saved_input = orig_hud_input;
+    rh_main_draw = off_main_draw; orig_hud_input = follow_native_input; follow_native_consumed = 0;
     g_feature_off[WF_RAIL] = 1; g_rh_visible = g_rh_pressed = 1;
     rh_draw_main(0,0);
     assert(off_native_draws == 1 && !off_children && !g_rh_visible && !g_rh_pressed);
@@ -1295,13 +1329,15 @@ static void feature_off_checks(void)
     g_wb_actions_enabled = g_pl_hits.shown = 1; g_wb_panel = panel; g_wb_tick = GetTickCount();
     g_wb_ncontrol = 1; memset(&g_wb_control[0],0,sizeof g_wb_control[0]); pl_set(g_wb_control[0].r,100,50,200,70);
     g_ui_mouse_ok = 0;
-    rh_input_main(0,0,event);
+    handler_add(WH_HUD_INPUT,WF_RAIL,HUD_INPUT_RAIL,(void *)rh_hud_input);
+    handler_add(WH_HUD_INPUT,WF_PANEL,HUD_INPUT_PANEL,(void *)wb_controls_input);
+    hk_hud_input(0,0,event);
     assert(event[0x33] && g_ui_mouse_ok && g_ui_mouse[0] == 150);
     /* With the panel off as well, nothing of ours takes the press. */
-    g_feature_off[WF_PANEL] = 1; event[0x33] = 0; rh_input_main(0,0,event); assert(!event[0x33]);
+    g_feature_off[WF_PANEL] = 1; event[0x33] = 0; hk_hud_input(0,0,event); assert(!event[0x33]);
     g_feature_off[WF_RAIL] = g_feature_off[WF_PANEL] = 0;
     g_wb_actions_enabled = g_pl_hits.shown = g_wb_ncontrol = 0; g_wb_panel = 0;
-    rh_main_draw = saved_draw; rh_main_input = saved_input;
+    rh_main_draw = saved_draw; orig_hud_input = saved_input;
     fixture();
     puts("features off mid-match: stun icon, sounds, HQ, Space, native HUD and panel input pass");
 }
@@ -1309,18 +1345,20 @@ static void feature_off_checks(void)
 static void los_root_input_checks(void)
 {
     /* Click tracking must work with both replacement HUDs disabled. */
-    fixture(); g_los_overlay = 1; g_panel_redraw = g_rail_redraw = g_rh_input_ok = 0;
-    patch_begin("standalone LOS root input"); install_rail();
-    assert(g_patch_count == 1 && patch_commit() && g_rh_input_ok);
-    assert(*(u32 *)(RH_MAIN_VT+12) == (u32)rh_input_main);
-    rh_input_fn saved_input = rh_main_input;
-    rh_main_input = follow_native_input;
+    fixture();
+    patch_begin("HUD root"); install_hud_root();
+    assert(g_patch_count == 2 && patch_commit() && g_hud_root_ok);
+    assert(*(u32 *)(HUD_ROOT_VT+12) == (u32)hk_hud_input && *(u32 *)(HUD_ROOT_VT+8) == (u32)hk_hud_draw);
+    g_los_overlay = 1; g_panel_redraw = g_rail_redraw = 0;
+    handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);
+    ui_input_fn saved_input = orig_hud_input;
+    orig_hud_input = follow_native_input;
     g_los_battle = (void *)1;
     g_los_key_state = follow_held_key; g_los_controls = LOS_CONTROL_HELD | LOS_CONTROL_MESH;
     g_rh_visible = g_wb_actions_enabled = 0;
     u8 event[0x40] = {0};
     *(int *)(event+0x38) = 1;
-    rh_input_main(0,0,event);
+    hk_hud_input(0,0,event);
     assert(follow_native_calls == 1 && (los_controls_raw() & LOS_FOLLOW_CLICK));
     assert(los_controls_raw() & LOS_CONTROL_FOLLOW_MOUSE);
     /* Native UI consumption is observed after forwarding, with no event edits
@@ -1328,13 +1366,13 @@ static void los_root_input_checks(void)
      * press do not publish a left click. */
     g_los_controls = LOS_CONTROL_HELD | LOS_CONTROL_MESH;
     follow_native_consumed = 1;
-    rh_input_main(0,0,event);
+    hk_hud_input(0,0,event);
     assert(follow_native_calls == 2 && event[0x33] &&
            !(los_controls_raw() & (LOS_FOLLOW_CLICK | LOS_CONTROL_FOLLOW_MOUSE)));
-    *(int *)(event+0x38) = 2; rh_input_main(0,0,event);
-    *(int *)(event+0x38) = 0; *(int *)(event+0x3C) = 1; rh_input_main(0,0,event);
+    *(int *)(event+0x38) = 2; hk_hud_input(0,0,event);
+    *(int *)(event+0x38) = 0; *(int *)(event+0x3C) = 1; hk_hud_input(0,0,event);
     assert(follow_native_calls == 4 && !(los_controls_raw() & LOS_FOLLOW_CLICK));
-    g_los_controls = 0; rh_main_input = saved_input;
+    g_los_controls = 0; orig_hud_input = saved_input;
     fixture();
     puts("LOS root input: standalone hook, native forwarding, UI consumption and mouse transitions pass");
 }
@@ -1720,7 +1758,7 @@ static void selection_key_checks(void)
         for (u32 k = 0; k < 3; k++) *(u32 *)(engine[k]+0x10) = move[i].token;
         *(u32 *)(group+0x88) = move[i].order; group[OD_GROUP_OPTIONS+1] = move[i].fast;
         test_ms += SL_ORDERS_MS;
-        sl_order_hook();
+        sl_order_tick(0,0,0);
         sl_order_rec r;
         assert(record_get(&g_sl_orders,sl_key(0x13),&r));
         assert(sl_move_state(&r) == move[i].state);
@@ -1732,7 +1770,7 @@ static void selection_key_checks(void)
     /* a unit whose sim id went to another one is looked up again */
     assert(g_sl_link[2].shown == 0x13 && g_sl_link[2].sim == 0x23);
     sl_t_modules[ENGINE][0x23] = 0; *(u32 *)(engine[2]+8) = 0x25; sl_t_modules[ENGINE][0x25] = (u32)engine[2];
-    test_ms += SL_ORDERS_MS; sl_order_hook();
+    test_ms += SL_ORDERS_MS; sl_order_tick(0,0,0);
     assert(g_sl_link[2].sim == 0x25 && g_sl_link[0].sim == 0x21);
     puts("selection panel: a unit's order, followed or its stack's, becomes its movement icon");
     fixture();
@@ -1751,6 +1789,15 @@ static void patch_list_commit(void)
     }
 }
 
+/* Handlers that joined a chain behind another one: they write nothing of their own. */
+static void patch_list_links(void)
+{
+    for (u32 i = 0; i < g_link_total; i++) {
+        const wg_patch *p = &g_patches[g_links[i].patch];
+        if (g_links[i].owner != p->owner) printf("link|%s|%08X|%08X\n",g_links[i].owner,p->at,g_links[i].to);
+    }
+}
+
 static void patch_list(void)
 {
     static const struct { const char *name; int *flag; int off; u32 broken; } runs[] = {
@@ -1760,7 +1807,7 @@ static void patch_list(void)
         {"artillery off",&g_artillery,0,0}, {"panel off",&g_panel_redraw,0,0}, {"minimap off",&g_minimap_compass,0,0},
         {"objective names off",&g_zone_names,-1,0}, {"rail off",&g_rail_redraw,0,0},
         {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
-        {"los broken",0,0,0xBDE0D0}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
+        {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
         {"labels broken",0,0,0x11B5B8E}, {"minimap broken",0,0,0x1210100}, {"objective names broken",0,0,0xCBBA30},
         {"panel destructor broken",0,0,0x11D6C50},
     };
@@ -1784,11 +1831,12 @@ static void patch_list(void)
             list_patches = 1;
             printf("run|%s\n",runs[i].name);
             install_game_features();
+            patch_list_links();
             printf("state|income=%d airport=%d weapon_icons=%d los=%d orders=%d artillery=%d incoming=%d camera=%d panel=%d "
                    "panel_clicks=%d panel_dtor=%d minimap=%d rail=%d events=%d root_input=%d labels=%d selection=%d\n",
                    g_income_decimals != 0,g_countdown != 0,g_weapon_icons != 0,g_los_overlay != 0,g_orders != 0,
                    g_artillery != 0,g_in_ok != 0,g_view_camera_ok != 0,g_panel_redraw != 0,g_wb_actions_enabled != 0,
-                   g_panel_dtor_ok != 0,g_minimap_compass != 0,g_rail_redraw != 0,g_events_active != 0,g_rh_input_ok != 0,
+                   g_panel_dtor_ok != 0,g_minimap_compass != 0,g_rail_redraw != 0,g_events_active != 0,g_hud_root_ok != 0,
                    g_label_redesign != 0,g_selection != 0);
             fflush(stdout);
             _exit(0);
@@ -1808,13 +1856,23 @@ static void module_checks(void)
         assert(g_st_count == 62 && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names == 0 && !g_weapon_icons);
         for (u32 i = 1; i < WF_COUNT; i++) {
             assert(g_modules[i] && g_feature_name[i][0] && !(g_modules[i]->needs >> i));
-            assert(!g_modules[i]->needs || g_modules[i]->disable);
+            assert(!g_modules[i]->needs || g_modules[i]->on || g_modules[i]->disable);
+            assert(!(g_modules[i]->uses >> i));
+            for (u32 j = 1; j < i; j++) if (g_modules[i]->service) assert(g_modules[j]->service);
             for (u32 j = 1; j < i; j++) assert(strcmp(g_feature_name[i],g_feature_name[j]));
         }
         g_events_active = 1;
         feature_disable(WF_ORDERS); assert(!g_orders && g_los_overlay && g_artillery);
         g_orders = 1;
-        feature_disable(WF_LOS); assert(!g_los_overlay && !g_orders && !g_artillery && g_rail_redraw && g_events_active);
+        feature_disable(WF_LOS); assert(!g_los_overlay && g_orders && g_artillery && g_rail_redraw && g_events_active);
+        feature_disable(WF_WORLD); assert(!g_orders && !g_artillery && g_rail_redraw);
+        /* Services: only for what is on, and through one another. */
+        g_orders = 1;
+        u32 wanted = modules_wanted();
+        assert((wanted & (WG_NEEDS(WORLD)|WG_NEEDS(CAMERA)|WG_NEEDS(HUD))) == (WG_NEEDS(WORLD)|WG_NEEDS(CAMERA)|WG_NEEDS(HUD)));
+        g_orders = g_selection = 0; assert(!(modules_wanted() & (WG_NEEDS(WORLD)|WG_NEEDS(CAMERA))));
+        g_panel_redraw = g_rail_redraw = 0; assert(!(modules_wanted() & WG_NEEDS(HUD)));
+        g_panel_redraw = g_rail_redraw = 1;
         feature_disable(WF_RAIL); assert(!g_rail_redraw && !g_events_active && !g_events_enabled && g_panel_redraw);
         feature_disable(WF_NONE); feature_disable(WF_COUNT);
         _exit(0);
@@ -1831,7 +1889,7 @@ int main(int argc, char **argv)
                 MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0) == (void *)WG_IMAGE_BASE);
     if (argc > 1 && !strcmp(argv[1],"patches")) { patch_list(); return 0; }
     module_checks(); image_checks(); patch_checks(); registry_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
-    panel_destroy_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
+    panel_destroy_checks(); handler_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
     panel_damage_snapshot_checks(); income_checks(); rail_editor_focus_checks(); los_root_input_checks();
     panel_texture_dependency_checks(); options_page_checks(); selection_checks(); selection_view_checks(); selection_key_checks(); zone_name_checks(); feature_off_checks();
     puts("startup: image rejection, atomic patches, rollback, feature dependencies and all panel destructor paths pass");

@@ -1,6 +1,6 @@
 /* Selected-unit panel input.
  *
- * Weapon/supply cells use root input (rail.h), after native modal handling. Bind directly to ready components
+ * Weapon/supply cells use root input (hud_root.h), after native modal handling. Bind directly to ready components
  * in P+0x124, not to the undrawn widget tree. Native child visibility, layout, clickable state and input routing
  * are unnecessary for these controls. A press/release on the same live cell flips B+0xF8 through 0x118C960 and
  * calls 0x11DCF00 on W+0xB0 with !checked, exactly as 0x11F5110 does. The native listener owns pending updates,
@@ -384,6 +384,10 @@ static void install_panel_input(void)
         return;
     }
     hook_slot_replace(PANEL_VTABLE + 12, 0x010C5290, (void *)hk_panel_input, &WbChildrenInput);
+    if (!g_hud_root_ok) {   /* the cells would be dead, and let the click through to the battlefield */
+        log_s("dui: panel clicks disabled (no HUD root hook)\n"); return;
+    }
+    handler_add(WH_HUD_INPUT,WF_PANEL,HUD_INPUT_PANEL,(void *)wb_controls_input);
     g_wb_actions_enabled = 1;
     log_s("dui: panel clicks v2: weapon/supply cells use root input and native actions\n");
 }

@@ -25,6 +25,7 @@ extern int pipe(int *);
 #define WG_FUZZ_PROBE
 static int mapped_ptr(const void *p, u32 n);
 static int probe_copy(void *dst, const void *src, u32 n);
+static int probe_readable(const void *p, u32 n) { return mapped_ptr(p,n); }
 static u8 *alliance_ptr;
 #define AR_ALLIANCE ((u8 *const *)&alliance_ptr)
 #define main orders_regression_main

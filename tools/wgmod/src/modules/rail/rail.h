@@ -7,15 +7,14 @@
 #define WGMOD_RAIL_H
 
 #include "rail_layout.h"
+#include "lib/hud_root.h"
+#include "lib/camera_follow.h"   /* MM_VT */
 
-#define RH_MAIN_VT    0x01A024D8u
 #define RH_SCORE_VT   0x01A00D70u
 #define RH_FLARE_VT   0x01A00514u
 #define RH_SPEED_VT   0x01A02BC0u
-#define RH_MINIMAP_VT 0x01A02AF8u
 #define RH_ORDER_VT   0x019FFEECu
 #define RH_CHILDREN ((fn_panel_draw)0x010C4B90)
-typedef void (THISCALL *rh_input_fn)(void *, void *, u8 *);
 typedef void (THISCALL *rh_marker_fn)(void *, void *, int);
 typedef void (THISCALL *rh_speed_fn)(void *, void *, int, void *);
 typedef void (THISCALL *rh_rect_fn)(void *, const float *);
@@ -24,10 +23,9 @@ typedef void (THISCALL *rh_rect_fn)(void *, const float *);
 #define RH_FLARE_STATE ((fn_void_int)0x011DE2A0) /* SetState(flare, 0..3 marker / 4 none) */
 #define RH_RELEASE_FOCUS ((fn_void)0x010C1D00) /* Release(node): clear request, ask its owner to drop it */
 static fn_panel_draw rh_main_draw = (fn_panel_draw)0x011FA310;
-static rh_input_fn rh_main_input = (rh_input_fn)0x010D4F00;
 static fn_dtor rh_main_dtor = (fn_dtor)0x011EBA30;
-static rh_input_fn rh_score_input = (rh_input_fn)0x010C5290, rh_flare_input = (rh_input_fn)0x011D0D00,
-                   rh_speed_input = (rh_input_fn)0x010D4F00;
+static ui_input_fn rh_score_input = (ui_input_fn)0x010C5290, rh_flare_input = (ui_input_fn)0x011D0D00,
+                   rh_speed_input = (ui_input_fn)0x010D4F00;
 static u8 *g_rh_root, *g_rh_score, *g_rh_flare, *g_rh_speed, *g_rh_minimap, *g_rh_orders;
 static int g_rh_replacing, g_rh_visible, g_rh_open, g_rh_pressed, g_rh_hover, g_rh_custom_placing, g_rh_timer_view;
 static int g_rh_los_open;   /* the LoS tool was open on the last frame */
@@ -143,7 +141,7 @@ static void rh_find(u8 *w, int depth, int visible)
         if (vt == RH_SCORE_VT) g_rh_score = w;
         if (vt == RH_FLARE_VT) g_rh_flare = w;
         if (vt == RH_SPEED_VT) g_rh_speed = w;
-        if (vt == RH_MINIMAP_VT) g_rh_minimap = w;
+        if (vt == MM_VT) g_rh_minimap = w;
         if (vt == RH_ORDER_VT) g_rh_orders = w;
     }
     if (!rh_container(w)) return;
@@ -372,8 +370,6 @@ static void rh_reset(void)
     los_controls_end();   /* keeps the choice */
 }
 
-static void view_follow_minimap(u8 *w); /* minimap.h */
-
 /* What one frame's steps hand each other, around the native draw between them. In memory, as a guarded step can be
  * left from the middle. done: the rail is drawn. edit: the message editor to draw over it, moved to `to` first if move. */
 static struct { void *drawer; const float *screen; float top, bottom, scale; rh_layout previous;
@@ -383,17 +379,13 @@ static struct { void *drawer; const float *screen; float top, bottom, scale; rh_
 static void rh_draw_before(void *root, void *ctx)
 {
     if (g_rh_root != root) { rh_reset(); g_rh_root = root; }
-    camera_follow();
     g_rh_visible = 0; g_rh_nodes = 0;
     g_rh_score = g_rh_flare = g_rh_speed = g_rh_minimap = g_rh_orders = 0;
     rh_find(root,0,1);
-    /* Without the compass hook the rail is the minimap's only reader; with it this repeats the same value. */
-    if (g_rh_minimap) view_follow_minimap(g_rh_minimap);
     u8 *visual = rh_widget(g_rh_score,RH_SCORE_VT,0xC4) ? *(u8 **)(g_rh_score+0xC0) : 0;
     float s;
     g_rh_frame.drawer = pd_drawer(rh_widget(visual,0x1A00DCC,0xB4) ? *(u8 **)(visual+0xB0) : 0,&s,0);
     const float *screen = (const float *)((u8 *)root+0x14);
-    view_set_screen(screen[2]-screen[0],screen[3]-screen[1]);
     float top = g_rh_minimap ? ((float *)(g_rh_minimap+0x14))[3]+6*s
                             : g_rh_score ? ((float *)(g_rh_score+0x14))[1] : 0;
     float bottom = g_rh_orders ? ((float *)(g_rh_orders+0x14))[1]-6*s : screen[3]-190*s;
@@ -523,20 +515,11 @@ static void rh_action(int action)
     }
 }
 
-static int g_rh_input_ok;   /* the root input hook is in: the bottom panel's weapon cells and hover depend on it */
-/* The bottom panel's share of the root input. Guarded apart from the rail: the panel must keep it with the rail off. */
-static void rh_input_panel(void *root, void *input, u8 *event)
+/* After native modal windows and the message editor had first refusal. The old score/speed/flare targets are suppressed
+ * below; our area is consumed here, before the outer battlefield input layer. */
+static void rh_hud_input(void *root, void *input, u8 *event)
 {
-    wb_controls_input(root,input,event);
-    if (readable(event,0x40)) {
-        /* for hover highlights; a modal window blocks them */
-        g_ui_mouse[0] = *(float *)(event+0x20); g_ui_mouse[1] = *(float *)(event+0x24);
-        g_ui_mouse_ok = !event[0x2C];
-    }
-}
-
-static void rh_input_ours(void *root, u8 *event)
-{
+    (void)input;
     if (g_rh_visible && root == g_rh_root && ui_fresh(g_rh_tick,g_rh_drawn_events) && readable(event,0x40)) {
         u32 owner = *(u32 *)(event+0x34);
         int blocked = event[0x2C] || ((event[0x33] || owner) && owner != 2);
@@ -568,27 +551,6 @@ static void rh_input_ours(void *root, u8 *event)
     } else { g_rh_pressed = g_rh_hover = 0; g_rh_event_press = 0; }
 }
 
-static void rh_follow_click(u8 *event)
-{
-    if (readable(event,0x40))
-        los_follow_click(*(int *)(event+0x38),event[0x2C] ||
-            ((event[0x33] || *(u32 *)(event+0x34)) && *(u32 *)(event+0x34) != 2));
-}
-
-static void THISCALL rh_input_main(void *root, void *input, u8 *event)
-{
-    /* Give native modal windows and the message editor first refusal. The old
-     * score/speed/flare targets are suppressed below; consume our area before
-     * returning to the outer battlefield input layer. */
-    g_ui_events++;
-    rh_main_input(root,input,event);
-    WG_GUARD(WF_PANEL) { rh_input_panel(root,input,event); }
-    WG_GUARD(WF_RAIL) { rh_input_ours(root,event); }
-    /* Let native widgets, the panel and our rail act first: a press any of them
-     * consumed is passed as over_ui, which LoS tracking ignores. */
-    WG_GUARD(WF_LOS) { rh_follow_click(event); }
-}
-
 /* The invisible old widgets must not retain their old mouse targets. The native
  * flare hotkey listener is separate, and still operates normally. */
 static void THISCALL rh_input_score(void *w, void *input, u8 *event)
@@ -605,7 +567,7 @@ static void THISCALL rh_input_flare(void *w, void *input, u8 *event)
 {
     if (g_rh_visible && w == g_rh_flare) {
         u8 *edit = rh_editor();
-        if (edit) ((rh_input_fn)(*(void ***)edit)[3])(edit,input,event);
+        if (edit) ((ui_input_fn)(*(void ***)edit)[3])(edit,input,event);
         return;
     }
     rh_flare_input(w,input,event);
@@ -618,9 +580,8 @@ static void *THISCALL rh_destroy_main(void *root, int flags)
 
 static void install_rail(void)
 {
-    /* Root input also feeds panel hover and LoS tracking, even without a HUD redraw. */
     if (!g_rail_redraw && !WG_FEATURE_OFF(WF_RAIL)) log_s("dui: right HUD off in dui.ini\n");
-    if (!g_rail_redraw && !g_panel_redraw && !g_los_overlay) return;
+    if (!g_rail_redraw) return;
     /* Hash whole reader/input routines as well as the three call sites before any
      * patch. Shared rendering is guarded by install_panel_redraw's renderer checks. */
     static const wg_fingerprint guards[] = {
@@ -705,14 +666,12 @@ static void install_rail(void)
         {0x1A00DBC,0xC,0x33209152u},
     };
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: right HUD disabled (build/layout fingerprint mismatch)\n"); return;
+        log_s("dui: right HUD disabled (build/layout fingerprint mismatch)\n"); g_rail_redraw = 0; return;
     }
-    hook_slot(RH_MAIN_VT+12,0x10D4F00,(void *)rh_input_main,&rh_main_input);
-    g_rh_input_ok = 1;
-    if (!g_rail_redraw) { log_s("dui: root input enabled for panel hover / LOS tracking\n"); return; }
+    handler_add(WH_HUD_INPUT,WF_RAIL,HUD_INPUT_RAIL,(void *)rh_hud_input);
     install_events();
-    hook_slot(RH_MAIN_VT+8,0x11FA310,(void *)rh_draw_main,&rh_main_draw);
-    hook_slot(RH_MAIN_VT,0x11EBA30,(void *)rh_destroy_main,&rh_main_dtor);
+    hook_slot(HUD_ROOT_VT+8,0x11FA310,(void *)rh_draw_main,&rh_main_draw);
+    hook_slot(HUD_ROOT_VT,0x11EBA30,(void *)rh_destroy_main,&rh_main_dtor);
     hook_slot_replace(RH_SCORE_VT+12,0x10C5290,(void *)rh_input_score,&rh_score_input);
     hook_slot_replace(RH_FLARE_VT+12,0x11D0D00,(void *)rh_input_flare,&rh_flare_input);
     hook_slot_replace(RH_SPEED_VT+12,0x10D4F00,(void *)rh_input_speed,&rh_speed_input);

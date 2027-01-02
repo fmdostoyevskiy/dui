@@ -4,15 +4,11 @@
 #define WGMOD_LOS_H
 
 typedef short (WINAPI *fn_key_state)(int);
-typedef void (THISCALL *fn_cursor_feedback)(void *, u32, void *, void *, int);
-typedef u32 (THISCALL *fn_cursor_input)(void *, const float *, void *, void *, int, int);
 typedef struct {
     u32 id, spatial, spatial_kind;
     int has_position;
     float position[3], eye[3];
 } los_unit;
-static fn_cursor_feedback orig_cursor_feedback;
-static fn_cursor_input orig_cursor_input;
 static fn_key_state g_los_key_state;
 /* Reserved identity for a value-only cursor observer; never used for module lookup. */
 #define LOS_CURSOR_ID 0xFFFFFFFEu
@@ -26,6 +22,8 @@ enum { LOS_MODE_NONE, LOS_MODE_SPOTTING, LOS_MODE_EXPOSURE };
 #include "lib/timing.h"
 #include "lib/world.h"
 #include "lib/world_draw.h"
+#include "lib/battlefield.h"
+#include "lib/hud_root.h"
 #include "los_battle.h"
 /* Left Alt (VK_LMENU) only. Right Alt is deliberately not read: generic
  * VK_MENU would include it, and AltGr reports as right Alt on some layouts. */
@@ -115,9 +113,7 @@ static int los_input_active(void)
 enum {
     LOS_DIAG_CURSOR, LOS_DIAG_ALT, LOS_DIAG_INACTIVE, LOS_DIAG_SELECTION,
     LOS_DIAG_SELECTED, LOS_DIAG_QUERY, LOS_DIAG_RING, LOS_DIAG_PUBLISHED,
-    LOS_DIAG_PROXY, LOS_DIAG_MANAGER, LOS_DIAG_RESOURCE, LOS_DIAG_TASK,
-    LOS_DIAG_TASK_FAILED, LOS_DIAG_RENDER, LOS_DIAG_RENDER_ALT,
-    LOS_DIAG_BATCH, LOS_DIAG_FRAME, LOS_DIAG_EMPTY, LOS_DIAG_SUBMITTED,
+    LOS_DIAG_RENDER_ALT, LOS_DIAG_FRAME, LOS_DIAG_EMPTY, LOS_DIAG_SUBMITTED,
     LOS_DIAG_ALLOCATION, LOS_DIAG_IDENTIFICATION, LOS_DIAG_WATCH, LOS_DIAG_NO_OPTICS,
     LOS_DIAG_INPUT, LOS_DIAG_CURSOR_OBSERVER
 };
@@ -187,78 +183,76 @@ static void los_feedback_update(void *cursor, void *position)
         los_update(cursor,count != 1 || los_controls_raw() & LOS_CONTROL_FOLLOW_MOUSE ? c+0x0C : position);
 }
 
-static void THISCALL hk_cursor_feedback(void *cursor, u32 event, void *order, void *position, int flag)
+/* World tick: produce once for either observer, after the under-mouse list is refreshed. Selected feedback can carry a
+ * unit/order position instead of mouse XYZ. */
+static void los_tick(void *cursor, void *position, int feedback)
 {
-    if (g_los_overlay) los_log_once(LOS_DIAG_CURSOR,"dui: LOS cursor callback reached\n");
-    /* Reentrant/competing calls forward normally and never touch the producer. */
-    if (!g_los_overlay || !__sync_bool_compare_and_swap(&g_los_overlay_worker,0,1)) {
-        orig_cursor_feedback(cursor,event,order,position,flag); return;
+    if (!g_los_overlay) return;
+    if (feedback) {
+        los_log_once(LOS_DIAG_CURSOR,"dui: LOS cursor callback reached\n");
+        los_feedback_update(cursor,position);
+    } else {
+        los_log_once(LOS_DIAG_INPUT,"dui: LOS shared cursor input reached\n");
+        los_update(cursor,(const float *)((u8 *)cursor+0x0C));
     }
-    orig_cursor_feedback(cursor,event,order,position,flag);
-    WG_GUARD(WF_LOS) { los_feedback_update(cursor,position); los_mesh_check(); los_check_run(); }
-    od_update(cursor);   /* guards its own steps */
-    __sync_lock_release(&g_los_overlay_worker);
+    los_mesh_check(); los_check_run();
 }
 
-static u32 THISCALL hk_cursor_input(void *cursor, const float *position, void *units,
-                                   void *targets, int flag, int feedback)
+static int los_shown(void)
 {
-    int worker = g_los_overlay && __sync_bool_compare_and_swap(&g_los_overlay_worker,0,1);
-    u32 result = orig_cursor_input(cursor,position,units,targets,flag,feedback);
-    if (!worker) return result;
-    los_log_once(LOS_DIAG_INPUT,"dui: LOS shared cursor input reached\n");
-    /* BE00B9..BE00D4 dispatches empty input through vtable+38 instead of
-     * vtable+34, bypassing BE0130 and therefore BDE0D0. The shared input
-     * has already copied/clamped the mouse's world XYZ into cursor+0C. */
-    /* Produce once for either observer, after the under-mouse list is refreshed.
-     * Selected feedback can carry a unit/order position instead of mouse XYZ. */
-    WG_GUARD(WF_LOS) { los_update(cursor,(const float *)((u8 *)cursor+0x0C)); los_mesh_check(); los_check_run(); }
-    od_update(cursor);   /* guards its own steps */
-    __sync_lock_release(&g_los_overlay_worker);
-    return result;
+    if (!g_los_overlay || !los_input_active()) return 0;
+    los_log_once(LOS_DIAG_RENDER_ALT,"dui: LOS Alt detected on render thread\n");
+    return 1;
+}
+static void los_draw_overlay(void *batch) { if (los_shown()) los_render_overlay(batch); }
+static void los_draw_extras(void *batch) { if (los_shown()) los_render_extras(batch); }
+
+/* Native widgets, the panel and the rail act first: a press any of them consumed is over the UI, which tracking ignores. */
+static void los_hud_input(void *root, void *input, u8 *event)
+{
+    (void)root; (void)input;
+    if (readable(event,0x40))
+        los_follow_click(*(int *)(event+0x38),event[0x2C] ||
+            ((event[0x33] || *(u32 *)(event+0x34)) && *(u32 *)(event+0x34) != 2));
+}
+
+static void los_listen(void)
+{
+    handler_add(WH_WORLD_TICK,WF_LOS,WORLD_TICK_LOS,(void *)los_tick);
+    handler_add(WH_WORLD_DRAW,WF_LOS,WORLD_DRAW_LOS,(void *)los_draw_overlay);
+    handler_add(WH_WORLD_DRAW,WF_LOS,WORLD_DRAW_LOS,(void *)los_draw_extras);
 }
 
 static void install_los(void)
 {
     if (!g_los_overlay) {
         if (!WG_FEATURE_OFF(WF_LOS)) log_s("dui: LOS off in dui.ini\n");
-        if (g_orders) { g_orders = 0; log_s("dui: orders off (they need the LoS hooks: [los] enabled=1)\n"); }
         return;
     }
     /* Guard the recovered game layouts and every query/task entry before hooking. */
     static const wg_fingerprint guards[] = {
-        {0xB3B860,0x743,0x7B5BE5AAu}, {0xBDE0D0,0x24D,0x70079FADu},
-        /* Shared input: raw world XYZ storage and empty-selection dispatch. */
-        {0xBDFEF0,0x240,0x2C5CD5D0u},
-        /* Selected-unit feedback caller: world XYZ is the third argument. */
-        {0xBE0787,0x19,0xC23BBCB0u},
-        {0xB91FC2,0x10,0xF02D4954u}, {0xBD7607,0x20,0x3286B4CAu},
+        {0xB3B860,0x743,0x7B5BE5AAu},
         {0xBAF300,0x19A,0x76DE387Du}, {0xBAF220,0xCB,0x326B7FCFu},
         {0xBA9DF0,0x34,0x4736A88Bu}, {0xBB0DCE,0x1C,0x1693863Du},
         {0x70AC20,0x4,0xA0F7EE44u}, {0xBD5A40,0x26,0x82B5D782u},
         {0xBA9AE0,0x8A,0x8F97A0B5u}, {0xBA6C60,0x300,0x523E6356u},
         {0x11E0339,0x26,0x2150027Eu},
         {0xCAAAD0,0x2DE,0x4F67E7D4u}, {0xB91654,0x10,0xEBE92D0Cu},
-        {0xB97A20,0x8F,0xBA5104CCu}, {0xBAED80,0xD1,0x399755F7u},
-        {0xBAEE60,0xB1,0x59A30DFEu}, {0x1308E30,0x2D9,0xAF79F7A2u},
+        {0xB97A20,0x8F,0xBA5104CCu},
+        {0xBAEE60,0xB1,0x59A30DFEu},
         {0xA72D10,0x35,0x7AE3EA01u}, {0xBB12B0,0x120,0x1E75EBF0u},
         {0xA7F590,0x40,0x8576C479u}, {0xAEDCB0,0x7C2,0x16C7E228u},
         {0xAB06F0,0x30,0xE00065C6u}, {0xAAC940,0x40,0xE8E45290u},
         {0xAB01E0,0x6A,0xEE2A4529u}, {0xAEAE70,0x40,0x91E63871u},
         {0xAEBC20,0x3F,0x4C4C3E69u}, {0x528B40,0x30,0x295C7185u},
         {0x52B2D0,0x20,0xB744D952u}, {0x52B230,0x30,0x78B8D4B4u},
-        {0x130AA30,0x1AB,0x00B144DDu}, {0x1305750,0xFD,0x3714CD2Bu},
-        {0x1308160,0x20E,0x2F8D8EC7u}, {0x588D00,0x40,0x2C7A2E40u},
-        {0x58D630,0x40,0xDE56FAF9u}, {0x1305390,0x34,0x9A6AB12Au},
-        {0x58E490,0x49,0x45A7C8F6u},
         /* Garrison firing positions, LinkToDistrict layout and vector cleanup. */
         {0xB3A080,0x311,0x5308B5E2u}, {0xC824B0,0x270,0x7E9D611Eu},
         {0xB388F0,0x80,0x97E4B178u}, {0xC80627,0xF,0x0C6EB355u},
         {0xC85A00,0x8,0x91473025u},
-        {0x1304F50,0x24,0x0A4313E8u}, {0x1304F80,0x40,0xE893B81Au},
         /* Cached world: how heights are clamped and looked up, the pages of terrain triangles (acquire, unpack, release),
          * the zone map and its layout, and every step of the sight walk los_tracer.h repeats. */
-        {0x6B2930,0x56,0x8B1DD760u}, {0x53DD70,0x18,0xB68F2640u}, {0xF99FD0,0x2F,0xA6B3EE9Du},
+        {0x53DD70,0x18,0xB68F2640u}, {0xF99FD0,0x2F,0xA6B3EE9Du},
         {0x690560,0xC1,0x56CC4DC0u}, {0x691000,0x11D,0x5E1EA7C5u}, {0x690C40,0x20A,0x87A855D7u},
         {0x68FB10,0x2D0,0x59B6E68Au}, {0x68FDE0,0x5C,0x373BB07Eu}, {0x68F510,0x10,0xE8B446DEu},
         {0x68F883,0xA5,0x0B9A5088u}, {0x19E1E40,0x4,0x946BB1F1u},
@@ -312,18 +306,9 @@ static void install_los(void)
     }
 
     g_los_key_state = los_game_key_state;
-    if (!QueryPerformanceFrequency(&g_los_frequency) || g_los_frequency <= 0) {
-        log_s("dui: LOS disabled (timer unavailable)\n");
-        g_los_overlay = 0; return;
-    }
-    static const u8 prologue[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
-    hook(0xBDE0D0,prologue,5,(void *)hk_cursor_feedback,&orig_cursor_feedback);
-    if (!orig_cursor_feedback) { g_los_overlay = 0; return; }
-    hook(0xBDFEF0,prologue,5,(void *)hk_cursor_input,&orig_cursor_input);
-    if (!orig_cursor_input) { g_los_overlay = 0; return; }
     if (!install_los_battle()) { g_los_overlay = 0; return; }
-    install_los_render_task();
-    install_orders();
+    los_listen();
+    handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);
     if (g_los_overlay) {
         log_s("dui: LOS enabled; hold left Alt or double-tap it to latch (rail SLT/OPT/WPN/FA/MESH); cursor or selected unit\n");
         log_s("dui: LOS reads left Alt from the game's key table (no Windows key polling)\n");

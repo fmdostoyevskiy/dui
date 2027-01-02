@@ -37,6 +37,9 @@ for line in subprocess.check_output([binary, 'patches'], text=True, cwd=root).sp
     elif kind == 'patch':
         name, at, raw = rest.split('|')
         runs[-1][1].append(f'{name}: {at} {describe(int(at, 16), raw)}')
+    elif kind == 'link':
+        name, at, to = rest.split('|')
+        runs[-1][1].append(f'{name}: {at} also -> {symbols[int(to, 16)]}')
     elif kind == 'state':
         runs[-1][1].append(f'state: {rest}')
 assert len(runs) > 1

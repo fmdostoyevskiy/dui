@@ -70,9 +70,8 @@ static int view_eye_from_matrix(const float *m, float *eye)
     return 1;
 }
 
-/* The same snapshot's world-to-clip matrix, and the HUD root's size in pixels (rail.h; without the
- * rail camera.h's), so the render thread can
- * tell how big a ground caption shows on screen (artillery.h). A torn copy mixes two nearby frames' matrices: a
+/* The same snapshot's world-to-clip matrix, and the HUD root's size in pixels (camera_follow.h),
+ * so the render thread can tell how big a ground caption shows on screen (artillery.h). A torn copy mixes two nearby frames' matrices: a
  * caption may pick its neighbouring font size for one frame. */
 static volatile float g_view_clip[16], g_view_screen[2];
 

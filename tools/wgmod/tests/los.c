@@ -36,6 +36,7 @@ static int heap_ptr(const void *p) { return (u32)p >= 0x10000; }
 static const void *image_table;
 static int mapped_ptr(const void *p, u32 n) { (void)n; return heap_ptr(p) && p != image_table; }
 static int probe_copy(void *dst, const void *src, u32 n) { if (!heap_ptr(src)) return 0; memcpy(dst,src,n); return 1; }
+static int probe_readable(const void *p, u32 n) { (void)n; return heap_ptr(p); }
 static u32 WINAPI GetTickCount(void) { return tick; }
 static BOOL WINAPI QueryPerformanceCounter(long long *out) { *out=counter; counter+=counter_step; return 1; }
 static BOOL WINAPI QueryPerformanceFrequency(long long *out) { *out=1000000; return 1; }
@@ -1052,7 +1053,7 @@ static void dispatch_task(void *task)
     u32 i = task_index(task);
     if (!tasks_pending[i]) return;
     tasks_pending[i] = 0; task_callbacks++;
-    los_overlay_task_render(task);
+    battlefield_task_render(task);
 }
 static void *THISCALL task_destroy(void *task,u32 flags)
 { CHECK(task && flags == 1); tasks_pending[task_index(task)] = 0; tasks_removed++; return task; }
@@ -2313,7 +2314,7 @@ static void check_cursor_and_mesh(void)
     CHECK(!g_los_sweep_garrison.count && snapshot_calls == snapshots);
     /* A competing producer still forwards native input and preserves its result. */
     u32 sequence = g_los_overlay_work.header.sequence;
-    g_los_overlay_worker = 1; input_cursor(0); g_los_overlay_worker = 0;
+    g_world_tick_busy = 1; input_cursor(0); g_world_tick_busy = 0;
     CHECK(cursor_inputs == 2 && g_los_overlay_work.header.sequence == sequence && g_los_authorized_id == LOS_CURSOR_ID);
     CHECK(!g_los_overlay_work.header.detection.count);
     for (u32 i = 0; i < 30 && !g_los_overlay_work.header.complete; i++) { tick += 16; input_cursor(position); }
@@ -4167,6 +4168,7 @@ static int los_test_main(void)
     *(float *)(shooter_spatial+0x38) = terrain_z(0,0);
     /* Normal cursor, no game LOS call, no target object, and continuous movement. */
     orig_cursor_feedback = normal_cursor; cursor[0x70] = 1;
+    los_listen(); g_battlefield_ok = 1;
     static u32 selected_data[1]; selected_data[0] = (u32)shooter;
     *(u32 *)(selection+0x2C) = (u32)selected_data; *(u32 *)(selection+0x30) = 1;
     los_overlay_clear(); g_los_motion_id = 0xFFFFFFFFu;
@@ -4230,7 +4232,7 @@ static int los_test_main(void)
     CHECK(hk_los_proxy_destroy(proxy,5) == proxy && proxy_destroys == 1 && tasks_removed == 1);
     dispatch_task(tasks[0]); CHECK(task_callbacks == 5 && !tasks_pending[0]);
     hk_los_proxy_update(proxy); CHECK(tasks_registered == 2); hk_los_proxy_destroy(proxy,5);
-    CHECK(tasks_removed == 2 && !g_los_overlay_worker && !g_los_overlay_render_busy);
+    CHECK(tasks_removed == 2 && !g_world_tick_busy && !g_los_overlay_render_busy);
     check_whole_level_refinement();
     check_mesh_reduction();
     /* Stock tactical conversion and radius still use live optics. */

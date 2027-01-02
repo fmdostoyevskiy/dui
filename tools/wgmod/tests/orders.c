@@ -25,6 +25,7 @@ static int heap_ptr(const void *p) { return (u32)p >= 0x10000; }
 #ifndef WG_FUZZ_PROBE   /* tests/fuzz-orders.c supplies probes that really test whether memory is readable */
 static int mapped_ptr(const void *p, u32 n) { (void)n; return heap_ptr(p); }
 static int probe_copy(void *dst, const void *src, u32 n) { if (!heap_ptr(src)) return 0; memcpy(dst,src,n); return 1; }
+static int probe_readable(const void *p, u32 n) { (void)n; return heap_ptr(p); }
 #endif
 static u32 WINAPI GetTickCount(void) { return tick; }
 static BOOL WINAPI QueryPerformanceCounter(long long *out) { *out=counter++; return 1; }
@@ -56,6 +57,7 @@ static u32 g_orders_always_opacity = 100;
 static const u8 *g_ar_test_clock;
 #define AR_SIM_CLOCK (&g_ar_test_clock)
 #include "modules/los/los.h"
+#include "modules/orders/orders.h"
 extern int puts(const char *);
 extern int printf(const char *,...);
 #define CHECK(c) do { if (!(c) && !failed) { failed=__LINE__; printf("Failed line %d: %s\n",__LINE__,#c); } } while(0)
@@ -248,7 +250,7 @@ static void setup(void)
     set_selection(1,(u32)units[0],0);
 }
 
-static void refresh(void) { tick += OD_PERIOD_MS; od_update(cursor); }
+static void refresh(void) { tick += OD_PERIOD_MS; od_update(cursor,0,0); }
 
 static const od_frame *published(void) { return &g_od_published; }
 
@@ -1173,7 +1175,7 @@ static int orders_test_main(void)
         for (u32 ms = 0; ms < 1400; ms++) {
             tick++; counter = (counter/1000+1)*1000;
             if (ms%66 == 0 && ms < 1000) { at[0] += speed; enemy[1] += speed; at[2] = terrain(at[0],at[1]); }
-            if (ms%7 == 0) od_update(cursor);
+            if (ms%7 == 0) od_update(cursor,0,0);
             if (ms%5) continue;
             render();
             const od_frame *shown = &g_od_render;
@@ -1201,7 +1203,7 @@ static int orders_test_main(void)
         /* A helicopter: the line starts at it, comes down all the way, never under the ground, and ends on it. */
         *(u32 *)(spatial[0]+0xE4) = 4;
         memcpy(at,keep,8); at[2] = terrain(at[0],at[1])+40;
-        for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; od_update(cursor); }
+        for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; od_update(cursor,0,0); }
         render(); submitted_vertices = 0; g_od_pull = 0; los_ribbon_begin(batch,1);
         CHECK(g_od_render.strip[0].air && !g_od_render.strip[2].air && od_draw_strip(&g_od_render,&g_od_render.strip[0]) && los_soft_flush());
         CHECK(los_close(submitted[0].position[2],at[2]+26,.01f) && los_close((submitted[0].position[0]+submitted[1].position[0])*.5f,at[0],.01f));

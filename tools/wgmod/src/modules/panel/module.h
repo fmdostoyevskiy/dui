@@ -11,10 +11,7 @@ static void panel_installed(int ok)
     log_s("dui: panel clicks disabled (no panel destructor hook)\n");
 }
 
-static void panel_disable(void) { g_panel_redraw = 0; }
-
 static const wg_module module_panel = {
-    .config = panel_config, .rows = panel_rows, .row_count = sizeof panel_rows/sizeof panel_rows[0],
-    .install = install_panel_redraw, .installed = panel_installed,
-    .disable = panel_disable,
+    .config = panel_config, .rows = panel_rows, .row_count = sizeof panel_rows/sizeof panel_rows[0], .on = &g_panel_redraw,
+    .install = install_panel_redraw, .installed = panel_installed, .uses = WG_NEEDS(HUD),
 };

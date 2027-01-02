@@ -8,6 +8,7 @@ static __unused_stub int hook_replace(u32 at, const u8 *expect, u32 n, void *to,
 static __unused_stub int hook_slot(u32 at, u32 native, void *to, void *next)
 { (void)at; (void)native; (void)to; (void)next; return 0; }
 static __unused_stub int hook_slot_replace(u32 at, u32 native, void *to, void *next) { return hook_slot(at,native,to,next); }
+static __unused_stub void patch_refuse(void) {}
 static __unused_stub int hook_room(u32 n) { (void)n; return 0; }
 static __unused_stub void patch_bytes(u32 at, const u8 *bytes, u32 n) { (void)at; (void)bytes; (void)n; }
 static __unused_stub void patch_u32(u32 at, u32 value) { (void)at; (void)value; }

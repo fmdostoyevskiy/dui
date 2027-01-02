@@ -55,7 +55,7 @@ typedef struct {
     los_soft_ground ground[LOS_SOFT_BLOCKS*LOS_SOFT_BLOCKS];
 } los_overlay_frame;
 static los_overlay_frame g_los_overlay_work, g_los_overlay_published;
-static volatile u32 g_los_overlay_worker, g_los_overlay_exchange;
+static volatile u32 g_los_overlay_exchange;
 static u32 g_los_overlay_sequence, g_los_overlay_publish_tick, g_los_overlay_done_tick;
 static u32 g_los_overlay_failures;
 static u32 g_los_overlay_last_query_tick;

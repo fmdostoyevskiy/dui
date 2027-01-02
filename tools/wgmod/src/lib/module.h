@@ -44,10 +44,13 @@ typedef struct {
 typedef struct {
     void (*config)(const char *ini);     /* reads its settings; before anything is installed */
     const st_row *rows; u32 row_count;   /* its settings on the options page */
+    int *on;                             /* its switch; 0 for one without */
     void (*install)(void);               /* stages its hooks and patches, or none when it is off (patch.h) */
     void (*installed)(int ok);           /* after that transaction; ok 0: it was rolled back and the module disabled */
-    void (*disable)(void);               /* clears its switch: from now on its hooks only forward to the game */
+    void (*disable)(void);               /* more to clear than the switch: from now on its hooks only forward to the game */
     u32 needs;                           /* WG_NEEDS(..): the modules that take this one along when they are disabled */
+    u32 uses;                            /* the same, but it goes on without them, with less */
+    int service;                         /* hooks for others: installed only when a module that is on needs or uses it */
 } wg_module;
 #define WG_NEEDS(id) (1u << WF_##id)
 

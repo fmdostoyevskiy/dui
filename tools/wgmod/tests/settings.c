@@ -256,7 +256,8 @@ static void words(void)
     CHECK(hint_is((u32)-1, 0, "Changes are saved") && hint_is((u32)-1, 1, "could not") && hint_is(tap, 0, "Double-tap again"));
     /* switched off for the next start: what runs keeps working, what will not start says so */
     g_st_want[los] = 0;
-    CHECK(st_blocker(tap, 1) < 0 && st_blocker(orders, 0) == (int)los && hint_is(orders, 0, "without \"Line of sight tool\""));
+    CHECK(st_blocker(tap, 1) < 0 && st_blocker(tap, 0) == (int)los && st_blocker(orders, 0) < 0);    /* orders do without */
+    g_st_want[rail] = 0; CHECK(st_blocker(log, 0) == (int)rail && hint_is(log, 0, "without \"")); g_st_want[rail] = 1;
     CHECK(hint_is((u32)-1, 0, "AFTER RESTART"));
     /* and the other way round */
     g_st_want[los] = 1; g_st_was[los] = 0; g_los_overlay = 0;

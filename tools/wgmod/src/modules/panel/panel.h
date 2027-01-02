@@ -26,6 +26,7 @@
 #include "lib/widgets.h"
 #include "lib/ui_input.h"
 #include "lib/game_clock.h"
+#include "lib/timing.h"
 #include "lib/game_text.h"
 
 #define PANEL_DRAW      0x011E3EE0
@@ -40,7 +41,6 @@
 static fn_panel_draw orig_panel_draw;
 
 /* Timing and one-off logging */
-static long long g_pd_freq;
 static u32 g_pd_frames, g_pd_us_sum, g_pd_us_max, g_pd_rects_last, g_pd_us_last;
 static float g_pd_logged[5];
 static u32 g_pd_log_count;
@@ -71,7 +71,6 @@ static void pd_log_geometry(const float *r, float s, const float *clip)
 #else
 static int pm_collect(const u8 *panel, pm_model *pm) { (void)panel; (void)pm; return 0; }
 static int install_panel_model(void) { return 1; }
-static void camera_follow(void) {}
 #endif
 
 static pm_model g_pm;
@@ -122,7 +121,7 @@ static void pd_draw_frame(void *panel, void *ctx)
     pi_flush(&d);
     QueryPerformanceCounter(&t1);
 
-    u32 us = g_pd_freq ? (u32)((double)(t1 - t0) * 1000000.0 / (double)g_pd_freq) : 0;
+    u32 us = los_elapsed_us(t0,t1);
     g_pd_us_last = us; g_pd_rects_last = d.rects;
     g_pd_us_sum += us; if (us > g_pd_us_max) g_pd_us_max = us;
     if (++g_pd_frames == 600) {
@@ -148,7 +147,6 @@ static void THISCALL hk_panel_draw(void *panel, void *ctx)
         return;
     }
     PanelUpdateFn(panel);
-    camera_follow();
     WG_GUARD(WF_PANEL) { pd_draw_frame(panel, ctx); }
 }
 
@@ -213,7 +211,6 @@ static void install_panel_redraw(void)
         return;
     }
 #endif
-    QueryPerformanceFrequency(&g_pd_freq);
     hook_replace(PANEL_DRAW, b_draw, 8, (void *)hk_panel_draw, &orig_panel_draw);
     if (orig_panel_draw) {
         install_panel_textures();
