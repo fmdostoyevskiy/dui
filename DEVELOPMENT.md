@@ -30,6 +30,8 @@ rather than compiled independently. Shared Windows support belongs in `runtime.h
 `game_api.h`, and patching, hook chaining and image validation in `patch.h`. Keep each feature's native
 layouts, hooks and executable fingerprints together. See the HUD README's source map for ownership.
 
+To make an addon, start with [ADDONS.md](tools/wgmod/ADDONS.md).
+
 A module (`src/lib/module.h`) has a folder under `src/modules/`. Its `config.h` holds its variables, its `dui.ini` defaults
 and its rows on the options page, each with a `place` that decides where the row goes; its `module.h` names the installer,
 what to switch off, and the modules it `needs`. Several modules may hook the same function or vtable slot: each calls on

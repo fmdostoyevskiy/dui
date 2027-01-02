@@ -1,4 +1,4 @@
-/* N, E, S and W on the minimap's rim. The smallest module: a template for a new one. */
+/* N, E, S and W on the minimap's rim. The smallest module: a template for a new one (ADDONS.md). */
 #include "lib/base.h"
 #include "config.h"
 #include "minimap.h"

@@ -506,6 +506,7 @@ Includes name the path from `src`, or just the file within one folder:
 | --- | --- |
 | `runtime.h` | Windows imports, minimal CRT functions and logging |
 | `module.h` | What a module is (settings, options rows, installer, switch, needs, uses) and the row macros |
+| `version.h` | The library's version, and whether a module made for some version works with it |
 | `modules/list.h` / `modules/modules.h` | Every module in install order; their code and the table the core walks |
 | `modules/<name>/config.h` / `module.h` | One module's variables, INI defaults and options rows; its description |
 | `config.h` | Finds the DLL's folder and `dui.ini`, reads `[colors]` and hands the file to each module |
@@ -565,6 +566,9 @@ Includes name the path from `src`, or just the file within one folder:
 | `colors.h` | `[colors]`: what is drawn on the ground in which colour, and the cells the COLORS tab offers |
 | `zone_names.h` | Objective names from a chosen camp's list |
 | `settings.h` / `settings_layout.h` | The mod's page in the options menu: native integration and saving; collecting the modules' rows, drawing and hit geometry |
+
+[ADDONS.md](ADDONS.md) shows how to make a module, and lists what of the library a module may rely on. Those names carry the
+library's version: `tests/check-library.py` fails when one changes without a new version.
 
 `tests/modules.txt` lists every name one module uses of another, and `tests/check-modules.py` fails when the code and the list
 differ, or when the library uses a module. Shared code belongs in `src/lib`; a module that wants to hear of a hook registers for it.

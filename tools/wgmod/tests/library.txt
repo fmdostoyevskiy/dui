@@ -1,0 +1,157 @@
+1.0
+SBUF(size)
+ST_LIST(sub,place,group,section,key,label,hint,kind,var,needs,zero,unit,count,...)
+ST_PICK(sub,place,group,section,key,label,hint,var,names,ini,last)
+ST_STEPS(sub,place,group,section,key,label,hint,kind,var,needs,zero,unit,lo,hi,step)
+ST_SWITCH(sub,place,group,section,key,label,hint,when,var,needs)
+WG_GUARD(feature)
+WG_GUARDS(table)
+WG_LIBRARY_AT(major,minor)
+WG_NEEDS(id)
+WG_ROWS(table)
+WH_DAMAGE_TICK
+WH_GROUND_FILL
+WH_GROUND_OVER
+WH_GROUND_STEP
+WH_HUD_DRAW
+WH_HUD_GONE
+WH_HUD_INPUT
+WH_LABEL_TICK
+WH_LABEL_UNIT
+WH_PANEL_GONE
+WH_SCORE
+WH_WORLD_DRAW
+WH_WORLD_TICK
+const pf_size *pf_num(const pf_size *f)
+const pf_size *pf_pick(float px)
+const u8 *ui_module(void *unit, const u8 *keys, u32 key, u32 size)
+const u8 *uo_object(u32 id)
+const u8 *uo_owner(u32 id)
+const wg_glide *gm_aim_way(u32 id, const float *at)
+float gm_half(float x, float y, float z, float half, float pixels)
+float pd_text(pdraw *d, const pf_size *f, float x, float y, const char *s, u32 rgba)
+float sim_now(void)
+float wd_align(const pf_size *f, float x, float width, const char *s, int align)
+float wd_base(const pf_size *f, float y0, float y1)
+float wd_text_fit(pdraw *d, const pf_size *f, float x, float y, const char *s, float max_w, u32 rgba)
+float wd_text_w(const pf_size *f, const char *s)
+float world_units_per_metre(void)
+g_keys_guards[]
+g_unit_data_guards[]
+g_unit_orders_guards[]
+gm_caption: float at[3], axes[4], base, edge
+gm_caption: u32 size, scaling
+gm_frame: gm_follow follow[GM_MAX_FOLLOW]
+gm_frame: gm_header h
+gm_frame: gm_strip strip[GM_MAX_STRIPS]
+gm_frame: gm_text text[GM_MAX_TEXTS]
+gm_frame: world_overlay_point p[GM_MAX_POINTS]
+gm_round: const u8 *world, *player
+gm_round: u32 team, tick
+gm_round: void *cursor
+gm_strip *gm_strip_new(gm_frame *f, u32 pairs, u32 colour)
+gm_strip: float half, px
+gm_strip: u32 start, pairs, colour, lead
+gm_strip: u8 air, caps
+gm_strip: unsigned short from, to
+gm_text: char s[24]
+gm_text: float px, tall
+gm_text: gm_caption fit
+gm_text: u32 plate, to, rgb[3]
+gm_text: u8 colour[24]
+gm_text: world_overlay_point c[4]
+int __attribute__((noinline)) probe_copy(void *dst, const void *src, u32 n)
+int first_time(volatile u32 *mask, u32 bit)
+int gm_room(const gm_frame *f, u32 pairs)
+int hook(u32 at, const u8 *expect, u32 len, void *to, void *next)
+int hook_replace(u32 at, const u8 *expect, u32 len, void *to, void *next)
+int hook_slot(u32 at, u32 native, void *to, void *next)
+int hook_slot_replace(u32 at, u32 native, void *to, void *next)
+int images_match(const wg_fingerprint *guards, u32 n)
+int key_down(u32 key)
+int mapped_ptr(const void *p, u32 n)
+int pd_submit(pdraw *d, const char *what)
+int readable(const void *p, u32 n)
+int sim_ticks(void)
+int uo_unit_position(const u8 *unit, u32 id, float out[3])
+int wd_click(int *pressed, int hit, int left, int blocked)
+int wd_in(const float *r, float x, float y)
+int world_ground_height(float x, float y, float *height)
+pdraw: float s
+pdraw: u32 rects
+pdraw: void *drawer, *ctx
+pdraw: void *texture_drawer
+rail_line: char text[RAIL_TEXT]
+rail_line: int clickable, bad
+rail_line: u32 id
+rail_line: u32 time_ms, count
+rail_lines: rail_line line[RAIL_LINES]
+rail_lines: u32 count
+rail_page: const char *button, *tip, *title, *empty
+rail_page: const int *on
+rail_page: u32 feature
+rail_page: void (*click)(u32 id)
+rail_page: void (*lines)(rail_lines *out)
+rail_tool: const char *label[RAIL_TOOL_BUTTONS], *tip[RAIL_TOOL_BUTTONS]
+rail_tool: int (*open)(void)
+rail_tool: u32 (*lit)(void)
+rail_tool: u32 feature
+rail_tool: void (*click)(int button)
+sbuf: char *b
+sbuf: u32 n, cap
+typedef void (*damage_tick_fn)(void *mod, void *tick);
+typedef void (*ground_fill_fn)(gm_frame *f, const gm_round *round);
+typedef void (*ground_over_fn)(void);
+typedef void (*ground_step_fn)(long long now);
+typedef void (*hud_draw_fn)(void *root, void *ctx);
+typedef void (*hud_gone_fn)(void);
+typedef void (*hud_input_fn)(void *root, void *input, u8 *event);
+typedef void (*label_tick_fn)(const void *label, const void *rec);
+typedef void (*label_unit_fn)(const u32 *units, const void *id, const void *rec);
+typedef void (*panel_gone_fn)(void *panel);
+typedef void (*score_fn)(int own, const int *score, const int *target);
+typedef void (*world_draw_fn)(void *batch);
+typedef void (*world_tick_fn)(void *cursor, void *position, int feedback);
+u32 gm_follow_add(gm_frame *f, const wg_glide *way, const float *base)
+u32 gm_height(float x, float y, float *z)
+u8 *local_team(void)
+void *pd_drawer(u8 *style, float *scale, void **textures)
+void *unit_map(void)
+void gm_bind(gm_frame *f, u32 first, u32 from, u32 to, int air)
+void gm_point(world_overlay_point *p, float x, float y, float z, int known)
+void gm_spare_room(void)
+void gm_step(wg_glider *g, long long now)
+void handler_add(u32 list, u32 feature, int place, void *call)
+void loc_text(u32 dict, u32 lo, u32 hi, char *out, u32 cap, unit_name_text_cache *nc)
+void log_hex(const char *label, u32 v)
+void log_s(const char *s)
+void patch_bytes(u32 at, const u8 *bytes, u32 n)
+void patch_call(u32 at, void *to)
+void patch_u32(u32 at, u32 value)
+void pd_frame(pdraw *d, float x0, float y0, float x1, float y1, float t, u32 rgba)
+void pd_rect(pdraw *d, float x0, float y0, float x1, float y1, u32 rgba)
+void pf_load_once(void)
+void rail_page_add(const rail_page *page)
+void rail_tool_add(const rail_tool *tool)
+void sb_clock(sbuf *s, u32 seconds)
+void sb_f(sbuf *s, float v, u32 decimals)
+void sb_i(sbuf *s, int v)
+void sb_log(sbuf *s)
+void sb_s(sbuf *s, const char *t)
+void sb_u(sbuf *s, u32 v)
+void wd_button(pdraw *d, float x0, float y0, float x1, float y1, float t, int off)
+void wd_hover(pdraw *d, float x0, float y0, float x1, float y1, float t)
+void wd_set(float *r, float x0, float y0, float x1, float y1)
+wg_fingerprint: u32 at, n, hash
+wg_module: const st_row *rows
+wg_module: int *on
+wg_module: int service
+wg_module: u32 library
+wg_module: u32 needs
+wg_module: u32 row_count
+wg_module: u32 uses
+wg_module: void (*config)(const char *ini)
+wg_module: void (*disable)(void)
+wg_module: void (*install)(void)
+wg_module: void (*installed)(int ok)
+wg_module: wg_guards guards[WG_GUARD_TABLES]
