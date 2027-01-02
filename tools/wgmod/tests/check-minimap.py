@@ -11,7 +11,7 @@ from sources import text
 pe = PE(EXE)
 source = text('minimap.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
-assert len(guards) >= 10
+assert len(guards) == 4
 for address, length, expected in guards:
     at, n, expected = int(address, 16), int(length, 16), int(expected, 16)
     offset = pe.va2off(at)

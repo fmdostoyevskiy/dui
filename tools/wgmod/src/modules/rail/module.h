@@ -1,7 +1,9 @@
-/* See module.h. */
+/* The rail at the right edge: score, clock, speed, markers, the roster, and what other modules add (lib/rail_parts.h). */
+#include "lib/base.h"
+#include "config.h"
 #include "rail.h"
 
 static const wg_module module_rail = {
-    .config = rail_config, .rows = rail_rows, .row_count = sizeof rail_rows/sizeof rail_rows[0], .on = &g_rail_redraw,
-    .install = install_rail, .needs = WG_NEEDS(HUD),
+    .config = rail_config, WG_ROWS(rail_rows), .on = &g_rail_redraw, WG_GUARDS(g_rail_guards),
+    .install = install_rail, .needs = WG_NEEDS(DRAW) | WG_NEEDS(HUD),
 };

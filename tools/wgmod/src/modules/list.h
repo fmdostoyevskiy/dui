@@ -6,6 +6,7 @@
 #define WGMOD_MODULE_LIST_H
 
 #define WG_MODULES(X) \
+    X(DRAW,hud_draw,"HUD drawing") \
     X(HUD,hud_root,"HUD root") \
     X(CAMERA,camera,"camera") \
     X(WORLD,battlefield,"battlefield") \

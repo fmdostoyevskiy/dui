@@ -3,12 +3,16 @@
 #ifndef WGMOD_SERVICES_H
 #define WGMOD_SERVICES_H
 
+#include "lib/hud_draw.h"
 #include "lib/hud_root.h"
 #include "lib/camera_follow.h"
 #include "lib/battlefield.h"
 #include "lib/unit_labels.h"
 #include "lib/unit_panel.h"
 #include "lib/damage_tick.h"
+
+static void hud_draw_disable(void) { g_panel_batch = 0; }
+static const wg_module module_hud_draw = {WG_GUARDS(g_hud_draw_guards), .install = install_hud_draw, .disable = hud_draw_disable, .service = 1};
 
 static void hud_root_disable(void) { g_hud_root_ok = 0; }
 static const wg_module module_hud_root = {WG_GUARDS(g_hud_root_guards), .install = install_hud_root, .disable = hud_root_disable, .service = 1};

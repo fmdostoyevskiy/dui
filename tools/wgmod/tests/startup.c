@@ -550,8 +550,8 @@ static void rail_editor_focus_checks(void)
         assert(!mprotect((void *)(at&~4095u),4096,PROT_READ|PROT_WRITE));
         *(u8 *)at ^= 1;
         assert(!mprotect((void *)(at&~4095u),4096,PROT_READ|PROT_EXEC));
-        patch_begin("rail focus dependency"); install_rail();
-        assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls && patch_commit());
+        assert(!module_install(WF_RAIL) && !g_rail_redraw);
+        assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
     }
     puts("rail editor: native focus release, pending requests, visible typing, placement and dependency rejection pass");
     fixture();
@@ -578,7 +578,7 @@ static void feature_dependency_checks(void)
         }
         patch_begin("feature dependency rejection");
         if (feature == 0) install_los();
-        else if (feature == 1) install_rail();
+        else if (feature == 1) assert(!module_install(WF_RAIL) && !g_rail_redraw);
         else assert(!module_install(WF_EVENTS) && !g_events_enabled);
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
         assert(!g_events_active && patch_commit());
@@ -592,7 +592,7 @@ static void minimap_checks(void)
     assert(!module_install(WF_MINIMAP) && !g_patch_count && strstr(logged,"minimap off in dui.ini"));
     assert(*(u32 *)(MINIMAP_VT+8) == 0x120DF10);
     g_minimap_compass = 1;
-    const u32 dependencies[] = {0x120DF10,0x1210100,0x531870,0x10D7860};
+    const u32 dependencies[] = {0x120DF10,0x1210100,0x531870};
     for (u32 i = 0; i < sizeof dependencies/sizeof dependencies[0]; i++) for (int unreadable = 0; unreadable < 2; unreadable++) {
         fixture();
         u32 at = dependencies[i], page = at&~4095u;
@@ -1261,6 +1261,14 @@ static void label_line_checks(void)
 
 static void panel_texture_dependency_checks(void)
 {
+    /* Another way of drawing rectangles: no batch, for anybody. Another rectangle call: nothing of ours on the HUD. */
+    fixture(); g_panel_batch = 1;
+    assert(module_install(WF_DRAW) && g_panel_batch);
+    fixture();
+    assert(!mprotect((void *)0x10D7000,4096,PROT_READ|PROT_WRITE)); *(u8 *)0x10D7A10 ^= 1;
+    assert(!mprotect((void *)0x10D7000,4096,PROT_READ|PROT_EXEC));
+    assert(module_install(WF_DRAW) && !g_panel_batch);
+    g_panel_batch = 1;
     /* Reject a different native drawer layout/call before enabling texture submission. */
     const u32 sites[] = {0x11F931A, 0x11F982F, 0x11F98B6};
     fixture(); g_pi_size = 0; g_pi_draw = 0;
@@ -1824,7 +1832,7 @@ static void patch_list(void)
         {"artillery off",&g_artillery,0,0}, {"panel off",&g_panel_redraw,0,0}, {"minimap off",&g_minimap_compass,0,0},
         {"objective names off",&g_zone_names_fixed,0,0}, {"rail off",&g_rail_redraw,0,0},
         {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
-        {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
+        {"HUD drawing broken",0,0,0x10DF610}, {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
         {"events broken",0,0,0xBFEDE0},
         {"labels broken",0,0,0x11B5B8E}, {"minimap broken",0,0,0x1210100}, {"objective names broken",0,0,0xCBBA30},
         {"panel destructor broken",0,0,0x11D6C50},

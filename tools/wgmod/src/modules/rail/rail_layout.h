@@ -3,7 +3,9 @@
 #ifndef WGMOD_RAIL_LAYOUT_H
 #define WGMOD_RAIL_LAYOUT_H
 
+#include "lib/widgets.h"
 #include "lib/rail_parts.h"
+
 #define RH_PLAYERS 20
 #define RH_PING_HIGH 250              /* ms; from here the roster's ping turns red */
 #define RH_PING_HIGH_INK GP_BLOCK_18  /* dull red #8C5151: close to the muted ping, just warmer */

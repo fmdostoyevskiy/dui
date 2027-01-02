@@ -8,7 +8,7 @@ from pathlib import Path
 from sources import SRC
 
 # Modules that still lean on what comes before them. Only ever shorter.
-NOT_YET = {'artillery', 'labels', 'los', 'orders', 'panel', 'rail', 'selection', 'settings'}
+NOT_YET = {'artillery', 'labels', 'los', 'orders', 'panel', 'selection', 'settings'}
 
 CLANG = os.environ.get('LLVM', '/usr/lib/llvm/20/bin') + '/clang'
 FLAGS = ['-target', 'i686-pc-windows-msvc', f'-I{SRC}', '-ffreestanding', '-fno-builtin', '-msse2', '-mfpmath=sse', '-fsyntax-only',

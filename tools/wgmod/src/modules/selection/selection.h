@@ -1017,7 +1017,6 @@ static void install_selection(void)
         log_s("dui: selection panel disabled (expected WarGame3.exe build 131544)\n");
         g_selection = 0; return;
     }
-    if (!g_pi_size) install_panel_textures();
     if (g_unit_labels_ok) {
         handler_add(WH_LABEL_UNIT,WF_SELECTION,0,(void *)sl_sim_unit);
         handler_add(WH_LABEL_TICK,WF_SELECTION,0,(void *)sl_sim_label);
