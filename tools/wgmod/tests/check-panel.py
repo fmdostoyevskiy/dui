@@ -10,8 +10,15 @@ from sources import text
 pe = PE(EXE)
 root = Path(__file__).resolve().parents[1]
 checks = 0
-for name in ('panel_model.h', 'panel_buttons.h', 'panel_textures.h'):
+for name in ('panel.h', 'panel_model.h', 'panel_damage.h', 'panel_buttons.h', 'panel_textures.h', 'game_text.h'):
     source = text(name)
+    for address, size, expected in re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source):
+        offset = pe.va2off(int(address, 16))
+        value = 2166136261
+        for byte in pe.d[offset:offset + int(size, 16)]:
+            value = ((value ^ byte) * 16777619) & 0xffffffff
+        assert value == int(expected, 16), f'{name}: fingerprint differs at {address}'
+        checks += 1
     arrays = {}
     for match in re.finditer(r'static const u8 (\w+)\[\d+\] = \{(.*?)\};', source, re.S):
         body = re.sub(r'/\*.*?\*/', '', match[2], flags=re.S)

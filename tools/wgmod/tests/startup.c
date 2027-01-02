@@ -444,8 +444,7 @@ static void label_checks(void)
 static void panel_damage_checks(void)
 {
     fixture(); g_panel_redraw = 0;
-    patch_begin("stock panel"); install_panel_redraw();
-    assert(!g_patch_count && patch_commit()); unchanged();
+    assert(!module_install(WF_PANEL) && !g_patch_count); unchanged();
     assert(!orig_pm_damage_update && !orig_pm_damage_publish);
 
     /* Change each dependency independently, including bytes past the original
@@ -456,30 +455,20 @@ static void panel_damage_checks(void)
         assert(!mprotect((void *)(at&~4095u),4096,PROT_READ|PROT_WRITE));
         *(u8 *)at ^= 1;
         assert(!mprotect((void *)(at&~4095u),4096,PROT_READ|PROT_EXEC));
-        patch_begin("panel damage mismatch"); install_panel_damage();
+        g_panel_redraw = 1;
+        assert(!module_install(WF_PANEL) && !g_panel_redraw);
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
-        assert(!orig_pm_damage_update && !orig_pm_damage_publish);
-        assert(patch_commit()); unchanged();
+        assert(!orig_pm_damage_update && !orig_pm_damage_publish); unchanged();
     }
     fixture();
     u32 at = 0xBFEA80&~4095u;
     protections[(at-WG_IMAGE_BASE)/4096] = 1;
     assert(!mprotect((void *)at,4096,PROT_NONE));
-    patch_begin("panel damage unreadable helper"); install_panel_damage();
+    g_panel_redraw = 1;
+    assert(!module_install(WF_PANEL) && !g_panel_redraw);
     assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
-    assert(patch_commit());
     fixture();
     assert(!image_matches(&(wg_fingerprint){0xFFFFFFFC,8,0}));
-
-    /* A rejected suppression dependency rolls back the entire redesigned panel. */
-    orig_wpn_publish = 0; g_panel_redraw = 1;
-    assert(!mprotect((void *)(0xBFEA80&~4095u),4096,PROT_READ|PROT_WRITE));
-    *(u8 *)0xBFEA80 ^= 1;
-    assert(!mprotect((void *)(0xBFEA80&~4095u),4096,PROT_READ|PROT_EXEC));
-    patch_begin("panel damage dependency"); install_panel_redraw();
-    assert(!g_panel_redraw && !patch_commit()); unchanged();
-    assert(!memcmp((void *)0xDAF8F0,executable_image()+0xDAF8F0-WG_IMAGE_BASE,10));
-    fixture();
 }
 
 /* Execute the real game's release/switch routines on synthetic UI nodes. No Windows focus APIs or game

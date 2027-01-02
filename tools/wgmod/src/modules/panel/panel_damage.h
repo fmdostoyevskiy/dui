@@ -59,17 +59,12 @@ static const wg_fingerprint g_pm_damage_guards[] = {
     {0x19B6054,0x28,0xD7FB9AA2u}, /* damage bridge vtable */
 };
 
-static int install_panel_damage(void)
+static void install_panel_damage(void)
 {
     static const u8 b_update[5] = {0x51, 0x56, 0x57, 0x8B, 0xF1};
     static const u8 b_publish[5] = {0x56, 0xFF, 0x74, 0x24, 0x08};
-    if (!images_match(g_pm_damage_guards,sizeof g_pm_damage_guards/sizeof g_pm_damage_guards[0])) {
-        log_s("dui: panel suppression disabled (build/layout fingerprint mismatch)\n");
-        return 0;
-    }
     hook(0xC95E00, b_update, 5, (void *)hk_pm_damage_update, &orig_pm_damage_update);
     hook(0xCA04C0, b_publish, 5, (void *)hk_pm_damage_publish, &orig_pm_damage_publish);
-    return orig_pm_damage_update && orig_pm_damage_publish;
 }
 
 #endif

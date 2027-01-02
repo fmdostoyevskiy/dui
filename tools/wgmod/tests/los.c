@@ -67,8 +67,6 @@ static void WINAPI GetSystemInfo(void *out) { ((u32 *)out)[5] = 16; }
 static HANDLE WINAPI GetModuleHandleA(const char *s) { (void)s; return 0; }
 static void *WINAPI GetProcAddress(HANDLE h,const char *s) { (void)h; (void)s; return 0; }
 #include "patch-stub.h"
-typedef struct { u32 at, n, hash; } wg_fingerprint;
-static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (void)n; return 0; }
 static int g_los_overlay;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_check, g_los_sweep, g_los_alt_double_tap;

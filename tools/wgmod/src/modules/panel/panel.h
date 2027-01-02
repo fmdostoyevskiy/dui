@@ -28,6 +28,11 @@
 #include "lib/game_clock.h"
 #include "lib/timing.h"
 #include "lib/game_text.h"
+#ifndef PANEL_NO_GAME
+#include "lib/hud_root.h"
+#include "lib/unit_panel.h"
+#include "lib/damage_tick.h"
+#endif
 
 #define PANEL_DRAW      0x011E3EE0
 #define P_RECT          0x14
@@ -150,47 +155,28 @@ static void THISCALL hk_panel_draw(void *panel, void *ctx)
     WG_GUARD(WF_PANEL) { pd_draw_frame(panel, ctx); }
 }
 
+#ifndef PANEL_NO_GAME
+/* What the draw hook repeats or relies on. */
+static const wg_fingerprint g_panel_draw_guards[] = {
+    {0x11E3EF6,0x5,0xB7212093u}, /* Draw: call Update 0x11E0040 */
+    {0x11E3EFB,0x7,0x50F3C434u}, /* shown: cmp byte [edi+0xdc],0 */
+    {0x11E3F08,0x6,0x7389364Fu}, /* mov ecx,[edi+0xc0] */
+    {0x11E3F0F,0x9,0xB73EF299u}, /* drawer chain */
+    {0x11E3F18,0xD,0xBA906BF0u}, /* scale */
+    {0x11E3F37,0x4,0x2782F9A4u}, /* test byte [edi+0x26],8 */
+    {0x5A3840,0x4,0x2417B3BAu}, /* rect at +0x14: lea eax,[ecx+0x14] */
+    {0x10C4250,0x9,0x0FF444C2u}, /* Layout(w) */
+};
+
 static void install_panel_redraw(void)
 {
-    if (!g_panel_redraw && !WG_FEATURE_OFF(WF_PANEL)) log_s("dui: panel redraw off in dui.ini\n");
-    if (g_panel_redraw && !install_panel_model()) {
-        log_s("dui: panel redraw disabled (no unit data)\n");
-        g_panel_redraw = 0;
-    }
-    if (!g_panel_redraw) return;
-
     static const u8 b_draw[8] = {0x83, 0xEC, 0x1C, 0xA1, 0x18, 0x17, 0xDD, 0x01};  /* sub esp,0x1c; mov eax,[cookie] */
-    /* What the hook repeats or relies on, checked inside the original Draw and its helpers. */
-    static const u8 c_update[5] = {0xE8, 0x45, 0xC1, 0xFF, 0xFF};                 /* call 0x11E0040 */
-    static const u8 c_shown[7] = {0x80, 0xBF, 0xDC, 0x00, 0x00, 0x00, 0x00};      /* cmp byte [edi+0xdc],0 */
-    static const u8 c_style[6] = {0x8B, 0x8F, 0xC0, 0x00, 0x00, 0x00};            /* mov ecx,[edi+0xc0] */
-    static const u8 c_chain[9] = {0x8B, 0x41, 0x04, 0x8B, 0x40, 0x0C, 0x8B, 0x68, 0x10}; /* drawer chain */
-    static const u8 c_scale[13] = {0xE8, 0xB3, 0x8E, 0xF9, 0xFF, 0x8B, 0xC8, 0x8B, 0x10, 0x8B, 0x02, 0xFF, 0xD0};
-    static const u8 c_flags[4] = {0xF6, 0x47, 0x26, 0x08};                        /* test byte [edi+0x26],8 */
-    static const u8 c_rect[4] = {0x8D, 0x41, 0x14, 0xC3};                         /* 0x5A3840: lea eax,[ecx+0x14] */
-    static const u8 c_layout[9] = {0x53, 0x56, 0x8B, 0xF1, 0xBB, 0xAC, 0xFF, 0xFF, 0xFF}; /* 0x10C4250 Layout(w) */
-
-    if (!bytes_match(PANEL_DRAW, b_draw, 8) || !bytes_match(0x11E3EF6, c_update, 5) ||
-        !bytes_match(0x11E3EFB, c_shown, 7) || !bytes_match(0x11E3F08, c_style, 6) ||
-        !bytes_match(0x11E3F0F, c_chain, 9) || !bytes_match(0x11E3F18, c_scale, 13) ||
-        !bytes_match(0x11E3F37, c_flags, 4) || !bytes_match(0x5A3840, c_rect, 4) ||
-        !bytes_match(0x10C4250, c_layout, 9)) {
-        log_s("dui: panel redraw disabled (expected WarGame3.exe build 131544)\n");
-        g_panel_redraw = 0;     /* no draw hook: later installers must not treat the panel as on */
-        return;
-    }
-#ifndef PANEL_NO_GAME
-    if (!install_panel_damage()) {
-        g_panel_redraw = 0;
-        patch_refuse();     /* roll back the model hook staged earlier in this transaction */
-        return;
-    }
+    install_panel_model();
+    install_panel_damage();
     handler_add(WH_DAMAGE_TICK,WF_PANEL,0,(void *)pm_damage_tick);
-#endif
     hook_replace(PANEL_DRAW, b_draw, 8, (void *)hk_panel_draw, &orig_panel_draw);
-    if (orig_panel_draw) {
-        install_panel_input();
-    }
+    install_panel_input();
 }
+#endif
 
 #endif
