@@ -9,10 +9,11 @@
  * laid out from that picture's corner, while the mouse comes in screen coordinates.
  *
  * Changes go to the live variables, or for the next start (settings_layout.h), and to dui.ini through WritePrivateProfileStringA, which leaves
- * the file's comments and other keys alone. Requires rail.h and patch.h. */
+ * the file's comments and other keys alone. */
 #ifndef WGMOD_SETTINGS_H
 #define WGMOD_SETTINGS_H
 
+#include "lib/hud_root.h"
 #include "settings_layout.h"
 
 #define ST_LISTENER_VT  0x01A05770      /* options menu, its buttons' listener: slot 0 (button, id), ret 8 */
@@ -252,35 +253,31 @@ static void THISCALL st_menu_button(void *listener, void *button, u32 id)
     g_st_native_button(listener,button,id);
 }
 
+static const wg_fingerprint g_settings_guards[] = {
+    /* generated from the shipped build; see tests/check-settings.py */
+    /* Pages: vtables (draw, input), the shared constructor (container at +100), the controls page's (+6C). */
+    {0x1A05508,0x40,0x8B499775u}, {0x1A05578,0x40,0x457D860Eu}, {0x1A055F8,0x40,0xC0E84CD5u}, {0x1A05668,0x40,0xF481EDE5u},
+    {0x1A05AE8,0x3C,0x1D384562u}, {0x122C3E0,0x9A,0xA916C7B4u}, {0x122CEF0,0x38,0x6BFAF0C0u},
+    /* Their draws and inputs, the frame drawing that reads the style, the parent lookup. */
+    {0x1243220,0x6A,0x82E1F1CFu}, {0x1243410,0x79,0xB08ACB53u}, {0x10D4780,0x5B,0x03D73FDBu}, {0x10C5290,0xC8,0x4DA4FCEDu},
+    {0x10D3A00,0x48,0x12EDC2E6u}, {0x10C4B90,0xAE,0x2307B49Bu}, {0x1167DB0,0xCE,0xA0550EF0u}, {0x11A8490,0x9,0x626C62C0u},
+    {0x10C1EC0,0x4,0x15B675A2u}, {0x129B796,0x1B,0xDD389501u},
+    /* The picture the pages are drawn into: vtable with its converter, the converter, input, draw. */
+    {0x1A09B2C,0x48,0x41FE37F0u}, {0x129AD70,0x41,0xA75A4BF0u}, {0x10D4B80,0x5C,0x23495B16u}, {0x10D3D90,0x70,0x2DAD7DE4u},
+    /* The menu's button listener, its jump table, and the constructor part that numbers the buttons. */
+    {0x1A05770,0x4,0x35FF8E6Du}, {0x1238C80,0x37C,0x749F0420u}, {0x1238FFC,0x30,0x87B724FBu}, {0x122B04B,0x35A,0x4CC0F7B7u},
+    /* An input event's wheel, and where mouse buttons, moves and the wheel become events. */
+    {0x10E2840,0xB,0x98B458E2u}, {0x10E4FC0,0x1C2,0xFB668F10u}, {0x10E5E00,0x2D0,0x4ED63CCAu},
+};
+
 static void install_settings(void)
 {
-    if (WG_FEATURE_OFF(WF_SETTINGS)) return;
-    static const wg_fingerprint guards[] = {
-        /* generated from the shipped build; see tests/check-settings.py */
-        /* Pages: vtables (draw, input), the shared constructor (container at +100), the controls page's (+6C). */
-        {0x1A05508,0x40,0x8B499775u}, {0x1A05578,0x40,0x457D860Eu}, {0x1A055F8,0x40,0xC0E84CD5u}, {0x1A05668,0x40,0xF481EDE5u},
-        {0x1A05AE8,0x3C,0x1D384562u}, {0x122C3E0,0x9A,0xA916C7B4u}, {0x122CEF0,0x38,0x6BFAF0C0u},
-        /* Their draws and inputs, the frame drawing that reads the style, the parent lookup. */
-        {0x1243220,0x6A,0x82E1F1CFu}, {0x1243410,0x79,0xB08ACB53u}, {0x10D4780,0x5B,0x03D73FDBu}, {0x10C5290,0xC8,0x4DA4FCEDu},
-        {0x10D3A00,0x48,0x12EDC2E6u}, {0x10C4B90,0xAE,0x2307B49Bu}, {0x1167DB0,0xCE,0xA0550EF0u}, {0x11A8490,0x9,0x626C62C0u},
-        {0x10C1EC0,0x4,0x15B675A2u}, {0x129B796,0x1B,0xDD389501u},
-        /* The picture the pages are drawn into: vtable with its converter, the converter, input, draw. */
-        {0x1A09B2C,0x48,0x41FE37F0u}, {0x129AD70,0x41,0xA75A4BF0u}, {0x10D4B80,0x5C,0x23495B16u}, {0x10D3D90,0x70,0x2DAD7DE4u},
-        /* The menu's button listener, its jump table, and the constructor part that numbers the buttons. */
-        {0x1A05770,0x4,0x35FF8E6Du}, {0x1238C80,0x37C,0x749F0420u}, {0x1238FFC,0x30,0x87B724FBu}, {0x122B04B,0x35A,0x4CC0F7B7u},
-        /* An input event's wheel, and where mouse buttons, moves and the wheel become events. */
-        {0x10E2840,0xB,0x98B458E2u}, {0x10E4FC0,0x1C2,0xFB668F10u}, {0x10E5E00,0x2D0,0x4ED63CCAu},
-    };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: options page disabled (build/layout fingerprint mismatch)\n"); return;
-    }
     st_close();
     for (u32 i = 0; i < ST_PAGES; i++) {
         hook_slot_replace(g_st_pages[i].vt+8,g_st_pages[i].draw,(void *)st_page_draw,&g_st_native[i].draw);
         hook_slot_replace(g_st_pages[i].vt+12,g_st_pages[i].input,(void *)st_page_input,&g_st_native[i].input);
     }
     hook_slot(ST_LISTENER_VT,ST_LISTENER,(void *)st_menu_button,&g_st_native_button);
-    log_s("dui: options page on\n");
 }
 
 #endif

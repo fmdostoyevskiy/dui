@@ -1555,7 +1555,7 @@ static void options_page_checks(void)
         fixture();
         assert(!mprotect((void *)(broken[i]&~4095u),4096,PROT_READ|PROT_WRITE));
         *(u8 *)broken[i] ^= 1;
-        patch_begin("options page dependency"); install_settings(); assert(!g_patch_count && patch_commit());
+        assert(!module_install(WF_SETTINGS) && !g_patch_count);
     }
     fixture();
     puts("options page: five pages, clicks, saving, native tabs, fallbacks and dependency rejection pass");

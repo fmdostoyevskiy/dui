@@ -9,9 +9,11 @@
  * which works as a slider over its cells, the colour itself beside it, and RESET.
  *
  * The page keeps a readable size ([panel] menu_scale) and scrolls by whole rows when a sub-tab does not fit.
- * Requires module.h, panel.h and rail_layout.h (wd_click). */
+ * Requires module.h. */
 #ifndef WGMOD_SETTINGS_LAYOUT_H
 #define WGMOD_SETTINGS_LAYOUT_H
+
+#include "lib/widgets.h"
 
 static const char *const g_st_subs[ST_SUBS] = {"HUD","LABELS","BATTLEFIELD","EVENTS","COLORS"};
 
