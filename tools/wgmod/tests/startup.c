@@ -431,12 +431,12 @@ static void label_checks(void)
     const u32 fields[] = {0x11B5B8E, 0x11B5CD4};
     for (u32 i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         fixture();
-        assert(lr_checks());
+        assert(images_match(g_labels_guards,sizeof g_labels_guards/sizeof g_labels_guards[0]));
         u32 page = fields[i] & ~4095u;
         assert(!mprotect((void *)page, 4096, PROT_READ|PROT_WRITE));
         *(u8 *)fields[i] ^= 1;
         assert(!mprotect((void *)page, 4096, PROT_READ|PROT_EXEC));
-        assert(!lr_checks());
+        assert(!images_match(g_labels_guards,sizeof g_labels_guards/sizeof g_labels_guards[0]));
     }
     fixture();
 }
