@@ -20,12 +20,12 @@ static void labels_config(const char *path)
 }
 
 static const st_row labels_rows[] = {
-    ST_SWITCH(ST_LABELS,10,"UNIT LABELS","labels","redesign","Redesigned labels","Off: the game's labels, and nothing below applies.",ST_RESTART,g_label_redesign,0),
-    ST_SWITCH(ST_LABELS,20,"UNIT LABELS","labels","tiles","Status tiles","Small ammo, repair, fuel and supply tiles. Off: the game's squares.",ST_RESTART,g_label_tiles,&g_label_redesign),
-    ST_SWITCH(ST_LABELS,30,"UNIT LABELS","labels","lock_tile","Lock-on tile","Fills while aiming, white when locked. Off: the game's crosshair.",ST_RESTART,g_label_lock_tile,&g_label_redesign),
-    ST_SWITCH(ST_LABELS,40,"UNIT LABELS","labels","crit_line","Critical hits in one line","Short words with the seconds left. Off: the game's list.",ST_RESTART,g_label_crit_line,&g_label_redesign),
-    ST_SWITCH(ST_LABELS,50,"UNIT LABELS","labels","stun_stripes","Stun stripes","Stripes that count down a stun. Off: the STUNNED text.",ST_RESTART,g_label_stun_stripes,&g_label_crit_line),
-    ST_SWITCH(ST_LABELS,60,"UNIT LABELS","labels","morale_ring","Morale-coloured edge","Off: the game's panic square comes back.",ST_LIVE,g_label_morale_ring,&g_label_redesign),
+    ST_MAIN(ST_LABELS,10,0,"labels","redesign","Redesigned labels","Off: the game's labels, and nothing below applies.",ST_RESTART,g_label_redesign,0),
+    ST_SWITCH(ST_LABELS,20,"TILES","labels","tiles","Status tiles","Small ammo, repair, fuel and supply tiles. Off: the game's squares.",ST_RESTART,g_label_tiles,&g_label_redesign),
+    ST_SWITCH(ST_LABELS,30,"TILES","labels","lock_tile","Lock-on tile","Fills while aiming, white when locked. Off: the game's crosshair.",ST_RESTART,g_label_lock_tile,&g_label_redesign),
+    ST_SWITCH(ST_LABELS,40,"EFFECTS","labels","crit_line","Critical hits in one line","Short words with the seconds left. Off: the game's list.",ST_RESTART,g_label_crit_line,&g_label_redesign),
+    ST_SWITCH(ST_LABELS,50,"EFFECTS","labels","stun_stripes","Stun stripes","Stripes that count down a stun. Off: the STUNNED text.",ST_RESTART,g_label_stun_stripes,&g_label_crit_line),
+    ST_SWITCH(ST_LABELS,60,"EFFECTS","labels","morale_ring","Morale-coloured edge","Off: the game's panic square comes back.",ST_LIVE,g_label_morale_ring,&g_label_redesign),
 };
 
 #endif

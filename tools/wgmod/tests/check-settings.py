@@ -35,7 +35,7 @@ layout = configs()
 config = layout + (SRC / 'core/config.h').read_text() + text('events.h')
 quoted = r'"[^"]*"'
 rows, places = [], []
-for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK|TINT)\((.*)\),$', layout, re.M):
+for kind, args in re.findall(r'^    ST_(MAIN|SWITCH|STEPS|LIST|PICK|TINT)\((.*)\),$', layout, re.M):
     a = re.findall(rf'{quoted}|[^,]+', args)
     places.append((a[0], int(a[1]), a[2]))
     rows.append((kind, a[3].strip('"'), a[4].strip('"'), a[7:]))
@@ -62,7 +62,7 @@ for kind, section, key, rest in rows:
     variable = rest[1]
     read = re.search(rf'{variable} = (?:\(int\))?GetPrivateProfileIntA\("{section}",\s*"{key}",\s*(\d+)', config)
     assert read, key
-    if kind == 'SWITCH':
+    if kind in ('MAIN', 'SWITCH'):
         assert key not in kept
         continue
     if kind == 'STEPS':

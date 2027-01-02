@@ -32,10 +32,10 @@ static void panel_config(const char *path)
 }
 
 static const st_row panel_rows[] = {
-    ST_SWITCH(ST_HUD,10,"PANELS","panel","redraw","Unit panel","Weapon ammo, unit tiles and firing details. Off: the game's panel.",ST_RESTART,g_panel_redraw,0),
-    ST_SWITCH(ST_HUD,20,"PANELS","panel","fire_detail","Always show firing details","Off: only while the weapon is engaged.",ST_LIVE,g_panel_detail_always,&g_panel_redraw),
-    ST_STEPS(ST_HUD,60,"PANELS","panel","scale","Panel and rail size","The unit panel and the right-side rail, on top of the game's HUD size.",ST_PERCENT,g_panel_scale,0,0,0,75,200,5),
-    ST_PICK(ST_HUD,80,"PANELS","panel","font","Font","Bombardier is the game's font. Its file is not included; without it the built-in font is used.",g_panel_font_choice,g_panel_font_names,g_panel_font_ini,1),
+    ST_MAIN(ST_PANELS,10,"UNIT PANEL","panel","redraw","Unit panel","Weapon ammo, unit tiles and firing details. Off: the game's panel.",ST_RESTART,g_panel_redraw,0),
+    ST_SWITCH(ST_PANELS,20,"UNIT PANEL","panel","fire_detail","Always show firing details","Off: only while the weapon is engaged.",ST_LIVE,g_panel_detail_always,&g_panel_redraw),
+    ST_STEPS(ST_START,20,"SIZE AND FONT","panel","scale","Panel and rail size","The unit panel and the right-side rail, on top of the game's HUD size.",ST_PERCENT,g_panel_scale,0,0,0,75,200,5),
+    ST_PICK(ST_START,30,"SIZE AND FONT","panel","font","Font","Bombardier is the game's font. Its file is not included; without it the built-in font is used.",g_panel_font_choice,g_panel_font_names,g_panel_font_ini,1),
 };
 
 #endif

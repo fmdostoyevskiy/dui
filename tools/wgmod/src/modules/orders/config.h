@@ -17,10 +17,10 @@ static void orders_config(const char *path)
 }
 
 static const st_row orders_rows[] = {
-    ST_SWITCH(ST_FIELD,70,"ORDERS AND ARTILLERY","orders","enabled","Unit orders","The current order's route, then the queued ones.",ST_RESTART,g_orders,0),
-    ST_SWITCH(ST_FIELD,80,"ORDERS AND ARTILLERY","orders","always","Always show orders","All your units. Off: selected ones, fading out once deselected.",ST_LIVE,g_orders_always,&g_orders),
-    ST_STEPS(ST_FIELD,90,"ORDERS AND ARTILLERY","orders","always_opacity","Strength when not selected","Lower values make the orders of units that are not selected fainter.",ST_PERCENT,g_orders_always_opacity,&g_orders_always,0,0,20,100,10),
-    ST_SWITCH(ST_FIELD,100,"ORDERS AND ARTILLERY","orders","incoming","Bought units on their way","A dashed arrow, blue or red as your side, from where they will enter to where you sent them.",ST_LIVE,g_orders_incoming,&g_orders),
+    ST_MAIN(ST_ORDERS,10,0,"orders","enabled","Unit orders","The current order's route, then the queued ones.",ST_RESTART,g_orders,0),
+    ST_SWITCH(ST_ORDERS,20,0,"orders","always","Always show orders","All your units. Off: selected ones, fading out once deselected.",ST_LIVE,g_orders_always,&g_orders),
+    ST_STEPS(ST_ORDERS,30,0,"orders","always_opacity","Strength when not selected","Lower values make the orders of units that are not selected fainter.",ST_PERCENT,g_orders_always_opacity,&g_orders_always,0,0,20,100,10),
+    ST_SWITCH(ST_ORDERS,40,"ALSO SHOW","orders","incoming","Bought units on their way","A dashed arrow, blue or red as your side, from where they will enter to where you sent them.",ST_LIVE,g_orders_incoming,&g_orders),
     ST_TINT(ST_COLORS,20,"ORDERS","colors","move","Move","A move, by the shortest way.",CO_MOVE,&g_orders),
     ST_TINT(ST_COLORS,30,"ORDERS","colors","fast_move","Fast move","A move by road.",CO_FAST,&g_orders),
     ST_TINT(ST_COLORS,40,"ORDERS","colors","reverse","Reverse","Driving backwards.",CO_REVERSE,&g_orders),

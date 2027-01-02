@@ -50,7 +50,7 @@ The first four share the constructor `0x122C3E0`; the controls page's is `0x122C
 The tab and its first page (seven settings) worked in the game on 2026-12-27; the log sent with that report was from a
 start in which the options menu was not opened. Still to check:
 
-- the four sub-tabs and every setting on them, from the main menu and from the Escape menu in battle
+- the eight sub-tabs in the left column, the names on START that lead to them, and every setting on them, from the main menu and from the Escape menu in battle
 - a row marked AFTER RESTART: `dui.ini` has the new value, and the next start follows it
 - the font: built-in and back
 - `dui.log`: one `options page N rect` line per page seen, one `options page: [section] key=value` line per change

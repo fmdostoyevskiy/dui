@@ -8,6 +8,9 @@
  * slider over their steps; what it is dragged to counts when it is let go. A colour has a field of colours to click (colors.h),
  * which works as a slider over its cells, the colour itself beside it, and RESET.
  *
+ * The sub-tabs stand in a column on the left. START has the switches of whole features (ST_MAIN), each with the way to the
+ * sub-tab that has the rest of it, and then its own rows.
+ *
  * The page keeps a readable size ([panel] menu_scale) and scrolls by whole rows when a sub-tab does not fit.
  * Requires module.h. */
 #ifndef WGMOD_SETTINGS_LAYOUT_H
@@ -15,7 +18,7 @@
 
 #include "lib/widgets.h"
 
-static const char *const g_st_subs[ST_SUBS] = {"HUD","LABELS","BATTLEFIELD","EVENTS","COLORS"};
+static const char *const g_st_subs[ST_SUBS] = {"START","PANELS","LABELS","SIGHT","ORDERS","ARTILLERY","LOG","COLORS"};
 
 /* The rows of every module (module.h), sub-tab by sub-tab in the order of their places. Filled once at the start. */
 #define ST_ROWS 128
@@ -32,23 +35,31 @@ static void st_add(const st_row *rows, u32 n)
         g_st_rows[at] = rows[i];
     }
 }
-/* Whether row i has its heading above it. */
-static int st_headed(u32 i)
+/* The k-th row of the sub-tab, or -1: on START the main switches come first. */
+static int st_row_of(int sub, int k)
 {
+    if (sub == ST_START) for (u32 i = 0; i < g_st_count; i++) if (g_st_rows[i].main && g_st_rows[i].sub != sub && !k--) return (int)i;
+    for (u32 i = 0; i < g_st_count; i++) if (g_st_rows[i].sub == sub && !k--) return (int)i;
+    return -1;
+}
+/* The heading above row i on that sub-tab, or 0. */
+static const char *st_heading(int sub, u32 i)
+{
+    if (g_st_rows[i].sub != sub) return (int)i == st_row_of(sub,0) ? "MAIN SWITCHES" : 0;
     const char *group = g_st_rows[i].group;
-    return group && (!i || g_st_rows[i-1].sub != g_st_rows[i].sub || !g_st_rows[i-1].group || !same_text(g_st_rows[i-1].group,group));
+    return group && (!i || g_st_rows[i-1].sub != sub || !g_st_rows[i-1].group || !same_text(g_st_rows[i-1].group,group)) ? group : 0;
 }
 
-#define ST_WIDTH  500
+#define ST_WIDTH  575
 #define ST_HEAD   36
-#define ST_SUB_H  32
-#define ST_GROUP  28
+#define ST_SUB_H  26     /* one of the sub-tabs in the column on the left */
+#define ST_SIDE   96     /* that column */
+#define ST_GROUP  24
 #define ST_ROW    30
 #define ST_FOOT   48
 #define ST_PAD    14
 #define ST_TAB_W  150
 #define ST_TAB_H  26
-#define ST_SUB_W  108
 #define ST_CONTROL 156   /* a row's buttons and slider, at least; up to ST_CONTROL_MAX where the page is wider */
 #define ST_CONTROL_MAX 250
 #define ST_VALUE  56     /* a number's value, left of them */
@@ -60,7 +71,7 @@ enum { ST_NONE, ST_TAB, ST_SUB0, ST_DOWN0 = ST_SUB0+ST_SUBS, ST_UP0 = ST_DOWN0+(
        ST_SCROLL = ST_TRACK0+(int)ST_ROWS, ST_HITS };
 typedef struct {
     float s, tab[4], body[4], sub[ST_SUBS][4];
-    /* A toggle has only `up`: the whole control. track: a number's slider. All 0 on the other sub-tabs and scrolled away. */
+    /* A toggle has only `up`: the whole control. track: a number's slider. All 0 for what is not on the sub-tab or scrolled away. */
     float row[ST_ROWS][4], down[ST_ROWS][4], up[ST_ROWS][4], track[ST_ROWS][4];
     float bar[4], thumb[4];             /* the scroll bar; 0 when everything fits */
     int open, shown;                    /* shown: the sub-tab */
@@ -136,14 +147,8 @@ static u32 st_next(const st_row *r, u32 v, int dir)
 
 static float st_px(const st_layout *l, float v) { float p = snap(v*l->s); return p < 1 ? 1 : p; }
 
-/* The k-th row of the sub-tab, or -1. */
-static int st_row_of(int sub, int k)
-{
-    for (u32 i = 0; i < g_st_count; i++) if (g_st_rows[i].sub == sub && !k--) return (int)i;
-    return -1;
-}
-static float st_row_height(const st_layout *l, int i)
-{ return st_px(l,ST_ROW)+(st_headed((u32)i) ? st_px(l,ST_GROUP) : 0); }
+static float st_row_height(const st_layout *l, int sub, int i)
+{ return st_px(l,ST_ROW)+(st_heading(sub,(u32)i) ? st_px(l,ST_GROUP) : 0); }
 
 /* page: the native options page's rectangle, which ours covers and may outgrow; screen: the whole UI. The tab depends
  * on those alone, so it stays under the mouse when the page opens and closes. s: the wanted size, kept unless the page would
@@ -153,7 +158,8 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     memset(l,0,sizeof *l);
     float sw = screen[2]-screen[0], sh = screen[3]-screen[1];
     if (!(s > 0) || !(sw > 0) || !(sh > 0)) return 0;
-    float least = ST_TAB_H+8+ST_HEAD+ST_SUB_H+ST_FOOT+ST_GROUP+ST_LEAST_ROWS*ST_ROW;
+    float least = ST_TAB_H+8+ST_HEAD+ST_FOOT+ST_GROUP+ST_LEAST_ROWS*ST_ROW, side = ST_TAB_H+8+ST_HEAD+ST_FOOT+ST_SUBS*ST_SUB_H+14;
+    if (least < side) least = side;
     if ((least+8)*s > sh) s = sh/(least+8);
     if (ST_WIDTH*s > sw) s = sw/ST_WIDTH;
     if (s < 0.5f) return 0;
@@ -162,11 +168,11 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     float height = 0;
     for (int k = 0; k < ST_SUBS; k++) {
         float used = 0;
-        for (u32 i = 0; i < g_st_count; i++) if (g_st_rows[i].sub == k) used += st_row_height(l,(int)i);
+        for (int n = 0, i; (i = st_row_of(k,n)) >= 0; n++) used += st_row_height(l,k,i);
         if (used > height) height = used;
     }
     float gap = st_px(l,4), tw = st_px(l,ST_TAB_W), th = st_px(l,ST_TAB_H);
-    float h = height+st_px(l,ST_HEAD)+st_px(l,ST_SUB_H)+st_px(l,ST_FOOT), most = snap(sh-th-gap-1);
+    float h = height+st_px(l,ST_HEAD)+st_px(l,6)+st_px(l,ST_FOOT), most = snap(sh-th-gap-1);
     if (h > most) h = most;
     float right = page[2] < screen[2] ? page[2] : screen[2], top = page[1]-gap-th;
     if (right < screen[0]+tw) right = screen[0]+tw;
@@ -186,22 +192,21 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     if (y0+h > screen[3]) h = snap(screen[3]-y0);
     wd_set(l->body,x0,y0,x0+w,y0+h);
     float y = y0+st_px(l,ST_HEAD), pad = st_px(l,ST_PAD), rh = st_px(l,ST_ROW), in = st_px(l,4), bw = st_px(l,26);
-    float each = st_px(l,ST_SUB_W), fits = (float)(int)((w-2*pad-(ST_SUBS-1)*in)/ST_SUBS);
-    if (each > fits) each = fits;
-    for (int i = 0; i < ST_SUBS; i++) {
-        float x = x0+pad+i*(each+in);
-        wd_set(l->sub[i],x,y+st_px(l,6),x+each,y+st_px(l,ST_SUB_H));
+    float side_w = st_px(l,ST_SIDE), tall = st_px(l,ST_SUB_H);
+    for (int i = 0; i < ST_SUBS; i++) {     /* COLORS a little apart: it is about several of the others */
+        float at = y+in+(float)i*tall+(i >= ST_COLORS ? st_px(l,8) : 0);
+        wd_set(l->sub[i],x0+in,at,x0+side_w,at+tall-snap(in/2));
     }
-    y += st_px(l,ST_SUB_H);
+    y += st_px(l,6);
     /* Whole rows only. The last scroll position is the first from which the rest fits. */
     float room = y0+h-st_px(l,ST_FOOT)-y, total = 0, tail = 0;
     int count = 0;
-    while (st_row_of(shown,count) >= 0) total += st_row_height(l,st_row_of(shown,count++));
+    while (st_row_of(shown,count) >= 0) total += st_row_height(l,shown,st_row_of(shown,count)), count++;
     int last = count;
-    while (last > 0 && tail+st_row_height(l,st_row_of(shown,last-1)) <= room) tail += st_row_height(l,st_row_of(shown,--last));
+    while (last > 0 && tail+st_row_height(l,shown,st_row_of(shown,last-1)) <= room) { last--; tail += st_row_height(l,shown,st_row_of(shown,last)); }
     l->scrolls = last;
     l->scroll = scroll < 0 ? 0 : scroll > last ? last : scroll;
-    float x1 = x0+w-pad, cw = st_px(l,ST_CONTROL)+w-st_px(l,ST_WIDTH), foot = y+room;
+    float x1 = x0+w-pad, cw = st_px(l,ST_CONTROL)+w-st_px(l,ST_WIDTH), left = x0+side_w+pad, foot = y+room;
     if (cw > st_px(l,ST_CONTROL_MAX)) cw = st_px(l,ST_CONTROL_MAX);
     if (cw < st_px(l,ST_CONTROL)) cw = st_px(l,ST_CONTROL);
     if (last) {
@@ -214,9 +219,9 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     }
     for (int k = l->scroll; k < count; k++) {
         int i = st_row_of(shown,k);
-        if (y+st_row_height(l,i) > foot) break;
-        if (st_headed((u32)i)) y += st_px(l,ST_GROUP);
-        wd_set(l->row[i],x0+pad,y,x1,y+rh);
+        if (y+st_row_height(l,shown,i) > foot) break;
+        if (st_heading(shown,(u32)i)) y += st_px(l,ST_GROUP);
+        wd_set(l->row[i],left,y,x1,y+rh);
         if (g_st_rows[i].kind == ST_TOGGLE) wd_set(l->up[i],x1-cw,y+in,x1,y+rh-in);
         else if (g_st_rows[i].kind == ST_COLOR) {
             /* whole pixels per cell, so that all are the same size */
@@ -274,6 +279,7 @@ static int st_hit(const st_layout *l, float x, float y)
         if (wd_in(l->down[i],x,y)) return ST_DOWN0+(int)i;
         if (wd_in(l->up[i],x,y)) return ST_UP0+(int)i;
         if (wd_in(l->track[i],x,y)) return ST_TRACK0+(int)i;
+        if (g_st_rows[i].sub != l->shown && wd_in(l->row[i],x,y)) return ST_SUB0+g_st_rows[i].sub;     /* on START: to its sub-tab */
     }
     return ST_NONE;
 }
@@ -340,7 +346,7 @@ static void st_ini_text(sbuf *b, u32 i)
 }
 
 /* The line at the bottom: about the row under the mouse, or about the page. */
-static void st_hint(sbuf *b, int row, int unsaved)
+static void st_hint(sbuf *b, int sub, int row, int unsaved)
 {
     if (unsaved) { sb_s(b,"dui.ini could not be written: nothing is kept after the game closes."); return; }
     if (row < 0) {
@@ -348,7 +354,8 @@ static void st_hint(sbuf *b, int row, int unsaved)
             sb_s(b,"Saved to dui.ini. Changes marked AFTER RESTART apply when the game is next started."); return;
         }
         for (u32 m = 1; m < WF_COUNT; m++) if (g_modules[m] && !library_fits(g_modules[m]->library)) { st_misfit_text(b,m); return; }
-        sb_s(b,"Changes are saved to dui.ini. Event sounds and objective texts are set in that file."); return;
+        sb_s(b,sub == ST_START ? "Click a name for the rest of its settings. Changes are saved to dui.ini." :
+             "Changes are saved to dui.ini. Event sounds and objective texts are set in that file."); return;
     }
     if (st_misfit((u32)row)) { st_misfit_text(b,st_misfit((u32)row)); return; }
     const st_row *r = &g_st_rows[row];
@@ -433,29 +440,42 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
         sbuf version = SBUF(64);
         sb_s(&version,WG_VERSION ", LIBRARY "); library_text(&version,WG_LIBRARY);
         wd_text_fit(d,small,b[2]-pad-wd_text_w(small,version.b),wd_base(small,b[1],b[1]+st_px(l,ST_HEAD)),version.b,(b[2]-b[0])/2,WD_TEXT);
+        float column = l->sub[0][2]+pad/2;
+        pd_rect(d,column,b[1]+st_px(l,ST_HEAD),column+t,b[3]-st_px(l,ST_FOOT),WD_LINE);
         for (int i = 0; i < ST_SUBS; i++)
             st_button(d,text,l->sub[i],g_st_subs[i],t,l->shown == i,hover == ST_SUB0+i,l->shown == i ? WD_TEXT : WD_MUTE);
         for (u32 i = 0; i < g_st_count; i++) {
             const st_row *r = &g_st_rows[i];
             const float *q = l->row[i];
-            if (r->sub != l->shown || q[2] <= q[0]) continue;
+            if (q[2] <= q[0]) continue;
+            const char *heading = st_heading(l->shown,i);
+            int there = r->sub != l->shown, large = r->main && !there;
             u32 v = *st_value(i);
             int off = st_misfit(i) || st_blocker(i,r->when == ST_LIVE) >= 0;
-            if (st_headed(i)) {
-                pd_text(d,small,q[0],wd_base(small,q[1]-st_px(l,ST_GROUP-6),q[1]),r->group,WD_MUTE);
+            if (heading) {
+                pd_text(d,small,q[0],wd_base(small,q[1]-st_px(l,ST_GROUP-5),q[1]),heading,WD_MUTE);
                 pd_rect(d,q[0],q[1]-t,q[2],q[1],WD_LINE);
             }
-            if ((int)i == row) pd_rect(d,q[0]-pad/2,q[1],q[2]+pad/2,q[3],WD_HEAD);
+            if (large) pd_rect(d,q[0]-pad/4,q[1]+t,q[2],q[3]-t,WD_BTN);
+            if ((int)i == row) pd_rect(d,q[0]-pad/4,q[1],q[2]+pad/4,q[3],WD_HEAD);
             const float *up = l->up[i], *down = l->down[i];
             int slides = st_slides(r);
             int color = r->kind == ST_COLOR;
             float room = (r->kind == ST_TOGGLE ? up[0] : color ? l->track[i][0] : down[0])-q[0]-pad-(slides || color ? st_px(l,ST_VALUE) : 0);
+            /* as large with the mark as without it */
+            const pf_size *font = large && wd_text_w(title,r->label)+wd_text_w(small,ST_LATER)+pad/2 <= room ? title : text;
             if (st_pending(i)) {
                 float w = wd_text_w(small,ST_LATER);
                 pd_text(d,small,q[0]+room-w,wd_base(small,q[1],q[3]),ST_LATER,GP_BLOCK_30);
                 room -= w+pad/2;
             }
-            wd_text_fit(d,text,q[0],wd_base(text,q[1],q[3]),r->label,room,off ? WD_OFF : WD_TEXT);
+            wd_text_fit(d,font,q[0],wd_base(font,q[1],q[3]),r->label,room,off ? WD_OFF : WD_TEXT);
+            if (there) {        /* which sub-tab has the rest of it */
+                sbuf to = SBUF(24);
+                sb_s(&to,g_st_subs[r->sub]); sb_s(&to," >");
+                float w = wd_text_w(small,to.b);
+                if (wd_text_w(text,r->label)+w+pad < room) pd_text(d,small,q[0]+room-w,wd_base(small,q[1],q[3]),to.b,(int)i == row ? WD_TEXT : WD_MUTE);
+            }
             sbuf b2 = SBUF(24);
             st_value_text(&b2,i);
             if (r->kind == ST_TOGGLE) { st_button(d,text,up,b2.b,t,v != 0,hover == ST_UP0+(int)i,v ? WD_TEXT : WD_MUTE); continue; }
@@ -489,7 +509,7 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
         float fy = b[3]-st_px(l,ST_FOOT);
         pd_rect(d,b[0]+pad,fy,b[2]-pad,fy+t,WD_LINE);
         sbuf hint = SBUF(160);
-        st_hint(&hint,row,unsaved);
+        st_hint(&hint,l->shown,row,unsaved);
         /* one line, or two */
         float width = b[2]-b[0]-2*pad, mid = snap((fy+b[3])/2), in = st_px(l,4);
         u32 cut = st_break(small,hint.b,width), color = unsaved ? WD_BAD : WD_TEXT;

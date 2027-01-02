@@ -18,7 +18,7 @@ static void zone_names_config(const char *path)
 }
 
 static const st_row zone_names_rows[] = {
-    ST_PICK(ST_HUD,130,"DETAILS","objectives","names","Objective names","Blue: ALPHA, BRAVO... Red: ANNA, BORIS... By side: as the game picks them.",g_zone_names_choice,g_zone_names_shown,g_zone_names_ini,2),
+    ST_PICK(ST_PANELS,100,"OTHER","objectives","names","Objective names","Blue: ALPHA, BRAVO... Red: ANNA, BORIS... By side: as the game picks them.",g_zone_names_choice,g_zone_names_shown,g_zone_names_ini,2),
 };
 
 #endif

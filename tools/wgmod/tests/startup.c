@@ -1497,12 +1497,14 @@ static void options_page_checks(void)
     g_panel_scale = 125; g_panel_detail_always = 0; g_minimap_compass = 1;
     if (!g_st_count) for (u32 i = 1; i < WF_COUNT; i++) st_add(g_modules[i]->rows,g_modules[i]->row_count);
     panel_font_choose("BOMBARD_.ttf"); g_zone_names_choice = 0; st_remember();
-    u32 scale = 0, detail = 0, compass = 0, font = 0;
+    u32 scale = 0, detail = 0, compass = 0, font = 0, panel = 0, move = 0;
     for (u32 i = 0; i < g_st_count; i++) {
         if (!strcmp(g_st_rows[i].key,"scale")) scale = i;
         if (!strcmp(g_st_rows[i].key,"fire_detail")) detail = i;
         if (!strcmp(g_st_rows[i].key,"compass")) compass = i;
         if (!strcmp(g_st_rows[i].key,"font")) font = i;
+        if (g_st_rows[i].main && !strcmp(g_st_rows[i].section,"panel")) panel = i;
+        if (!strcmp(g_st_rows[i].key,"move")) move = i;
     }
     for (u32 k = 0; k < ST_PAGES; k++) {
         u8 *w = page[0];
@@ -1526,7 +1528,8 @@ static void options_page_checks(void)
         *(void **)(w+8) = top+0x54; assert(st_visible(w,1,seen,at) && !at[0] && !at[1] && seen[2] == 1920 && seen[3] == 1200);
         *(void **)(w+8) = box+0x54;
         /* a slider: nothing changes until it is let go, wherever that is; touch events in between do not move it */
-        assert(g_st.l.s > 1.4f && g_st.l.scrolls > 0);
+        assert(g_st.l.s > 1.4f && g_st.l.scrolls > 0 && g_st.l.shown == ST_START);
+        for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,-120);
         const float *slide = g_st.l.track[scale];
         saved[1][0] = 0;
         st_mouse(w,slide,1,0); assert(g_st.drag == ST_TRACK0+(int)scale);
@@ -1537,8 +1540,14 @@ static void options_page_checks(void)
         g_panel_scale = 125;
         /* a modal window ends a drag without a change */
         st_mouse(w,slide,1,0); st_mouse(w,slide,0,1); assert(!g_st.drag && g_panel_scale == 125);
+        st_click(w,g_st.l.up[scale]); assert(g_panel_scale == 130 && !strcmp(saved[0],"panel") && !strcmp(saved[1],"scale") && !strcmp(saved[2],"130"));
+        st_click(w,g_st.l.down[scale]); assert(g_panel_scale == 125 && !strcmp(saved[2],"125") && !g_st.unsaved);
+        st_mouse(w,g_st.l.up[scale],1,0); st_mouse(w,g_st.l.down[scale],2,0); assert(g_panel_scale == 125);   /* dragged off */
+        st_click(w,g_st.l.down[font]); assert(!strcmp(saved[1],"font") && !saved[2][0]);
+        st_click(w,g_st.l.up[font]); assert(!strcmp(saved[2],"BOMBARD_.ttf"));
         /* the wheel: three rows a notch, cleared, and only over our page; fine wheels add up */
-        assert(!g_st.l.scroll && !st_turn(w,g_st.l.body,-120) && g_st.l.scroll == 3 && !g_st.l.row[detail][2]);
+        st_click(w,g_st.l.sub[ST_COLORS]); st_frame(w); assert(g_st.l.shown == ST_COLORS && g_st.l.row[move][2] > 0);
+        assert(!g_st.l.scroll && !st_turn(w,g_st.l.body,-120) && g_st.l.scroll == 3 && !g_st.l.row[move][2]);
         st_turn(w,g_st.l.body,-20); assert(g_st.l.scroll == 3); st_turn(w,g_st.l.body,-20); assert(g_st.l.scroll == 4);
         assert(st_turn(w,(float[4]){-90,-90,-80,-80},120) == 120 && g_st.l.scroll == 4);
         for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,-120);
@@ -1549,25 +1558,21 @@ static void options_page_checks(void)
         st_move(w,0,5000,0,1); assert(g_st.l.scroll == g_st.l.scrolls);
         st_move(w,0,-5000,2,0); assert(!g_st.drag && !g_st.l.scroll);
         assert(st_native_inputs == inputs);
-        st_click(w,g_st.l.up[scale]); assert(g_panel_scale == 130 && !strcmp(saved[0],"panel") && !strcmp(saved[1],"scale") && !strcmp(saved[2],"130"));
-        st_click(w,g_st.l.down[scale]); assert(g_panel_scale == 125 && !strcmp(saved[2],"125") && !g_st.unsaved);
+        /* START: a main switch works there, and its name leads to its sub-tab; nothing gets through before that is drawn */
+        st_click(w,g_st.l.sub[ST_START]); st_frame(w);
+        for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,120);
+        st_click(w,g_st.l.up[panel]); assert(!strcmp(saved[0],"panel") && !strcmp(saved[1],"redraw") && st_pending(panel) && g_st.sub == ST_START);
+        st_click(w,g_st.l.up[panel]); assert(!st_pending(panel));
+        const float *q = g_st.l.row[panel], name[4] = {q[0],q[1],q[0]+40,q[3]};
+        st_click(w,name); assert(g_st.open && g_st.sub == ST_PANELS && g_st.l.shown == ST_START);
+        st_mouse(w,r,1,0); assert(st_native_inputs == inputs);
+        st_frame(w); assert(g_st.l.shown == ST_PANELS && g_st.l.row[panel][2] > 0 && !g_st.l.up[scale][2]);
         save_works = 0; st_click(w,g_st.l.up[detail]); assert(g_panel_detail_always == 1 && !strcmp(saved[1],"fire_detail") && g_st.unsaved);
         save_works = 1; st_click(w,g_st.l.up[detail]); assert(!g_panel_detail_always && !g_st.unsaved);
         /* for the next start: saved, and what runs is left alone */
         for (int n = 0; n < 40 && !g_st.l.row[compass][2]; n++) st_turn(w,g_st.l.body,-40);
         st_click(w,g_st.l.up[compass]); assert(g_minimap_compass == 1 && !strcmp(saved[1],"compass") && !strcmp(saved[2],"0") && st_pending(compass));
         st_click(w,g_st.l.up[compass]); assert(!strcmp(saved[2],"1") && !st_pending(compass));
-        for (int n = 0; n < 40 && !g_st.l.row[font][2]; n++) st_turn(w,g_st.l.body,40);
-        st_click(w,g_st.l.down[font]); assert(!strcmp(saved[1],"font") && !saved[2][0]);
-        st_click(w,g_st.l.up[font]); assert(!strcmp(saved[2],"BOMBARD_.ttf"));
-        for (int n = 0; n < 9; n++) st_turn(w,g_st.l.body,120);
-        assert(!g_st.l.scroll);
-        /* another sub-tab; nothing gets through before its first draw */
-        st_click(w,g_st.l.sub[ST_EVENTS]); assert(g_st.open && g_st.sub == ST_EVENTS && g_st.l.shown == ST_HUD);
-        st_mouse(w,r,1,0); assert(st_native_inputs == inputs);
-        st_frame(w); assert(g_st.l.shown == ST_EVENTS && !g_st.l.up[scale][2]);
-        st_click(w,g_st.l.sub[ST_HUD]); st_frame(w); assert(g_st.l.shown == ST_HUD);
-        st_mouse(w,g_st.l.up[scale],1,0); st_mouse(w,g_st.l.down[scale],2,0); assert(g_panel_scale == 125);   /* dragged off */
         assert(st_native_inputs == inputs);
         void *button_vt = *(void **)ST_LISTENER_VT;
         ((st_listener_fn)button_vt)(0,0,8); assert(g_st.open && st_native_buttons == 1);

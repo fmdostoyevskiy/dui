@@ -41,7 +41,7 @@ There is room for 31 modules, 128 rows on the options page and 16 handlers on on
 The core does the rest. It compares the guards, installs each module as a whole or not at all, and logs `mine on` or why not.
 
 The options page is filled from the rows, each a macro with a sub-tab, a place on it and a heading; `module.h` lists the
-arguments. A row's place must be free, and the rows under one heading follow each other. Write each on one line, as
+sub-tabs and the arguments. `ST_MAIN` is for the switch of your whole feature: it is on START as well, where its name leads to your sub-tab. A row's place must be free, and the rows under one heading follow each other. Write each on one line, as
 `tests/check-settings.py` reads them from the source.
 
 ## The library version
@@ -62,6 +62,7 @@ listed here can change without a new version.
 | Version | |
 | --- | --- |
 | 1.0 | The first one |
+| 1.1 | `ST_MAIN`; the sub-tabs START, PANELS, SIGHT, ORDERS, ARTILLERY and LOG. `ST_HUD`, `ST_FIELD` and `ST_EVENTS` still work and mean PANELS, SIGHT and LOG |
 
 ## Hooks
 
@@ -119,7 +120,7 @@ These names are what a library version promises. How each is used is written in 
 | Name | File | |
 | --- | --- | --- |
 | `wg_module` `WG_ROWS` `WG_GUARDS` `WG_NEEDS` `WG_LIBRARY_AT` | `module.h` `version.h` | The description |
-| `ST_SWITCH` `ST_STEPS` `ST_LIST` `ST_PICK` | `module.h` | Rows of the options page |
+| `ST_MAIN` `ST_SWITCH` `ST_STEPS` `ST_LIST` `ST_PICK` | `module.h` | Rows of the options page |
 | `hook` `hook_replace` `hook_slot` `hook_slot_replace` | `patch.h` | Hooking a function or a vtable slot |
 | `patch_bytes` `patch_u32` `patch_call` | `patch.h` | Changing the game's code in place |
 | `wg_fingerprint` `images_match` | `patch.h` | The game's code as it was made for |

@@ -910,9 +910,10 @@ checks the executable's fingerprints, clicks, Tab order and how the list follows
 ### Options page
 
 A **DOSTOYEVSKY UI** tab in the top right corner of the game's options pages, inside the laptop's screen, opens the mod's
-own page, from the main menu and from the Escape menu in battle. Its sub-tabs (HUD, LABELS, BATTLEFIELD, EVENTS, COLORS) hold every
+own page, from the main menu and from the Escape menu in battle. Its sub-tabs stand in a column on the left and hold every
 setting except the event sounds, the `[objective:...]` overrides, `[los] sweep`, `profile` and `check`, and `[panel] font_face`, which stay
-in `dui.ini`.
+in `dui.ini`. START has the switches of whole features (`ST_MAIN` rows), and the name of one leads to its sub-tab: PANELS, LABELS,
+SIGHT, ORDERS, ARTILLERY or LOG, where that switch stands out. Below them are the sizes and the font. COLORS is about several of them.
 
 A click is written to `dui.ini` right away, whose comments and other settings stay. Sizes, line of sight details, event
 thresholds and the like also apply at once. Whole features, the parts of the labels, the font and the objective names are

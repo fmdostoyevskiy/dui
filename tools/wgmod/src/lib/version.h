@@ -5,7 +5,7 @@
 #define WGMOD_VERSION_H
 
 #define WG_LIBRARY_MAJOR 1
-#define WG_LIBRARY_MINOR 0
+#define WG_LIBRARY_MINOR 1
 #define WG_LIBRARY_AT(major,minor) ((u32)(major) << 16 | (minor))
 #define WG_LIBRARY WG_LIBRARY_AT(WG_LIBRARY_MAJOR,WG_LIBRARY_MINOR)   /* for the modules that come with the library */
 

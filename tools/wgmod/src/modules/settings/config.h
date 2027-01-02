@@ -11,7 +11,7 @@ static void settings_config(const char *path)
 }
 
 static const st_row settings_rows[] = {
-    ST_STEPS(ST_HUD,70,"PANELS","panel","menu_scale","Size of this menu","On top of the game's HUD size. The page scrolls: mouse wheel or the bar on the right.",ST_PERCENT,g_menu_scale,0,0,0,100,200,10),
+    ST_STEPS(ST_START,10,"SIZE AND FONT","panel","menu_scale","Size of this menu","On top of the game's HUD size. The page scrolls: mouse wheel or the bar on the right.",ST_PERCENT,g_menu_scale,0,0,0,100,200,10),
 };
 
 #endif

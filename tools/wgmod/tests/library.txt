@@ -1,6 +1,7 @@
-1.0
+1.1
 SBUF(size)
 ST_LIST(sub,place,group,section,key,label,hint,kind,var,needs,zero,unit,count,...)
+ST_MAIN(sub,place,group,section,key,label,hint,when,var,needs)
 ST_PICK(sub,place,group,section,key,label,hint,var,names,ini,last)
 ST_STEPS(sub,place,group,section,key,label,hint,kind,var,needs,zero,unit,lo,hi,step)
 ST_SWITCH(sub,place,group,section,key,label,hint,when,var,needs)

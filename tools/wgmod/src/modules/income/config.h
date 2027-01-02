@@ -10,7 +10,7 @@ static void income_config(const char *path)
 }
 
 static const st_row income_rows[] = {
-    ST_SWITCH(ST_HUD,100,"DETAILS","income","decimals","Points and income to a tenth","Shared zone income shows your exact share.",ST_RESTART,g_income_decimals,0),
+    ST_SWITCH(ST_PANELS,80,"OTHER","income","decimals","Points and income to a tenth","Shared zone income shows your exact share.",ST_RESTART,g_income_decimals,0),
 };
 
 #endif

@@ -10,7 +10,7 @@ static void minimap_config(const char *path)
 }
 
 static const st_row minimap_rows[] = {
-    ST_SWITCH(ST_HUD,90,"DETAILS","minimap","compass","Compass on the minimap","N, E, S and W on the minimap's rim.",ST_RESTART,g_minimap_compass,0),
+    ST_SWITCH(ST_PANELS,70,"OTHER","minimap","compass","Compass on the minimap","N, E, S and W on the minimap's rim.",ST_RESTART,g_minimap_compass,0),
 };
 
 #endif

@@ -10,7 +10,7 @@ static void weapon_icons_config(const char *path)
 }
 
 static const st_row weapon_icons_rows[] = {
-    ST_SWITCH(ST_HUD,120,"DETAILS","weapons","instant_icons","Weapon icons react at once","When ordering weapons off. The weapons still switch off at the usual time.",ST_RESTART,g_weapon_icons,0),
+    ST_SWITCH(ST_PANELS,30,"UNIT PANEL","weapons","instant_icons","Weapon icons react at once","When ordering weapons off. The weapons still switch off at the usual time.",ST_RESTART,g_weapon_icons,0),
 };
 
 #endif

@@ -10,7 +10,7 @@ static void selection_config(const char *path)
 }
 
 static const st_row selection_rows[] = {
-    ST_SWITCH(ST_HUD,30,"PANELS","selection","enabled","Unit, group and airport tabs","The selection panel on the left. Off: the game's own.",ST_RESTART,g_selection,0),
+    ST_MAIN(ST_PANELS,40,"TABS ON THE LEFT","selection","enabled","Unit, group and airport tabs","The selection panel on the left. Off: the game's own.",ST_RESTART,g_selection,0),
 };
 
 #endif

@@ -10,7 +10,7 @@ static void airport_config(const char *path)
 }
 
 static const st_row airport_rows[] = {
-    ST_SWITCH(ST_HUD,110,"DETAILS","airport","countdown","Seconds until a plane is ready","Off: the game's refit bar.",ST_RESTART,g_countdown,0),
+    ST_SWITCH(ST_PANELS,90,"OTHER","airport","countdown","Seconds until a plane is ready","Off: the game's refit bar.",ST_RESTART,g_countdown,0),
 };
 
 #endif

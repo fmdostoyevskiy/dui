@@ -37,14 +37,14 @@ static void los_config(const char *path)
 }
 
 static const st_row los_rows[] = {
-    ST_SWITCH(ST_FIELD,10,"LINE OF SIGHT","los","enabled","Line of sight tool","Hold left Alt. Orders, artillery and the unit list's movement icons need it.",ST_RESTART,g_los_overlay,0),
-    ST_SWITCH(ST_FIELD,20,"LINE OF SIGHT","los","alt_double_tap","Double-tap left Alt keeps it open","Double-tap again to close it.",ST_LIVE,g_los_alt_double_tap,&g_los_overlay),
-    ST_STEPS(ST_FIELD,30,"LINE OF SIGHT","los","opacity","Shading strength","Hidden ground only; rings and outlines stay as they are.",ST_PERCENT,g_los_overlay_opacity,&g_los_overlay,0,0,10,100,10),
-    ST_LIST(ST_FIELD,40,"LINE OF SIGHT","los","grid_m","Grid spacing","The grid over hidden ground.",ST_METRES,g_los_overlay_grid_metres,&g_los_overlay,"OFF",0,7,0,50,100,200,250,500,1000),
-    ST_LIST(ST_FIELD,50,"LINE OF SIGHT","los","cells","Terrain detail","Lower values update faster, with coarser edges.",ST_NUMBER,g_los_overlay_cells,&g_los_overlay,0,0,6,64,128,192,256,384,512),
-    ST_STEPS(ST_FIELD,60,"LINE OF SIGHT","los","budget_us","Time per frame","More makes it follow faster and may lower the frame rate.",ST_THOUSANDTHS,g_los_overlay_budget,&g_los_overlay,0," ms",1000,10000,1000),
+    ST_MAIN(ST_SIGHT,10,0,"los","enabled","Line of sight tool","Hold left Alt. Orders, artillery and the unit list's movement icons need it.",ST_RESTART,g_los_overlay,0),
+    ST_SWITCH(ST_SIGHT,20,0,"los","alt_double_tap","Double-tap left Alt keeps it open","Double-tap again to close it.",ST_LIVE,g_los_alt_double_tap,&g_los_overlay),
+    ST_STEPS(ST_SIGHT,30,"LOOK","los","opacity","Shading strength","Hidden ground only; rings and outlines stay as they are.",ST_PERCENT,g_los_overlay_opacity,&g_los_overlay,0,0,10,100,10),
+    ST_LIST(ST_SIGHT,40,"LOOK","los","grid_m","Grid spacing","The grid over hidden ground.",ST_METRES,g_los_overlay_grid_metres,&g_los_overlay,"OFF",0,7,0,50,100,200,250,500,1000),
+    ST_LIST(ST_SIGHT,50,"SPEED","los","cells","Terrain detail","Lower values update faster, with coarser edges.",ST_NUMBER,g_los_overlay_cells,&g_los_overlay,0,0,6,64,128,192,256,384,512),
+    ST_STEPS(ST_SIGHT,60,"SPEED","los","budget_us","Time per frame","More makes it follow faster and may lower the frame rate.",ST_THOUSANDTHS,g_los_overlay_budget,&g_los_overlay,0," ms",1000,10000,1000),
     ST_SWITCH(ST_COLORS,10,0,"los","true_colours","True colours on the ground","The colours below as they were given. Off: much paler.",ST_LIVE,g_true_colours,&g_los_overlay),
-    ST_TINT(ST_COLORS,170,"LINE OF SIGHT","colors","los_hidden","Hidden ground","The shading and the grid. Their strength is set under BATTLEFIELD.",CO_HIDDEN,&g_los_overlay),
+    ST_TINT(ST_COLORS,170,"LINE OF SIGHT","colors","los_hidden","Hidden ground","The shading and the grid. Their strength is set under SIGHT.",CO_HIDDEN,&g_los_overlay),
     ST_TINT(ST_COLORS,180,"LINE OF SIGHT","colors","los_edge","Edge of sight","The line between seen and hidden ground.",CO_EDGE,&g_los_overlay),
     ST_TINT(ST_COLORS,190,"LINE OF SIGHT","colors","los_armor","Front armor cone","The FA layer.",CO_ARMOR,&g_los_overlay),
     ST_TINT(ST_COLORS,200,"LINE OF SIGHT","colors","los_supply","Resupply radius","Of supply units, with the WPN layer.",CO_RESUPPLY,&g_los_overlay),
