@@ -1,7 +1,9 @@
-/* See module.h. */
+/* Seconds until a plane is ready, in place of the refit bar. */
+#include "lib/base.h"
+#include "config.h"
 #include "airport.h"
 
 static const wg_module module_airport = {
-    .config = airport_config, .rows = airport_rows, .row_count = sizeof airport_rows/sizeof airport_rows[0], .on = &g_countdown,
-    .install = install_airport,
+    .config = airport_config, WG_ROWS(airport_rows), .on = &g_countdown,
+    WG_GUARDS(g_airport_guards), .install = install_airport,
 };

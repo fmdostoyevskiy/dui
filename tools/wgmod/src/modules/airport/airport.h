@@ -1,4 +1,4 @@
-/* Airport countdown cache, drawing and hooks. Requires config.h, game_api.h and patch.h. */
+/* Airport countdown cache, drawing and hooks. */
 #ifndef WGMOD_AIRPORT_H
 #define WGMOD_AIRPORT_H
 
@@ -168,38 +168,24 @@ static void THISCALL hk_icon_draw(void *icon8, void *ctx, void *a2, void *a3)
     WG_GUARD(WF_AIRPORT) { draw_countdown(icon, ctx, secs); }
 }
 
+/* The offsets the hooks rely on, checked where Draw and the panel use them. */
+static const wg_fingerprint g_airport_guards[] = {
+    {0x120D248,0x12,0xDEFC81C0u}, /* Draw: mov eax,[edi+0x57c]; cmp eax,3; cmp byte [edi+0x64c],0 */
+    {0x120CFB6,0x19,0x6B235044u}, /* Draw: [edi+0xc8] -> [+4] -> [+0xc] -> [+0xc] -> [+0x10], the rectangle drawer */
+    {0x10DF610,0x5,0xD8E0D5EBu}, /* FillRect thunk */
+    {0x120C5EF,0x8,0x10C8A27Bu}, /* movss [esi+0x5d0],xmm2 */
+    {0x1A028C0,0x4,0x9341D39Fu}, /* the icon's vtable: its deleting destructor */
+};
+
 static void install_airport(void)
 {
-    if (!g_countdown) { if (!WG_FEATURE_OFF(WF_AIRPORT)) log_s("dui: airport countdown off in dui.ini\n"); return; }
-
     static const u8 b_setbar[7] = {0x80, 0xB9, 0x54, 0x06, 0x00, 0x00, 0x00};       /* cmp byte [ecx+0x654],0 */
     static const u8 b_draw[8] = {0x83, 0xEC, 0x48, 0xA1, 0x18, 0x17, 0xDD, 0x01};   /* sub esp,0x48; mov eax,[cookie] */
-    /* Offsets the hooks rely on, checked where Draw and the panel use them. */
-    static const u8 c_state[9] = {0x8B, 0x87, 0x7C, 0x05, 0x00, 0x00, 0x83, 0xF8, 0x03}; /* mov eax,[edi+0x57c]; cmp eax,3 */
-    static const u8 c_stop[7] = {0x80, 0xBF, 0x4C, 0x06, 0x00, 0x00, 0x00};        /* cmp byte [edi+0x64c],0 */
-    static const u8 c_render[6] = {0x8B, 0x8F, 0xC8, 0x00, 0x00, 0x00};            /* mov ecx,[edi+0xc8] */
-    static const u8 c_chain[9] = {0x8B, 0x41, 0x04, 0x8B, 0x40, 0x0C, 0x8B, 0x50, 0x0C}; /* [ecx+4] -> [+0xc] */
-    static const u8 c_drawer[3] = {0x8B, 0x40, 0x10};                              /* mov eax,[eax+0x10] */
-    static const u8 c_fill[5] = {0xE9, 0x4B, 0x82, 0xFF, 0xFF};                    /* FillRect thunk */
-    static const u8 c_badge[8] = {0xF3, 0x0F, 0x11, 0x96, 0xD0, 0x05, 0x00, 0x00}; /* movss [esi+0x5d0],xmm2 */
-    /* Deleting destructor: push esi; mov esi,ecx; lea ecx,[esi+0x660], and its primary vtable slot 0. */
-    static const u8 b_dtor[9] = {0x56, 0x8B, 0xF1, 0x8D, 0x8E, 0x60, 0x06, 0x00, 0x00};
-
-    if (!bytes_match(0x120AFC0, b_setbar, 7) || !bytes_match(0x120CF90, b_draw, 8) ||
-        !bytes_match(0x120D248, c_state, 9) || !bytes_match(0x120D253, c_stop, 7) ||
-        !bytes_match(0x120CFB6, c_render, 6) || !bytes_match(0x120CFBC, c_chain, 9) ||
-        !bytes_match(0x120CFCC, c_drawer, 3) || !bytes_match(0x10DF610, c_fill, 5) ||
-        !bytes_match(0x120C5EF, c_badge, 8) || !bytes_match(0x1203B20, b_dtor, 9) ||
-        original_u32(0x01A028C0) != 0x1203B20) {
-        log_s("dui: airport countdown disabled (expected WarGame3.exe build 131544)\n");
-        return;
-    }
-    /* Destructor first: without it the slot table would keep dead icons, so no countdown at all. */
+    static const u8 b_dtor[9] = {0x56, 0x8B, 0xF1, 0x8D, 0x8E, 0x60, 0x06, 0x00, 0x00}; /* push esi; mov esi,ecx; lea ecx,[esi+0x660] */
+    /* All three or none: without the destructor the slot table would keep dead icons. */
     hook(0x1203B20, b_dtor, 9, (void *)hk_icon_dtor, &orig_icon_dtor);
-    if (!orig_icon_dtor) { log_s("dui: airport countdown disabled (icon destructor hook failed)\n"); return; }
     hook(0x120AFC0, b_setbar, 7, (void *)hk_set_refit_bar, &orig_set_refit_bar);
     hook(0x120CF90, b_draw, 8, (void *)hk_icon_draw, &orig_icon_draw);
-    log_s("dui: airport countdown enabled\n");
 }
 
 #endif
