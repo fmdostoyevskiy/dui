@@ -46,19 +46,19 @@ static u32 GetPrivateProfileIntA(const char *section, const char *key, int fallb
 { (void)section; (void)key; (void)path; return (u32)fallback; }
 static u32 GetPrivateProfileStringA(const char *section, const char *key, const char *fallback, char *out, u32 cap, const char *path)
 { (void)section; (void)key; (void)path; snprintf(out, cap, "%s", fallback); return (u32)strlen(out); }
-#include "../src/module.h"
+#include "lib/module.h"
 #include "../src/modules/settings_all.h"
 #define PANEL_NO_GAME
 #define PB_SPILL(d) 0
 
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
-#include "../src/fault_guard.h"
-#include "../src/panel.h"
-#include "../src/event_queue.h"
-#include "../src/colors.h"
-#include "../src/los_controls.h"
-#include "../src/rail_layout.h"
-#include "../src/settings_layout.h"
+#include "lib/fault_guard.h"
+#include "modules/panel/panel.h"
+#include "modules/events/event_queue.h"
+#include "lib/colors.h"
+#include "modules/los/los_controls.h"
+#include "modules/rail/rail_layout.h"
+#include "modules/settings/settings_layout.h"
 
 /* dui.ini's [panel] font and [objectives] names, and the page told of them. */
 static void remember(const char *font, int objectives)

@@ -1,7 +1,7 @@
 # Battlefield unit labels: pipeline map and redesign
 
 Scope: the floating company labels over units on the battlefield and their
-status-element redesign, implemented in `tools/wgmod/src/labels.h` behind
+status-element redesign, implemented in `tools/wgmod/src/modules/labels/labels.h` behind
 `[labels] redesign=1` (off by default). The draw-context probes were confirmed
 in game; validation of the complete redesign remains pending. Findings are static analysis of build 131544 and its shipped
 NDF resources unless marked **(seen in game)**, which means the user confirmed
@@ -118,7 +118,7 @@ caller's layer manager. Every child's vt[2] gets that context, so children draw 
 - The crit list `L+0x1A4` is `{count | flags (mask 0x7FFFFFF), data}` with 16-byte entries; the setter is
   `0x11CC250`. The company name `L+0xE8` is an 8-byte token, not a string.
 
-The step 1 test build (`[labels] probe=1`, `dump=1`; removed once the redesign in `tools/wgmod/src/labels.h` replaced
+The step 1 test build (`[labels] probe=1`, `dump=1`; removed once the redesign in `tools/wgmod/src/modules/labels/labels.h` replaced
 it) drew from inside the TUnitIcon draw with that context, and logged L's fields.
 
 ## Field map (static RE + in-game log, 2026-11-14 run 4)
@@ -482,7 +482,7 @@ All fields below are on the damage module.
   time.
 - **Merged labels and stacks** show the worst unit: worst morale, longest stun
   left, and that unit's tiles.
-- **Colours** come from the game palette (`src/game_palette.h`). The old
+- **Colours** come from the game palette (`src/lib/game_palette.h`). The old
   `morale_tint` (removed) used `GP_BLOCK_30` yellow for worried, unlike the
   panel; the new labels supersede it.
 

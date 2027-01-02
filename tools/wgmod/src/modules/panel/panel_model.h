@@ -139,7 +139,7 @@ static float sim_now(void)
 
 /* ---- text ---- */
 
-#include "text_ascii.h"
+#include "lib/text_ascii.h"
 
 static void pm_wstr(u32 handle, char *out, u32 cap)
 {

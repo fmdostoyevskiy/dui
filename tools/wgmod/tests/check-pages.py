@@ -1,4 +1,4 @@
-"""Run the game's own loading of terrain pages (0x690560, 0x68FB10, 0x68F510) on a real map as src/los_world_load.h calls
+"""Run the game's own loading of terrain pages (0x690560, 0x68FB10, 0x68F510) on a real map as src/modules/los/los_world_load.h calls
 it, and compare the triangles with those ../re/terrain_mesh.py reads from the map's file. Only inflating is done here.
 Needs the unicorn emulator and the game's maps; without them only says so."""
 import struct

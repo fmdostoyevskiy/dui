@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../weapon_icons.h"
+#include "weapon_icons.h"
 
 static void weapon_icons_disable(void) { g_weapon_icons = 0; }
 

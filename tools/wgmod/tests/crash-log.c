@@ -45,9 +45,9 @@ static BOOL CloseHandle(HANDLE h) { fclose(h); return 1; }
 static BOOL DeleteFileA(const char *p) { return remove(p) == 0; }
 static u32 g_disabled;
 static void feature_disable(u32 feature);
-#include "../src/fault_guard.h"
+#include "lib/fault_guard.h"
 void *AddVectoredExceptionHandler(u32 first, long (*handler)(void *)) { (void)first; (void)handler; return (void *)1; }
-#include "../src/crash_log.h"
+#include "core/crash_log.h"
 static void feature_disable(u32 feature) { g_disabled |= 1u << feature; }
 
 static int failed;

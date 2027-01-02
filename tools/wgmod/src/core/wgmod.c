@@ -3,13 +3,13 @@
  * This is the single translation unit: headers contain private implementations.
  * This file is the core: it reads the configuration, then walks the modules of modules/list.h and installs each.
  */
-#include "runtime.h"
-#include "event_queue.h"
-#include "module.h"
+#include "lib/runtime.h"
+#include "modules/events/event_queue.h"
+#include "lib/module.h"
 #include "config.h"
-#include "patch.h"
-#include "fault_guard.h"
-#include "game_api.h"
+#include "lib/patch.h"
+#include "lib/fault_guard.h"
+#include "lib/game_api.h"
 #include "crash_log.h"
 #include "system_log.h"
 #include "modules/settings_all.h"

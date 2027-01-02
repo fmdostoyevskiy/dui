@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../events.h"
+#include "events.h"
 
 static void events_disable(void) { g_events_enabled = 0; g_events_active = 0; }
 

@@ -5,7 +5,7 @@
 #define WGMOD_MINIMAP_H
 
 #include "minimap_layout.h"
-#include "view.h"
+#include "lib/view.h"
 
 #define MM_VT 0x01A02AF8u
 static fn_panel_draw mm_native_draw = (fn_panel_draw)0x0120DF10;

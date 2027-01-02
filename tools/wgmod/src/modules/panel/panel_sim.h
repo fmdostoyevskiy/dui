@@ -17,7 +17,7 @@
  * The snapshots live in a record_table.h, found by the UI weapon data the panel already has (the proxy module +0xF4).
  */
 
-#include "record_table.h"
+#include "lib/record_table.h"
 
 #define PM_SIM_T     8          /* turrets per unit */
 #define PM_SIM_W     16         /* weapons per unit, all turrets */

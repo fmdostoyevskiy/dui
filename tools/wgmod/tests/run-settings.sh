@@ -4,5 +4,5 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
 python3 tests/check-settings.py
-clang -O2 -Wall -Wextra -Wno-unused-function tests/settings.c -lm -pthread -o build/test-settings
+clang -Isrc -O2 -Wall -Wextra -Wno-unused-function tests/settings.c -lm -pthread -o build/test-settings
 ./build/test-settings

@@ -4,5 +4,5 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
 python3 tests/check-selection.py
-clang -O2 -Wall -Wextra -Wno-unused-function tests/selection.c -lm -pthread -o build/test-selection
+clang -Isrc -O2 -Wall -Wextra -Wno-unused-function tests/selection.c -lm -pthread -o build/test-selection
 ./build/test-selection

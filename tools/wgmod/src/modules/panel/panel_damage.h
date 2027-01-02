@@ -7,7 +7,7 @@
 #ifndef WGMOD_PANEL_DAMAGE_H
 #define WGMOD_PANEL_DAMAGE_H
 
-#include "record_table.h"
+#include "lib/record_table.h"
 
 #define PM_DAMAGE_SLOTS 4096
 #define PM_MaxSuppression ((fn_float)0x00BFEA80)

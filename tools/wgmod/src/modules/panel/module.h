@@ -1,6 +1,6 @@
 /* See module.h. */
-#include "../../panel.h"
-#include "../../panel_lifecycle.h"
+#include "panel.h"
+#include "panel_lifecycle.h"
 
 /* Click bindings could outlive the panel without its destructor hook. */
 static void panel_installed(int ok)

@@ -39,8 +39,8 @@
  * attack line never tracks a unit that has gone out of sight.
  */
 
-#include "text.h"
-#include "sim_modules.h"
+#include "lib/text.h"
+#include "lib/sim_modules.h"
 
 #define OD_MAX_UNITS      512     /* tracked units (selected or fading; every own one with always=1) */
 #define OD_MAX_QUEUED     8       /* Shift orders drawn after the current one */
@@ -1078,7 +1078,7 @@ static void od_scan(u32 tick, const u8 *player)
     if (g_od_tracked) od_log_once(OD_DIAG_ALWAYS,"dui: orders: showing every own unit's orders (always=1)\n");
 }
 
-#include "artillery.h"
+#include "modules/artillery/artillery.h"
 #include "incoming.h"
 
 static void od_copy_frame(od_frame *to, const od_frame *from)

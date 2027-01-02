@@ -37,7 +37,7 @@
  * Weapon names have their native texture icon on the left, tinted with the name when switched off.
  */
 
-#include "text_ascii.h"   /* pm_strip_tags */
+#include "lib/text_ascii.h"   /* pm_strip_tags */
 
 #define PM_COLS 3
 

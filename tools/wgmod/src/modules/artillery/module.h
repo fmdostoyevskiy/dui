@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../artillery.h"
+#include "artillery.h"
 
 static void artillery_disable(void) { g_artillery = 0; }
 

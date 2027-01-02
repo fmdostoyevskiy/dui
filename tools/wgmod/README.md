@@ -1,7 +1,7 @@
 # Dostoyevsky UI
 
 HUD tweaks for Wargame: Red Dragon. The mod is `dui.dll`, with its settings in `dui.ini`. The game loads it through
-a small `version.dll` proxy (`src/loader.c`). The source directory keeps its earlier name, `wgmod`.
+a small `version.dll` proxy (`src/loader/loader.c`). The source directory keeps its earlier name, `wgmod`.
 Only works with `WarGame3.exe` build 131544. On any other build it checks the code it patches, finds a mismatch, and does nothing.
 
 ## Features
@@ -44,14 +44,14 @@ the panel's children. `sh tests/run-startup.sh` checks dependency rejection,
 patch failures and all three destructor paths against the supplied executable;
 native cleanup and deallocation are mocked in that test.
 
-**Colours.** Everything the mod draws uses the game's own olive HUD palette (`src/game_palette.h`), copied with its
+**Colours.** Everything the mod draws uses the game's own olive HUD palette (`src/lib/game_palette.h`), copied with its
 alpha values from the in-game cockpit style guide (`TUIWargame2CockpitStyleGuide` #76 in `ui\components.ndfbin`).
 New UI picks the palette entry with the matching role (text, line, block, warning, morale state...) rather than a
 colour of its own. The morale colours are the ones the game's panel gives each state's word: calm cyan, worried
 green, shaken orange, panicked red. The redrawn selected-unit panel uses normal HUD text green for calm
 morale instead of cyan, so the calm label and bar blend into the rest of the panel.
 
-**Colours on the ground** (`src/colors.h`, `[colors]`, the options page's COLORS tab). Each kind of order, bought units, the salvo
+**Colours on the ground** (`src/lib/colors.h`, `[colors]`, the options page's COLORS tab). Each kind of order, bought units, the salvo
 rings, hidden ground, the edge of sight, the armor cone and the resupply radius have a colour of the player's choice; the
 defaults are WARNO's own colours for orders (supply keeps the game's supply yellow) and palette entries for the rest. A change shows at once. Detection and weapon rings keep theirs, which carry a meaning.
 With `[los] true_colours=1` (the default) what is drawn on the ground shows in about the colour it was given: the game's line shader takes a
@@ -126,7 +126,7 @@ sight limit. Exposure stops at its outermost reference detection distance, cappe
 The shading, ring widths and labels all stay inside the resulting disk.
 A mode, optics, or cover change refreshes the corresponding rings.
 
-The rail buttons call `los_control_toggle()` in `src/los_controls.h` with these bits during an Alt session.
+The rail buttons call `los_control_toggle()` in `src/modules/los/los_controls.h` with these bits during an Alt session.
 
 | Control bit | Behavior |
 | --- | --- |
@@ -136,7 +136,7 @@ The rail buttons call `los_control_toggle()` in `src/los_controls.h` with these 
 | `LOS_CONTROL_ARMOR` | Independently toggles the hull's front armor sector (selected units only). |
 | `LOS_CONTROL_MESH` | Independently toggles the terrain visibility mesh. Uses spotting range when neither OPT nor SLT is on. |
 
-Calling an active toggle again switches it off. `los_controls_sync()` (in `src/los.h`) starts a session
+Calling an active toggle again switches it off. `los_controls_sync()` (in `src/modules/los/los.h`) starts a session
 (`LOS_CONTROL_HELD` plus the saved toggles) when Alt goes down. On release it moves the toggles into
 the `LOS_CONTROL_SAVED` bits of the same word and drops any toggle made without Alt. Before the first
 session the saved toggles are `LOS_CONTROL_MESH`. `LOS_CONTROL_LATCHED`, flipped by a double tap
@@ -356,11 +356,11 @@ modes have been removed.
 ## Log
 
 Each start of the game writes its own file, `dui_logs/dui_2027-01-31_20-15-09.log` beside the exe (local time, as the game
-names its replays), so a crash's lines outlive the next start (`src/log_file.h`). Old files are never deleted. A `dui.log`
+names its replays), so a crash's lines outlive the next start (`src/core/log_file.h`). Old files are never deleted. A `dui.log`
 left by an earlier version is moved into the folder; when the folder cannot be used, `dui.log` beside the exe is written
 instead. `dui.log` in the rest of this file and in the notes means the newest of these files. The first lines give the
 mod's version, Windows' version (and Wine's), and the processor; the picture size, the monitor's and what Windows tells
-the game about it follow in the first battle (`src/system_log.h`).
+the game about it follow in the first battle (`src/core/system_log.h`).
 
 If `dui.dll` cannot be loaded, `version.dll` writes the log and shows a message with Windows' reason; the game runs
 without the mod.
@@ -368,7 +368,7 @@ without the mod.
 ## Faults
 
 The mod reads game objects that other threads own, so a read can now and then land on memory the game just freed.
-Each place where a hook runs our code over such objects is guarded (`src/fault_guard.h`), except the income
+Each place where a hook runs our code over such objects is guarded (`src/lib/fault_guard.h`), except the income
 counter, which only repeats what the game's own code around it reads. If the code faults, the
 frame is cut short instead of the game crashing: a label tile, a panel frame or an order line is missing for a
 moment. The log starts with the mod's version and build stamp, and gets a `dui: FAULT ...` line either way, naming the feature (labels, los, orders, artillery,
@@ -489,9 +489,11 @@ To uninstall, delete `version.dll` and `dui.dll` (and remove the launch option).
 
 ### Source map
 
-`dui.dll` is one freestanding translation unit. `src/wgmod.c` includes private implementation headers
+`dui.dll` is one freestanding translation unit. `src/core/wgmod.c` includes private implementation headers
 in dependency order; it reads the configuration, then installs the modules of `src/modules/list.h` one by one, each
-in a patch transaction of its own. Shared infrastructure comes first:
+in a patch transaction of its own. `src/loader` is the separate `version.dll`, `src/core` what starts the mod, `src/lib`
+what modules share, and `src/modules/<name>` one feature each. Includes name the path from `src`, or just the file within
+one folder:
 
 | File | Responsibility |
 | --- | --- |
@@ -663,7 +665,7 @@ shown. Sections
 whose UI module is missing are left out rather than shown as zero (seen for selections with small positive ids, which
 look like unit cards rather than units on the map).
 
-The panel shows nothing the game's own panel doesn't (flags from its Update, see `src/panel_model.h`). An
+The panel shows nothing the game's own panel doesn't (flags from its Update, see `src/modules/panel/panel_model.h`). An
 **enemy** (not your own or an ally's, `P+0xE0`) shows each weapon's full load without the rounds left, and in the
 fire detail the hit chance with the game's own aim and reload bars (UI turret `+0x8` / `+0xC`), with no salvo and no
 countdowns; its morale is the state word alone, without the suppression number, and its bar fills to the state.
@@ -675,7 +677,7 @@ shows only the rank icon, for any unit). An **unidentified** unit (`P+0xDE`) is 
 Untested in game.
 
 Clicks: weapon and supply cells bind directly to the game's ready weapon components. The in-game root input
-hook (`src/rail.h`) gives native modal windows first refusal, then handles a press/release on the same cell,
+hook (`src/modules/rail/rail.h`) gives native modal windows first refusal, then handles a press/release on the same cell,
 just as the right-side rail does. The cell flips the native button's checked state and invokes the component's
 own listener (`0x11DCF00` on `W+0xB0`, with `active = !checked`, as `0x11F5110` does). That listener updates its
 pending counter and sends the existing weapon/supply order. Enemy/allied units, blocked orders, stale frames,
@@ -697,7 +699,7 @@ columns, hidden/untraversed native parents, both toggle directions, ownership, s
 and all three supply controls. It requires host 32-bit libc development libraries (`clang -m32`). Native game
 validation of this replacement input path remains pending.
 
-Exact suppression is captured by `src/panel_damage.h` after the damage module recomputes its state
+Exact suppression is captured by `src/modules/panel/panel_damage.h` after the damage module recomputes its state
 (`0xC95E00`) and publishes its initial data (`0xCA04C0`). A separate table copies suppression points
 (rounded up) and effective maximum, keyed by the damage bridge's three snapshot buffers. The UI reads
 only these copies, including for unarmed units; enemies retain state-only morale. These hooks install
@@ -705,13 +707,13 @@ with the redesigned panel only. The native damage snapshots retain their ordinar
 and the stock panel retains its state words. The former `[morale]` section and percentage mode have
 been removed; the redesigned HUD displays suppression points.
 
-The data comes from `src/panel_model.h` (addresses and fields in its header comment): the UI modules the game's panel
+The data comes from `src/modules/panel/panel_model.h` (addresses and fields in its header comment): the UI modules the game's panel
 reads (damage, experience, fuel, supply, weapons), the unit's descriptor modules (name token, health shown at full
 health), the game's localisation lookup for the name, and the sim stocks for real ammo, salvo and reload. The sim
 values are never read from the UI thread: the weapon publish `0xDAF8F0`, which runs at the end of every weapon manager
 Update and at unit init, is hooked to copy each unit's turrets, weapons, stocks and movement/stun state on the sim
-thread into a seqlocked table (`src/panel_sim.h`), keyed by the UI bridge's weapon data buffers. The panel finds its
-unit's copy by the weapon data it already has. The layout is `src/panel_layout.h`, pure drawing from that model.
+thread into a seqlocked table (`src/modules/panel/panel_sim.h`), keyed by the UI bridge's weapon data buffers. The panel finds its
+unit's copy by the weapon data it already has. The layout is `src/modules/panel/panel_layout.h`, pure drawing from that model.
 
 The selected-unit panel (`TUIWargame2InGameHUDSelectedCompanyInfoPanel`) is laid out in C++, not NDF, so the redesign
 hides it and draws a new one in its place. Its draw, vtable slot 2 at `0x11E3EE0`, runs the panel update `0x11E0040`,
@@ -725,14 +727,14 @@ widget through `0x10C4B90`. The panel's screen rectangle is at `+0x14`, the HUD 
 
 Text uses no texture: glyphs are 4-bit coverage bitmaps (8 to 28 px, and 32 to 62 in six steps for 4K screens and large scales), and each horizontal run of equal coverage is
 one rectangle. The built-in font is Noto Sans SemiCondensed SemiBold (OFL), baked by `fontgen.py` into
-`src/panel_font.h` (and, at 32 to 62 px for the artillery marker's ground captions, `src/ground_font.h`). The hook logs the panel rectangle, scale, clip rectangle and draw time to `dui.log`.
+`src/lib/panel_font.h` (and, at 32 to 62 px for the artillery marker's ground captions, `src/lib/ground_font.h`). The hook logs the panel rectangle, scale, clip rectangle and draw time to `dui.log`.
 
 #### Panel font
 
 The game's HUD font is Bombardier (Apostrophic Labs), `assets\fonts\bombard.ttf` in the game's `Data.dat`. Its
 licence doesn't allow re-releasing it modified, so the mod doesn't ship it. With `BOMBARD_.ttf` next to `dui.dll`
 (`[panel] font`, `font_face`), the first panel draw renders it at every size through GDI (`AddFontResourceExA` with
-`FR_PRIVATE`, `GetGlyphOutlineA` with `GGO_GRAY4_BITMAP`; `src/panel_gdifont.h`) and uses it instead; if the file is
+`FR_PRIVATE`, `GetGlyphOutlineA` with `GGO_GRAY4_BITMAP`; `src/lib/panel_gdifont.h`) and uses it instead; if the file is
 missing or GDI picks another face, the built-in font stays and `dui.log` says why. To get the file:
 
     tools/wgtool/wgtool extract "<game>/Data/WarGame/PC/48574/Data.dat::assets/fonts/bombard.ttf" BOMBARD_.ttf
@@ -764,7 +766,7 @@ Reverse-engineering notes and helper scripts are in `../re/`.
 ### Line of sight
 
 The implementation and decoded engine addresses are documented in [the LOS notes](../re/los-notes.md).
-The entry point is `src/los.h`; it installs the cursor and UI task-lifecycle hooks. Ground queries,
+The entry point is `src/modules/los/los.h`; it installs the cursor and UI task-lifecycle hooks. Ground queries,
 sampling, transition refinement/clipping, mesh submission and task ownership are kept in separate
 headers. The runtime keeps bounded failure logs and setup messages. Optional `profile=1` adds
 rate-limited timing summaries, `check=1` a comparison of the mod's own answers with the game's; normal use leaves both off.
@@ -825,7 +827,7 @@ A match without a time limit shows the elapsed time and a click does nothing. If
 block is left out and the rail is as before. `[rail] timer=0` turns it off. The reading comes from the match rules
 object and is logged once per match (`dui: game clock ...` lines in `dui.log`); details in the rail notes.
 
-Implementation: `src/rail.h` (native integration), `src/rail_layout.h` (drawing and hit geometry).
+Implementation: `src/modules/rail/rail.h` (native integration), `src/modules/rail/rail_layout.h` (drawing and hit geometry).
 The native widgets keep updating; only their drawing and old mouse targets are replaced. The main
 in-game container draws the rail even when no unit is selected. Executable fingerprints guard all
 patches and recovered reader/action layouts; an unsupported executable retains the native HUD.
@@ -867,7 +869,7 @@ the airport while that is open. It stays on until clicked again, also into the n
 the game's selection is exactly one stack (one plane), and never together with the list of units or of groups. It does not
 depend on the rail.
 
-Implementation: `src/selection.h`; findings in [the selection notes](../re/selection-notes.md). `sh tests/run-selection.sh`
+Implementation: `src/modules/selection/selection.h`; findings in [the selection notes](../re/selection-notes.md). `sh tests/run-selection.sh`
 checks the executable's fingerprints, clicks, Tab order and how the list follows the game's selection, and renders
 `build/selection.ppm`.
 
@@ -894,7 +896,7 @@ started, or `BOMBARD_.ttf`.
 The tab again, or any of the menu's own tabs, goes back to the game's page. The menu's Apply and default buttons do not
 affect the mod's settings.
 
-Implementation: `src/settings.h`; findings in [the options menu notes](../re/options-menu-notes.md).
+Implementation: `src/modules/settings/settings.h`; findings in [the options menu notes](../re/options-menu-notes.md).
 `sh tests/run-settings.sh` checks the executable's fingerprints, the steps and clicks, and that the page stays on screen,
 and renders `build/settings.ppm`; the startup test runs the installed hooks over a made-up page.
 
@@ -1121,11 +1123,11 @@ appearance effects, unit icons, objective displays, chat, unit selection/order s
 displays remain. `[events] enabled=0` restores stock notifications and the two-state roster button
 after restart; disabling the rail also leaves stock notifications in place.
 
-Implementation: `src/event_queue.h` is the allocation-free copied-data queue; `src/event_policy.h`
-holds the rolling hit totals and screen projection; `src/event_sound.h` handles sound configuration,
-native cue mappings, priority and Windows WAV playback; `src/events.h` collects
-native events and replaces legacy outputs; `src/event_objective.h` loads immutable per-zone text/sound
-overrides; `src/rail_layout.h` draws/hit-tests the window. Engine
+Implementation: `src/modules/events/event_queue.h` is the allocation-free copied-data queue; `src/modules/events/event_policy.h`
+holds the rolling hit totals and screen projection; `src/modules/events/event_sound.h` handles sound configuration,
+native cue mappings, priority and Windows WAV playback; `src/modules/events/events.h` collects
+native events and replaces legacy outputs; `src/modules/events/event_objective.h` loads immutable per-zone text/sound
+overrides; `src/modules/rail/rail_layout.h` draws/hit-tests the window. Engine
 pointers never enter queued rows. A short lock serializes producers and UI snapshots, and no camera
 or sound engine call runs under that lock. All event-hook sites and recovered layouts are guarded
 by executable fingerprints before installation, alongside the rail's existing checks.
@@ -1144,5 +1146,5 @@ payloads, camera/audio integration, on-screen exclusion during camera movement/z
 replay/observer transitions, minimap suppression, and actual built-in/custom audio playback and volume
 on Windows. Event labels
 are English. Characters of a player or unit name outside the HUD font (Chinese, Japanese, Korean, Cyrillic...)
-are rendered from the installed system fonts (`src/panel_glyphs.h`); `?` stands for one that no font has, and for emoji.
+are rendered from the installed system fonts (`src/lib/panel_glyphs.h`); `?` stands for one that no font has, and for emoji.
 Text you set in the INI is read as UTF-8.

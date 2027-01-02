@@ -3,7 +3,7 @@
 #ifndef WGMOD_LOS_EXTRAS_H
 #define WGMOD_LOS_EXTRAS_H
 
-#include "text_ascii.h"
+#include "lib/text_ascii.h"
 #define LOS_WEAPON_MAX 8          /* distinct weapons; each draws a maximum and maybe a minimum */
 #define LOS_WEAPON_NAME 32
 #define LOS_WEAPON_MAX_RINGS (LOS_WEAPON_MAX*2)

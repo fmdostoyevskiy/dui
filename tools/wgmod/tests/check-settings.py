@@ -6,10 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE
+from sources import SRC, configs, text
 
 pe = PE(EXE)
-src = Path(__file__).resolve().parents[1] / 'src'
-source = (src / 'settings.h').read_text()
+source = text('settings.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) > 20
 for address, length, expected in guards:
@@ -31,12 +31,12 @@ for button in range(5):
     at = pe.va2off(pe.u32(0x1238FFC + 4 * button))
     assert pe.d[at + 0x11:at + 0x14] == bytes([0x50, 0x6A, button + 1]), button
 
-layout = '\n'.join(p.read_text() for p in sorted((src / 'modules').glob('*/config.h')))
-config = layout + (src / 'config.h').read_text() + (src / 'events.h').read_text()
-text = r'"[^"]*"'
+layout = configs()
+config = layout + (SRC / 'core/config.h').read_text() + text('events.h')
+quoted = r'"[^"]*"'
 rows, places = [], []
 for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK|TINT)\((.*)\),$', layout, re.M):
-    a = re.findall(rf'{text}|[^,]+', args)
+    a = re.findall(rf'{quoted}|[^,]+', args)
     places.append((a[0], int(a[1]), a[2]))
     rows.append((kind, a[3].strip('"'), a[4].strip('"'), a[7:]))
 assert len(rows) == layout.count('\n    ST_')
@@ -50,7 +50,7 @@ kept = {'text_size': lambda v: 50 <= v <= 300, 'text_scaling': lambda v: v <= 10
         'merge_ms': lambda v: v <= 60000, 'sound_cooldown_ms': lambda v: v <= 60000,
         'threshold_window_ms': lambda v: 1 <= v <= 60000, 'damage_threshold': lambda v: v <= 1000000,
         'suppression_threshold': lambda v: v <= 1000000}
-colors = {k: n for n, k in re.findall(r'X\((\w+),"(\w+)"', (src / 'colors.h').read_text())}
+colors = {k: n for n, k in re.findall(r'X\((\w+),"(\w+)"', text('colors.h'))}
 assert {k for kind, _, k, _ in rows if kind == 'TINT'} == set(colors)
 for kind, section, key, rest in rows:
     if kind == 'PICK':

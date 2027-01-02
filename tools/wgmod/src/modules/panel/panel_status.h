@@ -2,7 +2,7 @@
 #ifndef WGMOD_PANEL_STATUS_H
 #define WGMOD_PANEL_STATUS_H
 
-#include "sim_modules.h"
+#include "lib/sim_modules.h"
 
 /* The unit's module (0xA73DE0 movement; 0xD89206 damage), by its owner id: a stale current one gives way to the
  * pending one. */

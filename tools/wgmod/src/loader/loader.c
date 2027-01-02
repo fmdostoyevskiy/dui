@@ -1,10 +1,10 @@
 /* version.dll: the file the game loads by itself (WarGame3.exe imports VERSION.dll). It forwards the version
  * exports to the system DLL, refuses to start beside an install from before the rename to Dostoyevsky UI, and
  * loads the mod, dui.dll, from its own folder. When that fails the game runs unmodified, and a message says why. */
-#include "runtime.h"
+#include "lib/runtime.h"
 #include "version_proxy.h"
-#include "log_file.h"
-#include "system_log.h"
+#include "core/log_file.h"
+#include "core/system_log.h"
 
 IMPORT HANDLE WINAPI LoadLibraryW(const unsigned short *);
 IMPORT void WINAPI FatalAppExitA(u32, const char *);

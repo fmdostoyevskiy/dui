@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../orders.h"
+#include "orders.h"
 
 static void orders_disable(void) { g_orders = 0; }
 

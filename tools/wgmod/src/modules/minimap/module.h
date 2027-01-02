@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../minimap.h"
+#include "minimap.h"
 
 static void minimap_disable(void) { g_minimap_compass = 0; }
 

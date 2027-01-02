@@ -17,7 +17,7 @@ static void pm_wstr(u32 handle, char *out, u32 cap)
     static const char *names[] = {"M61", "AIM-54", "AIM-9", "ALT"};
     snprintf(out, cap, "%s", handle < 4 ? names[handle] : "?");
 }
-#include "../src/panel_weapons.h"
+#include "modules/panel/panel_weapons.h"
 
 static u8 data[0x28], turrets[3 * 0x28], weapons[3][2 * 0x34];
 static pm_model model;

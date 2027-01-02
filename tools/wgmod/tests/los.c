@@ -76,8 +76,8 @@ static u32 g_salvo_text_size = 100, g_salvo_text_scaling = 100;
 static int g_orders, g_orders_always, g_orders_incoming;
 static u32 g_orders_always_opacity = 100;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
-#include "../src/fault_guard.h"
-#include "../src/los.h"
+#include "lib/fault_guard.h"
+#include "modules/los/los.h"
 extern int puts(const char *);
 extern int printf(const char *,...);
 #define CHECK(c) do { if (!(c) && !failed) { failed=__LINE__; printf("Failed line %d: %s\n",__LINE__,#c); } } while(0)

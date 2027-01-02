@@ -1,4 +1,4 @@
-"""Run the game's own sight walk (0xAEDCB0) and smoke list (0xA7F590) beside src/los_tracer.h over made-up maps and
+"""Run the game's own sight walk (0xAEDCB0) and smoke list (0xA7F590) beside src/modules/los/los_tracer.h over made-up maps and
 compare what they say a ray passes through, bit for bit: zone triangles of every type in the game's lookup grid,
 overlaps, smoke circles, canopies over uneven ground, long and short rays. Heights come from the cached world on
 both sides, so the only thing not compared here is the terrain ray.

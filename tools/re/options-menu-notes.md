@@ -1,7 +1,7 @@
 # The options menu
 
 Build 131544, static analysis (2026-12-27), and the page rectangles from one run's `dui.log`. Used by
-`tools/wgmod/src/settings.h`.
+`tools/wgmod/src/modules/settings/settings.h`.
 
 ## Menu and tabs
 

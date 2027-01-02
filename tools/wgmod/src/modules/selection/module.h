@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../selection.h"
+#include "selection.h"
 
 static void selection_disable(void) { g_selection = 0; }
 

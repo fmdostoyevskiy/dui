@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../airport.h"
+#include "airport.h"
 
 static void airport_disable(void) { g_countdown = 0; }
 

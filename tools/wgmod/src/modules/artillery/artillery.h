@@ -31,14 +31,14 @@
  *    [[2025F94]+24][a*5+3][b] == 1, as 0xA635C0 (the label's relation test 0xC02320 -> 0xB3A060).
  */
 
-#include "text.h"
+#include "lib/text.h"
 #include "artillery_ring.h"
-#include "view.h"
+#include "lib/view.h"
 #ifndef PF_FIRST
-#include "panel_font.h"
+#include "lib/panel_font.h"
 #endif
 #ifndef GF_SIZES
-#include "ground_font.h"   /* the caption font past 28 px (ar_caption_font) */
+#include "lib/ground_font.h"   /* the caption font past 28 px (ar_caption_font) */
 #endif
 
 #define AR_MAX_MARKERS   16

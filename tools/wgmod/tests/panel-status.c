@@ -9,7 +9,7 @@
 #define IMAGE_HI 0x10000000u
 static int mapped_ptr(const void *p, u32 n) { return readable(p, n); }
 static int probe_copy(void *dst, const void *src, u32 n) { if (!readable(src, n)) return 0; memcpy(dst, src, n); return 1; }
-#include "../src/panel_status.h"
+#include "modules/panel/panel_status.h"
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL panel status line %d: %s\n", __LINE__, #x); fails++; } } while (0)
 static const u8 *current[4], *pending[4];

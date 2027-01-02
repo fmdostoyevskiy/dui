@@ -94,7 +94,7 @@ static int los_mesh_allocated(const los_mesh_allocation *allocation, u32 vertice
 #include "los_soft.h"
 #include "los_overlay_draw.h"
 #include "los_extras_draw.h"
-#include "orders.h"
+#include "modules/orders/orders.h"
 
 #include "los_render_task.h"
 

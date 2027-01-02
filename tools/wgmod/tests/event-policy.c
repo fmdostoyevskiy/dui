@@ -4,8 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 typedef unsigned int u32;
-#include "../src/event_queue.h"
-#include "../src/event_policy.h"
+#include "modules/events/event_queue.h"
+#include "modules/events/event_policy.h"
 static void hit_checks(void)
 {
     static ep_policy p;

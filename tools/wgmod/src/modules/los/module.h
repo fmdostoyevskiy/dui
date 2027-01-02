@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../los.h"
+#include "los.h"
 
 static void los_disable(void) { g_los_overlay = 0; }
 

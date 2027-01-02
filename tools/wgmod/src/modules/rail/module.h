@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../rail.h"
+#include "rail.h"
 
 /* The weapon/supply cells take their clicks from the root input hook. Without it they would be dead and let the click
  * through to the battlefield: hand the panel's input back to the game's own buttons. */

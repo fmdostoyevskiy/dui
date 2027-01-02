@@ -2,7 +2,7 @@
  * Caller serializes access. Newest first; a merge is a new revision for click safety. */
 #ifndef WGMOD_EVENT_QUEUE_H
 #define WGMOD_EVENT_QUEUE_H
-#include "util.h"
+#include "lib/util.h"
 #define EQ_CAPACITY 20
 #define EQ_TEXT 192
 enum {

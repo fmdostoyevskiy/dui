@@ -20,7 +20,7 @@
 #ifndef WGMOD_ARTILLERY_RING_H
 #define WGMOD_ARTILLERY_RING_H
 
-#include "util.h"
+#include "lib/util.h"
 
 #define AR_MAX_PIECES   4
 #define AR_MAX_ROUNDS   64          /* per gun; stock salvos are 1..40 */

@@ -168,11 +168,11 @@ white contour. Spotting/exposure modes, detection rings, captions, identificatio
 gating, engine fingerprints and render-task ownership remain integrated in the
 same runtime path. The old alpha-interpolated white fill is removed.
 
-- `tools/wgmod/src/los_contour.h`: bounded shared-edge cache and budgeted
+- `tools/wgmod/src/modules/los/los_contour.h`: bounded shared-edge cache and budgeted
   bisection queries against Wargame's actual terrain/forest rules. Finest-grid
   transitions target a one-tactical-metre bracket, up to eight probes per edge.
   The 16,384-record cap degrades to grid midpoint crossings when full.
-- `tools/wgmod/src/los_contour_draw.h`: binary clipping of terrain triangles;
+- `tools/wgmod/src/modules/los/los_contour_draw.h`: binary clipping of terrain triangles;
   uniform white wash alpha48 and grid alpha160 scaled by `opacity`, independent
   white four-tactical-metre strokes, and support for interior visible/hidden islands. The existing diagonal
   resolves saddle cells. Unknown/missing surfaces never become hidden fill;

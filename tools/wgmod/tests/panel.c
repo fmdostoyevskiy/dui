@@ -59,14 +59,14 @@ static int g_panel_detail_always;
 static u32 g_panel_scale = 125;
 
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
-#include "../src/fault_guard.h"
-#include "../src/panel.h"
+#include "lib/fault_guard.h"
+#include "modules/panel/panel.h"
 
 /* Exercise the real snapshot readers without the engine's unit/descriptor lookups. */
 #undef W
 #define PANEL_MODEL_TIMING_ONLY
 static int readable(const void *p, u32 n) { (void)n; return p != 0; }
-#include "../src/panel_model.h"
+#include "modules/panel/panel_model.h"
 #undef PANEL_MODEL_TIMING_ONLY
 #define W 1200
 

@@ -34,8 +34,8 @@
  * {count | flags, data}, 16-byte entries (0x11CC250). Our update wrapper records K -> L (g_lp_label).
  */
 
-#include "record_table.h"
-#include "pointer_map.h"
+#include "lib/record_table.h"
+#include "lib/pointer_map.h"
 #include "label_draw.h"
 
 #define LP_LABEL_VT     0x01987B48u   /* TGfxInstanceCompanyInfoLabel */

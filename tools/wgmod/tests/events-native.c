@@ -14,8 +14,8 @@ typedef unsigned char u8;
 typedef void *(THISCALL *fn_ptr)(void *);
 typedef void (THISCALL *fn_void)(void *);
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
-#include "../src/fault_guard.h"
-#include "../src/event_queue.h"
+#include "lib/fault_guard.h"
+#include "modules/events/event_queue.h"
 static int readable(const void *p, u32 n) { (void)n; return (u32)p >= 0x10000; }
 static int vt_ptr(const void *p) { return p != 0; }
 static u32 slen(const char *s) { return (u32)strlen(s); }
@@ -133,7 +133,7 @@ static u32 GetPrivateProfileIntA(const char *section, const char *key, int fallb
 }
 static int g_rail_redraw = 1;
 static void screen_log(const u32 size[2]) { (void)size; }
-#include "../src/events.h"
+#include "modules/events/events.h"
 
 static u8 local[0x60], ally[0x60], manager[0x50], unit[0x100], module[0x240];
 static u8 spatial[0x40] __attribute__((aligned(4))), descriptor[0x70], world[0x100];

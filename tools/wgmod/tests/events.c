@@ -4,7 +4,7 @@
 #include <string.h>
 #include <math.h>
 typedef unsigned int u32;
-#include "../src/event_queue.h"
+#include "modules/events/event_queue.h"
 int main(void)
 {
     eq_queue q = {0}; float a[3] = {1,2,3}, b[3] = {4,5,6};

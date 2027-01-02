@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 typedef unsigned int u32;
-#include "../src/artillery_ring.h"
+#include "modules/artillery/artillery_ring.h"
 
 static int failed;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); failed = 1; } } while (0)

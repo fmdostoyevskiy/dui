@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../settings.h"
+#include "settings.h"
 
 static const wg_module module_settings = {
     .config = settings_config, .rows = settings_rows, .row_count = sizeof settings_rows/sizeof settings_rows[0],

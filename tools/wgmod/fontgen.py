@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Bake a TTF into src/panel_font.h: 4-bit anti-aliased glyph bitmaps for printable ASCII at several pixel sizes.
+"""Bake a TTF into src/lib/panel_font.h: 4-bit anti-aliased glyph bitmaps for printable ASCII at several pixel sizes.
 
 The panel redraw draws text through the game's own rectangle drawer (one rectangle per horizontal run of equal
 coverage), so it needs coverage bitmaps, not a texture. Run from tools/wgmod/:
 
     ./fontgen.py [FONT.ttf] [OUT.h] [GROUND_OUT.h]
 
-It also writes src/ground_font.h: the same font at the large sizes ground captions need when they are near the
+It also writes src/lib/ground_font.h: the same font at the large sizes ground captions need when they are near the
 camera (artillery.h picks the size the caption shows at on screen, so a big caption is not a magnified 14 px one).
 
 Default font: Noto Sans SemiCondensed SemiBold (SIL Open Font License 1.1), from the system font directory.
@@ -15,8 +15,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/noto/NotoSans-SemiCondensedSemiBold.ttf'
-OUT = sys.argv[2] if len(sys.argv) > 2 else 'src/panel_font.h'
-GROUND_OUT = sys.argv[3] if len(sys.argv) > 3 else 'src/ground_font.h'
+OUT = sys.argv[2] if len(sys.argv) > 2 else 'src/lib/panel_font.h'
+GROUND_OUT = sys.argv[3] if len(sys.argv) > 3 else 'src/lib/ground_font.h'
 SIZES = range(8, 29)          # pixel sizes; the panel picks round(base_size * hud_scale)
 GROUND_SIZES = [32, 36, 41, 47, 54, 62]   # past PF_MAX_PX, about 1.15x apart
 FIRST, LAST = 32, 126

@@ -322,7 +322,7 @@ static void los_overlay_ring_direction(u32 index, float *x, float *y)
 
 /* Reuse the panel's font data without pulling in any UI drawing or resources. */
 #ifndef PF_FIRST
-#include "panel_font.h"
+#include "lib/panel_font.h"
 #endif
 
 static float los_overlay_label_width(const char *text)

@@ -45,7 +45,7 @@ static void WbToggleAction(void *listener, void *button, int active)
     (*(u32 *)(action_component + 0x108))++;
     actions++; action_active = active;
 }
-#include "../src/panel_buttons.h"
+#include "modules/panel/panel_buttons.h"
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL panel input line %d: %s\n", __LINE__, #x); fails++; } } while (0)
 static void button_input(void *button, void *in, u8 *event)

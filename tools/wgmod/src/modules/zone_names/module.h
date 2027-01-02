@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../zone_names.h"
+#include "zone_names.h"
 
 static void zone_names_disable(void) { g_zone_names = -1; }
 

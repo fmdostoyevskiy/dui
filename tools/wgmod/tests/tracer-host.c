@@ -4,10 +4,10 @@ typedef unsigned char u8;
 extern void *memset(void *, int, __SIZE_TYPE__);
 extern void *memcpy(void *, const void *, __SIZE_TYPE__);
 extern void *calloc(__SIZE_TYPE__, __SIZE_TYPE__);
-#include "../src/util.h"
+#include "lib/util.h"
 #define LOS_ENDPOINT_TOLERANCE 2.0f
-#include "../src/los_world.h"
-#include "../src/los_tracer.h"
+#include "modules/los/los_world.h"
+#include "modules/los/los_tracer.h"
 
 static los_world world;
 static los_tracer tracer;

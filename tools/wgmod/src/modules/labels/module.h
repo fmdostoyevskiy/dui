@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../labels.h"
+#include "labels.h"
 
 static void labels_disable(void) { g_label_redesign = 0; }
 

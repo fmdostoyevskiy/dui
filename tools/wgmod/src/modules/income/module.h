@@ -1,5 +1,5 @@
 /* See module.h. */
-#include "../../income.h"
+#include "income.h"
 
 static void income_disable(void) { g_income_decimals = 0; }
 

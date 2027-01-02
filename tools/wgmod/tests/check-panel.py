@@ -5,12 +5,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE
+from sources import text
 
 pe = PE(EXE)
 root = Path(__file__).resolve().parents[1]
 checks = 0
 for name in ('panel_model.h', 'panel_buttons.h', 'panel_textures.h'):
-    source = (root / 'src' / name).read_text()
+    source = text(name)
     arrays = {}
     for match in re.finditer(r'static const u8 (\w+)\[\d+\] = \{(.*?)\};', source, re.S):
         body = re.sub(r'/\*.*?\*/', '', match[2], flags=re.S)

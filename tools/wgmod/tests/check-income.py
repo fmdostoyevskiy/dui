@@ -2,12 +2,13 @@
 import re
 import sys
 from pathlib import Path
+from sources import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE, call_refs
 
 pe = PE(EXE)
-source = (Path(__file__).resolve().parents[1] / 'src/income.h').read_text()
+source = text('income.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) >= 17
 for address, length, expected in guards:

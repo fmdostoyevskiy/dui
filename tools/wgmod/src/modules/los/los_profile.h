@@ -1,7 +1,7 @@
 #ifndef WGMOD_LOS_PROFILE_H
 #define WGMOD_LOS_PROFILE_H
 
-#include "text.h"
+#include "lib/text.h"
 
 /* Optional in-game measurements, never substituted with mock timings. Query and
  * render own separate counters/log throttles. Disabled profiling makes no QPC

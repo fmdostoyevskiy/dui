@@ -7,8 +7,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root.parent / 're'))
 from pe import PE, EXE
+from sources import text
 pe = PE(EXE)
-source = (root / 'src/events.h').read_text()
+source = text('events.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) >= 30
 for address, length, expected in guards:
@@ -75,7 +76,7 @@ call(0xA5ADED,0xBAE920)
 # The contest check replaces the only call of the capture evaluation.
 call(0xBDB36C,0xBC5690)
 # All documented types must have an explicit sound setting.
-queue = (root / 'src/event_queue.h').read_text()
+queue = text('event_queue.h')
 keys = re.search(r'eq_keys\[EQ_KINDS\] = \{(.*?)\};',queue,re.S).group(1)
 keys = re.findall(r'"([a-z_]+)"',keys)
 ini = configparser.ConfigParser()

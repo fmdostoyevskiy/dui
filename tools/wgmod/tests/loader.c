@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/loader.c"
+#include "loader/loader.c"
 
 static const char *system_dir = "C:\\Windows\\System32";
 static const char *present;   /* the one extra file that exists beside the loader */

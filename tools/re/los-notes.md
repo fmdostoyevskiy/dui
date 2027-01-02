@@ -415,7 +415,7 @@ resource+2C is the mesh batch. Register once per proxy in four bounded ownership
   unregisters and1304F80 frees48 bytes; then original proxy destructor runs with unchanged flags.
 
 No original Fire Pos. renderer hook is needed. Every required query/task entry is fingerprinted before
-installation; the guard table is in `src/los.h`. The renderer and IA lifetimes follow the game's pattern,
+installation; the guard table is in `src/modules/los/los.h`. The renderer and IA lifetimes follow the game's pattern,
 but native Windows Alt-only, movement, and match exit/restart validation is still pending.
 
 ## Colours

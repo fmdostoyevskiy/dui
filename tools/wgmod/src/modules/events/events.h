@@ -4,14 +4,14 @@
 #ifndef WGMOD_EVENTS_H
 #define WGMOD_EVENTS_H
 
-#include "util.h"
+#include "lib/util.h"
 #include "event_policy.h"
 #include "event_sound.h"
 #include "event_objective.h"
-#include "view.h"
-#include "camera.h"
-#include "text_ascii.h"
-#include "module.h"
+#include "lib/view.h"
+#include "lib/camera.h"
+#include "lib/text_ascii.h"
+#include "lib/module.h"
 #include "modules/events/config.h"
 static int g_events_active;
 static ep_score g_events_score;

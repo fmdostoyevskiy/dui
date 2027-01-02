@@ -2,7 +2,7 @@
 
 Scope: the unified event widget, click-to-location, configurable notification
 sounds and transient minimap alerts. The inventory below originated as research;
-`tools/wgmod/src/events.h` now implements the baseline queue and replacement
+`tools/wgmod/src/modules/events/events.h` now implements the baseline queue and replacement
 outputs. Native Windows playtesting remains pending. Findings here are static
 analysis of build 131544 and its shipped NDF resources unless stated otherwise.
 
@@ -184,7 +184,7 @@ alone does not establish a working hook or all of its semantics.
 | Supply stock low, empty, replenished | Supplier inventory crosses threshold; transfer beginning/end only if useful | Supply tokens include supplier, target, type, stock index and value. Inventory semantics/ABI pending. | Supply indicators and supplying status. A supply transfer is not itself proof of stock exhaustion. |
 | Reinforcement produced/spawned/arrived | Production completion; actual world insertion; arrival at configured destination are separate events | Production-finished unit/transport IDs and modular-unit-added-to-world tokens exist. Link lifecycle and filter initial deployment. | Unit appearance animation and production UI; appearance alone does not prove a new reinforcement. |
 | Aircraft launched, evacuating, returned, ready | Explicit airport/flight-state transitions; retain manual, bingo, Winchester, damage reasons when available | Airport refit data already traced in `wgmod.c`; launch/evac reason and completion event integration remain. | Airport UI, EVAC/BINGO/WINCHESTER labels and voice paths. An off-map ready aircraft has no current battlefield location. |
-| Enemy spotted, identified, contact lost/reacquired | Viewing-team visibility changes: hidden, unidentified, identified | Viewer visibility states documented in `src/los_selection.h`. Need whole-viewer change collection and contact identity policy. | Minimap appearance/removal animations and normal icons; never infer death from contact loss. |
+| Enemy spotted, identified, contact lost/reacquired | Viewing-team visibility changes: hidden, unidentified, identified | Viewer visibility states documented in `src/modules/los/los_selection.h`. Need whole-viewer change collection and contact identity policy. | Minimap appearance/removal animations and normal icons; never infer death from contact loss. |
 | Confirmed hostile destruction / own kill | A viewer-confirmed death and, separately, reliable killer attribution | Death exists globally, but viewer knowledge and attribution must be established. Baseline own-loss callback does not supply a general kill feed. | Visible death/score feedback; event-specific overlap not fully mapped. |
 | Veterancy gained | Experience level increases | `ExpLvlChanged_Id`, experience-target/gain tokens exist; resolve source/payload and tier transition. | Unit veterancy badge, possible floating feedback. |
 | Loaded, unloaded, passenger/transporter lost | Completed transport state transition, not the issued load order | Unit/company loading tokens exist. Completion versus request and passenger death linkage need decoding. | Unit icons/labels and transport acknowledgements. |

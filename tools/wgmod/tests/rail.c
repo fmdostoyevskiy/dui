@@ -56,8 +56,8 @@ static int test_spill(void);
 #define PB_SPILL(d) test_spill()
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #define PW_RENDER test_wide_glyph
-#include "../src/fault_guard.h"
-#include "../src/panel.h"
+#include "lib/fault_guard.h"
+#include "modules/panel/panel.h"
 
 static int fails;
 
@@ -145,9 +145,9 @@ static void backdrop(void)
 }
 
 
-#include "../src/los_controls.h"
-#include "../src/rail_layout.h"
-#include "../src/minimap_layout.h"
+#include "modules/los/los_controls.h"
+#include "modules/rail/rail_layout.h"
+#include "modules/minimap/minimap_layout.h"
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n",__LINE__,#c); fails++; } } while (0)
 

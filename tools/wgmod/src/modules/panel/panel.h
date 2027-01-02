@@ -36,15 +36,15 @@
  *      rectangles) and allocates vertices in chunks. Other callers (0x10E1484) allocate variable counts too.
  */
 
-#include "game_palette.h"
-#include "util.h"
-#include "text.h"
+#include "lib/game_palette.h"
+#include "lib/util.h"
+#include "lib/text.h"
 
 #ifndef PF_FIRST
-#include "panel_font.h"
+#include "lib/panel_font.h"
 #endif
 #ifndef GF_SIZES
-#include "ground_font.h"   /* the sizes past PF_MAX_PX */
+#include "lib/ground_font.h"   /* the sizes past PF_MAX_PX */
 #endif
 
 #define PANEL_DRAW      0x011E3EE0
@@ -233,7 +233,7 @@ static void pd_frame(pdraw *d, float x0, float y0, float x1, float y1, float t, 
     pd_rect(d, x1 - t, y0 + t, x1, y1 - t, rgba);
 }
 
-#include "panel_gdifont.h"
+#include "lib/panel_gdifont.h"
 
 static const pf_size *pf_pick(float px)
 {
@@ -255,7 +255,7 @@ static const pf_glyph *pf_glyph_for(const pf_size *f, char ch)
     return &f->g[c - PF_FIRST];
 }
 
-#include "panel_glyphs.h"
+#include "lib/panel_glyphs.h"
 
 /* Tabular figures: f with every digit as wide as its widest digit, each glyph centred in that width. Bombardier's
  * digits are proportional (a '1' is under half a '0'), so a live number drawn in f changes width as it counts and
@@ -349,11 +349,11 @@ static int pd_submit(pdraw *d, const char *what)
     return 1;
 }
 
-#include "panel_textures.h"
+#include "lib/panel_textures.h"
 #include "panel_layout.h"
 #ifndef PANEL_NO_GAME
 #include "panel_model.h"
-#include "camera.h"
+#include "lib/camera.h"
 
 /* The 2D drawer behind a widget's style, and the style's UI scale (0 when it has none); 0 when either is unreadable.
  * textures: also the style's texture drawer, or 0. */

@@ -6,9 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE
+from sources import text
 
 pe = PE(EXE)
-source = (Path(__file__).resolve().parents[1] / 'src/minimap.h').read_text()
+source = text('minimap.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) >= 10
 for address, length, expected in guards:

@@ -24,7 +24,7 @@ Baseline on 2026-12-26, at `cfa2087`: `sh tests/run-all.sh` passes.
 Settled decisions, not bugs:
 
 - The panel shows real simulation ammo, never the game's display ammo.
-- All drawn UI uses the game's olive HUD palette (`src/game_palette.h`).
+- All drawn UI uses the game's olive HUD palette (`src/lib/game_palette.h`).
 - The minimap ping keeps the stock pulse and size.
 - LoS SLT, OPT and WPN rings are mutually exclusive; FA and MESH are independent.
 - Free (cursor) LoS draws only the mesh and the centre dot, never rings.

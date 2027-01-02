@@ -11,7 +11,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <asm/ldt.h>
-#include "../src/wgmod.c"
+#include "core/wgmod.c"
 
 static u32 mock_base = WG_IMAGE_BASE;
 static u32 protections[WG_IMAGE_SIZE/4096];

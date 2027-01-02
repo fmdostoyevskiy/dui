@@ -9,7 +9,7 @@
 #ifndef WGMOD_INCOME_H
 #define WGMOD_INCOME_H
 
-#include "record_table.h"
+#include "lib/record_table.h"
 
 #define GameAlloc          ((fn_alloc)0x00528A20)
 #define FmtStringCtor      ((fn_ptr_ptr)0x004E6B00)

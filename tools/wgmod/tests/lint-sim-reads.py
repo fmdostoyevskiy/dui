@@ -324,8 +324,9 @@ def main(argv):
     if '--selftest' in argv:
         return selftest()
     found = []
-    for path in sorted(SRC.glob('*.h')) + [SRC / 'wgmod.c']:
-        if path.name in SKIP_FILES: continue
+    files = [p for p in sorted(SRC.rglob('*.h')) + [SRC / 'core/wgmod.c'] if p.name not in SKIP_FILES]
+    assert len(files) > 60 and {'orders.h', 'artillery.h', 'los_world_load.h'} <= {p.name for p in files}
+    for path in files:
         found += analyse(path)
     if '--list' in argv:
         for (f, fn, ln, kind, v, why) in found:

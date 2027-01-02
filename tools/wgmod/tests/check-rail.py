@@ -6,9 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 're'))
 from pe import PE, EXE
+from sources import text
 
 pe = PE(EXE)
-source = (Path(__file__).resolve().parents[1] / 'src/rail.h').read_text()
+source = text('rail.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) > 30
 for address, length, expected in guards:

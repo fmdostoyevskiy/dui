@@ -272,7 +272,7 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
   (`0x19BA3FC`), `...Airplane` (`0x19BA120`), `...WithTarget`, `..._GuidedMissile`. Only the land handler's route
   is read; the others get straight lines.
 
-## Implementation (wgmod, `src/orders.h`)
+## Implementation (wgmod, `src/modules/orders/orders.h`)
 
 - **Producer** (`od_update`): runs in the LoS cursor hooks on the IA thread, at most every 33 ms, with or
   without Alt. It tracks own units from the cursor's selection (`cursor+0x3C`, data +0x2C, count +0x30),

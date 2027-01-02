@@ -18,12 +18,12 @@ static long long g_los_frequency;
 /* Reserved identity for a value-only cursor observer; never used for module lookup. */
 #define LOS_CURSOR_ID 0xFFFFFFFEu
 enum { LOS_MODE_NONE, LOS_MODE_SPOTTING, LOS_MODE_EXPOSURE };
-#include "util.h"
-#include "sim_modules.h"
-#include "game_palette.h"
-#include "colors.h"
+#include "lib/util.h"
+#include "lib/sim_modules.h"
+#include "lib/game_palette.h"
+#include "lib/colors.h"
 #include "los_controls.h"
-#include "view.h"
+#include "lib/view.h"
 #include "los_battle.h"
 /* Left Alt (VK_LMENU) only. Right Alt is deliberately not read: generic
  * VK_MENU would include it, and AltGr reports as right Alt on some layouts. */
@@ -162,7 +162,7 @@ typedef u8 (THISCALL *fn_los_terrain)(void *, const float *, const float *, floa
 static fn_los_terrain g_los_terrain = (fn_los_terrain)0xBAED80;
 static void **g_los_terrain_manager = (void **)0x201D31C;
 #include "los_profile.h"
-#include "glide.h"
+#include "lib/glide.h"
 
 static void **g_los_floor_root = (void **)0x201D318;     /* +1C the world, +2C its terrain (a TWorldFloor) */
 static const u8 *los_floor_object(void)

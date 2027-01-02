@@ -1,4 +1,4 @@
-"""Ask the game's own path finder (0xB48700) the question src/incoming.h asks, over a small made-up map, and watch every
+"""Ask the game's own path finder (0xB48700) the question src/modules/orders/incoming.h asks, over a small made-up map, and watch every
 store it makes: the route must come out as expected, and nothing but the stack, the heap and the answer may be written.
 Needs the unicorn emulator; without it only says so."""
 import struct

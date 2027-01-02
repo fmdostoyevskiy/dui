@@ -59,7 +59,7 @@ row 2 but does not prove it.
 
 ## Decimal display in wgmod
 
-`tools/wgmod/src/income.h` redirects only the calls to the integer-format factory `1184CB0` at
+`tools/wgmod/src/modules/income/income.h` redirects only the calls to the integer-format factory `1184CB0` at
 `11DFE58` (available points), `11DFF7F` (mode 3 income), and `11DFFD4` (other income).
 `[income] decimals=1` is the default; `0` keeps the original counters after restart.
 One decimal place is displayed (`79.0`, `+7.0`). Points and the mode-3 income are whole numbers in the

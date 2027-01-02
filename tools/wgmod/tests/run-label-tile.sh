@@ -3,5 +3,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
-clang -O2 -Wall -Wextra -Wno-unused-function tests/label-tile.c -lm -o build/test-label-tile
+clang -Isrc -O2 -Wall -Wextra -Wno-unused-function tests/label-tile.c -lm -o build/test-label-tile
 ./build/test-label-tile

@@ -49,11 +49,11 @@ static u32 g_panel_scale = 100;
 #define PB_SPILL(d) 0
 
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
-#include "../src/fault_guard.h"
-#include "../src/panel.h"
-#include "../src/label_draw.h"
-#include "../src/selection_layout.h"
-#include "../src/selection_track.h"
+#include "lib/fault_guard.h"
+#include "modules/panel/panel.h"
+#include "modules/labels/label_draw.h"
+#include "modules/selection/selection_layout.h"
+#include "modules/selection/selection_track.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
