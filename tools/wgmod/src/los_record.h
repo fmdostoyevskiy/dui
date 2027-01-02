@@ -115,7 +115,7 @@ static los_record_key los_record_key_of(const los_overlay_header *h, u32 opacity
 {
     los_record_key key;
     memset(&key,0,sizeof key);
-    key.shooter = h->shooter_id; key.mode = h->detection.mode; key.mesh = h->mesh; key.sequence = h->sequence;
+    key.shooter = h->shooter_id; key.mode = h->detection.mode; key.mesh = h->mesh; key.sequence = h->geometry;
     key.opacity = opacity; key.metres = metres;
     return key;
 }
@@ -151,7 +151,7 @@ static void los_sets_publish(const los_overlay_header *h)
 static void los_sets_take(const los_overlay_header *h)
 {
     u32 set = g_los_set.ready;
-    if (!g_los_sets[set].valid || g_los_sets[set].key.sequence != h->sequence) return;
+    if (!g_los_sets[set].valid || g_los_sets[set].key.sequence != h->geometry) return;
     g_los_set.ready = g_los_set.front; g_los_set.front = set;
 }
 

@@ -162,6 +162,8 @@ static int es_play_wav(const char *path)
             if (module) g_events_play_wav = (es_play_wav_fn)GetProcAddress(module,"PlaySoundA");
         }
     }
+    /* PlaySound with SND_ASYNC can report success for a file it then fails to open (Wine does). */
+    if (GetFileAttributesA(path) == 0xFFFFFFFFu) return 0;
     /* SND_FILENAME | SND_ASYNC | SND_NODEFAULT: one shot, no system beep on failure.
      * A new custom cue replaces an unfinished custom cue. Filename storage is static. */
     return g_events_play_wav && g_events_play_wav(path,0,0x00020003);

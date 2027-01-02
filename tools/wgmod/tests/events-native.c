@@ -23,6 +23,7 @@ static char log_output[8192];
 static void log_s(const char *s) { assert(strlen(log_output)+strlen(s) < sizeof log_output); strcat(log_output,s); }
 static char g_dir[260] = "C:\\Games\\Wargame\\";
 static u32 GetSystemDirectoryA(char *, u32);
+static u32 g_attr; static u32 GetFileAttributesA(const char *p) { (void)p; return g_attr; }
 static void *LoadLibraryA(const char *);
 static void *GetProcAddress(void *, const char *);
 static u8 *g_tramp_mem;

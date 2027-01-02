@@ -575,33 +575,52 @@ static const struct { u32 lo, hi, kind; } lr_crit_token[2] = {
     {0x13793342u, 0xD7u, 3},   /* 0x42337913D7000000 Optical failure */
     {0x13793346u, 0xD7u, 2},   /* 0x46337913D7000000 Track / transaxial hit */
 };
-#define LR_CRIT_KEYS 1024
-static volatile u8 g_lr_crit_kind[LR_CRIT_KEYS];
+/* A key is unique only within one of the game's crit modules, a text handle has one word per key. */
+#define LR_CRIT_KINDS 128
+typedef struct { u32 key, text, kind; } lr_crit_ent;
+static volatile lr_crit_ent g_lr_crit_kind[LR_CRIT_KINDS];
+static volatile u32 g_lr_crit_n;
+
+static u32 lr_crit_find(u32 key, u32 text)
+{
+    u32 n = g_lr_crit_n;
+    for (u32 i = 0; i < n && i < LR_CRIT_KINDS; i++)
+        if (g_lr_crit_kind[i].key == key && g_lr_crit_kind[i].text == text) return g_lr_crit_kind[i].kind;
+    return 0;
+}
+static void lr_crit_put(u32 key, u32 text, u32 kind)
+{
+    u32 n = g_lr_crit_n;
+    if (lr_crit_find(key, text) || n >= LR_CRIT_KINDS) return;
+    g_lr_crit_kind[n].key = key; g_lr_crit_kind[n].text = text; g_lr_crit_kind[n].kind = kind;
+    g_lr_crit_n = n + 1;   /* published last: the render thread reads up to it */
+}
 
 static lr_fn_2 orig_crit_build;
-static void lr_crit_build_note(void *mod)
+static void lr_crit_build_note(void *mod, const u32 *out)
 {
     u8 *m = mod, *v = *(u8 **)(m + 0x7C);
-    u32 n = *(u32 *)(m + 0x80);
-    if (!n || n > 64 || !heap_ptr(v)) return;
+    u32 n = *(u32 *)(m + 0x80), no = out ? out[0] & 0x7FFFFFF : 0;
+    const u32 *oe = no ? (const u32 *)out[1] : 0;
+    if (!n || n > 64 || !heap_ptr(v) || !no || no > 64 || !heap_ptr(oe)) return;
     for (u32 i = 0; i < n; i++) {
         u8 *e = *(u8 **)(v + 8 * i + 4);   /* {expiry, effect} */
         if (!heap_ptr(e)) continue;
-        u32 key = *(u32 *)(e + 0x20), vt = *(u32 *)e, kind = 0;
-        if (key >= LR_CRIT_KEYS) continue;
+        u32 key = *(u32 *)(e + 0x20), vt = *(u32 *)e, kind = 0, o = 0;
+        while (o < no && oe[4 * o] != key) o++;
+        if (o == no) continue;   /* unnamed: not on the list */
         for (u32 j = 1; j < 16; j++) if (lr_crit_vt[j] == vt) { kind = j; break; }
         if (kind == 1 && *(float *)(e + 0x2C) == 0) kind = LR_CRIT_IMMOB;
         for (u32 j = 0; kind && j < 2; j++)
             if (*(u32 *)(e + 0x18) == lr_crit_token[j].lo && *(u32 *)(e + 0x1C) == lr_crit_token[j].hi)
                 kind = lr_crit_token[j].kind;
-        if (!kind || g_lr_crit_kind[key] == kind) continue;
-        g_lr_crit_kind[key] = (u8)kind;
+        if (kind) lr_crit_put(key, oe[4 * o + 1], kind);
     }
 }
 static void THISCALL lr_crit_build(void *mod, void *out)
 {
     orig_crit_build(mod, out);
-    WG_GUARD(WF_LABELS) { lr_crit_build_note(mod); }
+    WG_GUARD(WF_LABELS) { lr_crit_build_note(mod, out); }
 }
 
 /* ---- plate: stun stripes and morale ring ---- */
@@ -985,7 +1004,7 @@ static u32 lr_line_text(const u8 *l, char text[LR_LINE_MAX][24], u32 col[LR_LINE
     float secs[LR_LINE_MAX - 1];
     u32 nc = 0;
     for (u32 i = 0; i < n; i++, e += 4) {
-        u32 k = e[0] < LR_CRIT_KEYS ? g_lr_crit_kind[e[0]] : 0;
+        u32 k = lr_crit_find(e[0], e[1]);
         if (k > LR_CRIT_IMMOB || !lr_crit_word[k]) continue;
         float t = -1;   /* untimed */
         if (*(const u8 *)(e + 3) && *(const float *)(e + 2) >= 0) t = *(const float *)(e + 2);

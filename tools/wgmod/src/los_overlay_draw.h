@@ -331,7 +331,7 @@ static void los_record_update(const los_overlay_frame *frame)
     los_record_key key = los_record_key_of(&frame->header,g_los_overlay_opacity,g_los_overlay_grid_metres), same = set->key;
     u32 now = GetTickCount();
     int overflow = 0, newer = same.sequence != key.sequence;
-    u32 built = frame->header.sequence;
+    u32 built = frame->header.geometry;
     for (u32 i = 0; i < LOS_LAYERS; i++) overflow |= set->layer[i].overflow;
     same.sequence = key.sequence;
     if (frame->header.soft) newer = 0;           /* there is nothing finished to build; the last finished mesh fades out */
@@ -348,7 +348,7 @@ static void los_record_update(const los_overlay_frame *frame)
     if (g_los_ring_sequence != built && (frame->header.soft || set->key.sequence == built)) {
         los_build_rings(frame,&g_los_ring_layer);
         los_rings_take(frame);
-        g_los_ring_sequence = frame->header.sequence;
+        g_los_ring_sequence = frame->header.geometry;
     }
 }
 

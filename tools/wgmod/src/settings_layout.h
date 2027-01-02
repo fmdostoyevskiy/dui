@@ -74,7 +74,7 @@ static const st_row g_st_rows[] = {
     ST_SWITCH(ST_LABELS,0,"labels","stun_stripes","Stun stripes","Stripes that count down a stun. Off: the STUNNED text.",ST_RESTART,g_label_stun_stripes,&g_label_crit_line),
     ST_SWITCH(ST_LABELS,0,"labels","morale_ring","Morale-coloured edge","Off: the game's panic square comes back.",ST_LIVE,g_label_morale_ring,&g_label_redesign),
 
-    ST_SWITCH(ST_FIELD,"LINE OF SIGHT","los","enabled","Line of sight tool","Hold left Alt. Orders and artillery markers need it too.",ST_RESTART,g_los_overlay,0),
+    ST_SWITCH(ST_FIELD,"LINE OF SIGHT","los","enabled","Line of sight tool","Hold left Alt. Orders, artillery and the unit list's movement icons need it.",ST_RESTART,g_los_overlay,0),
     ST_SWITCH(ST_FIELD,0,"los","alt_double_tap","Double-tap left Alt keeps it open","Double-tap again to close it.",ST_LIVE,g_los_alt_double_tap,&g_los_overlay),
     ST_STEPS(ST_FIELD,0,"los","opacity","Shading strength","Hidden ground only; rings and outlines stay as they are.",ST_PERCENT,g_los_overlay_opacity,&g_los_overlay,0,0,10,100,10),
     ST_LIST(ST_FIELD,0,"los","grid_m","Grid spacing","The grid over hidden ground.",ST_METRES,g_los_overlay_grid_metres,&g_los_overlay,"OFF",0,8,0,25,50,100,200,250,500,1000),
@@ -373,6 +373,16 @@ static int st_apply(int hit)
     if (next == *value) return -1;
     *value = next;
     return i;
+}
+
+/* A step of the page's own size moves the rows: until the mouse leaves the place of that click, the button under it stays the same. */
+typedef struct { int hit; float x, y; } st_hold;
+static int st_held(st_hold *h, int hit, float x, float y)
+{
+    float dx = x-h->x, dy = y-h->y;
+    if (h->hit && dx*dx+dy*dy <= 36) return h->hit;
+    h->hit = ST_NONE;
+    return hit;
 }
 
 /* A slider let go at step k: the row that changed, or -1. */

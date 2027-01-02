@@ -42,6 +42,7 @@ static struct {
     const void *page; u32 tick; int open, sub, drawn, pressed, hover, row, unsaved; float at[2]; st_layout l;
     int scroll[ST_SUBS];                /* kept while the game runs */
     int wheel;                          /* turned, not yet a whole row */
+    st_hold hold;
     int drag; u32 drag_step;            /* the slider held (ST_TRACK0..) or ST_SCROLL, and the step it is at */
     float rect[4], seen[4], s;          /* what the page was laid out in, to do it again after scrolling */
 } g_st;
@@ -55,7 +56,7 @@ static u32 st_page_index(const void *w)
     return 0;
 }
 
-static void st_close(void) { g_st.open = g_st.pressed = g_st.hover = g_st.drag = g_st.wheel = 0; g_st.row = -1; }
+static void st_close(void) { g_st.open = g_st.pressed = g_st.hover = g_st.drag = g_st.wheel = g_st.hold.hit = 0; g_st.row = -1; }
 static int st_lay_out(void)
 {
     int ok = st_arrange(&g_st.l,g_st.rect,g_st.seen,g_st.s*(float)g_menu_scale/100,g_st.open,g_st.sub,g_st.scroll[g_st.sub]);
@@ -210,7 +211,7 @@ static int st_input(const void *w, u8 *event)
     if (g_st.drag && !blocked && left != 1) { st_drag(x,y,event[0x2E],left == 2); event[0x33] = 1; *(u32 *)(event+0x34) = 0; return 1; }
     g_st.drag = 0;
     if (!blocked && ours && g_st.open) st_wheel((int *)(event+0x28));
-    int hit = st_hit(&g_st.l,x,y);
+    int hit = st_held(&g_st.hold,st_hit(&g_st.l,x,y),x,y);
     if (!blocked && left == 1 && hit >= ST_TRACK0 && hit <= ST_SCROLL) {
         g_st.drag = g_st.hover = hit; g_st.pressed = ST_NONE;
         st_drag(x,y,1,0);
@@ -226,6 +227,7 @@ static int st_input(const void *w, u8 *event)
     else {
         int row = st_apply(action);
         if (row >= 0) st_save(row);
+        if (row >= 0 && st_value((u32)row) == &g_menu_scale) { g_st.hold.hit = action; g_st.hold.x = x; g_st.hold.y = y; }
     }
     return ours;
 }

@@ -361,8 +361,7 @@ static u32 los_extras_update_candidate(los_extras_header candidate, long long st
      * movement cannot discard every unfinished point. With one, finish the
      * replacement first: restarting it would only delay the swap. Armor is
      * always first, independently of LOS progress. */
-    if (identity || (changed && (frame->header.next == frame->header.total ||
-        (!retained && tick-frame->header.started >= 100 && frame->header.next >= 4))) ||
+    if (identity || (changed && frame->header.next == frame->header.total) ||
         (!changed && tick-frame->header.started >= 2000 && frame->header.next == frame->header.total)) {
         frame->header = candidate; frame->header.started = tick;
         memset(frame->points,0,frame->header.total*sizeof frame->points[0]);

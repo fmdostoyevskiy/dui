@@ -360,7 +360,11 @@ static void sl_draw_units(pdraw *d, const sl_layout *l, const sl_model *m)
     }
     if (l->rest[2] > l->rest[0]) {
         sb_clear(&b); sb_s(&b,"+"); sb_i(&b,m->cards+m->more-l->shown); sb_s(&b," MORE");
-        sl_centre(d,name,l->rest,b.b,PL_MUTE);
+        /* Tab can pick a stack past the rows: this row names it then */
+        int at = -1, on = 0;
+        for (int i = 0; i < m->cards; i++) if (m->card[i].on) { at = i; on++; }
+        if (on == 1 && at >= l->shown) { sb_s(&b,": "); sb_s(&b,m->type[m->card[at].type].name); sl_edge(d,l->rest,t2,PX_NAME); }
+        sl_centre(d,name,l->rest,b.b,on == 1 && at >= l->shown ? PX_NAME : PL_MUTE);
     }
 }
 

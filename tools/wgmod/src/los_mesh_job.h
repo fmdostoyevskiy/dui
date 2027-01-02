@@ -38,6 +38,7 @@ static struct {
     int soft;                            /* frame was started while the view was moving: the field only, no layers (los_soft.h) */
     int built;                           /* the back set of layers is frame's: until it is published, once */
     los_build build;
+    u32 failures;                        /* jobs in a row */
     u32 refused;                         /* the map a job failed on */
     void *stamps; u32 stamps_capacity, stamps_map;
     u8 swept[LOS_OVERLAY_MAX_POINTS], state[LOS_OVERLAY_MAX_POINTS];     /* the sweep's answers, and those after los_mesh_settle */
@@ -326,10 +327,13 @@ static void los_mesh_collect(void)
 {
     if (LOS_GET(running) || g_los_mesh_job.have || !g_los_mesh_job.asked.maps) return;
     if (LOS_GET(failed)) {
-        g_los_mesh_job.refused = g_los_mesh_job.asked.maps;
-        log_s("dui: LOS mesh: a sweep failed; the game answers on this map from now on\n");
+        if (++g_los_mesh_job.failures >= 5) {
+            g_los_mesh_job.refused = g_los_mesh_job.asked.maps;
+            log_s("dui: LOS mesh: a sweep failed; the game answers on this map from now on\n");
+        }
     }
     if (LOS_GET(failed) || LOS_GET(cancelled)) { g_los_mesh_job.asked.maps = 0; return; }
+    g_los_mesh_job.failures = 0;
     g_los_mesh_job.have = g_los_mesh_job.pending = 1; g_los_mesh_job.built = !g_los_mesh_job.soft;
 }
 
@@ -451,7 +455,10 @@ static int los_mesh_update(const los_unit *unit, const los_ground_context *groun
     if (g_los_mesh_job.have && same && !(shown->active && shown->mesh && shown->shooter_id == unit->id &&
         shown->started_tick == g_los_mesh_job.shown_started && shown->detection.mode == detection->mode))
         g_los_mesh_job.pending = 1;
-    if (g_los_mesh_job.pending && los_overlay_publish_frame(&g_los_mesh_job.frame,tick,1,g_los_mesh_job.built)) {
+    g_los_publish_again = g_los_mesh_job.pending && g_los_mesh_job.shown_started == g_los_mesh_job.started && g_los_mesh_job.frame.header.geometry && !g_los_mesh_job.built;
+    int published = g_los_mesh_job.pending && los_overlay_publish_frame(&g_los_mesh_job.frame,tick,1,g_los_mesh_job.built);
+    g_los_publish_again = 0;
+    if (published) {
         g_los_mesh_job.pending = g_los_mesh_job.built = 0; g_los_mesh_job.shown = g_los_mesh_job.asked;
         g_los_mesh_job.shown_started = g_los_mesh_job.started; g_los_motion_stats.shown++;
         los_mesh_report(tick);

@@ -1422,6 +1422,14 @@ static void od_render(void *batch)
 /* Called from install_los once its hooks and render task are in: the orders reuse both. */
 static void install_orders(void)
 {
+    /* Camera chain for the ribbons' pull toward the eye (camera.h): HUD getter, Space descriptor, camera
+     * layouts and the world-to-clip matrix at camera +10. Without them lines keep the fixed lift only. */
+    static const wg_fingerprint camera[] = {
+        {0xBB7F70,0x30,0x8EA9FF17u}, {0x19873E8,0x2C,0x80C2781Au}, {0x19444EC,0x40,0xA5958296u},
+        {0x195A6F0,0x40,0x4B20B20Eu}, {0x5A4030,0x185,0x03BE612Bu}
+    };
+    g_view_camera_ok = images_match(camera,sizeof camera/sizeof camera[0]);
+    if (!g_view_camera_ok) log_s("dui: orders: camera layout fingerprint mismatch, lines not pulled toward the eye\n");
     if (!g_orders && !g_artillery) { if (!WG_FEATURE_OFF(WF_ORDERS) && !WG_FEATURE_OFF(WF_ARTILLERY)) log_s("dui: orders and artillery markers off in dui.ini\n"); return; }
     if (!g_los_overlay) { g_orders = g_artillery = 0; log_s("dui: orders off (they need the LoS hooks: [los] enabled=1)\n"); return; }
     static const wg_fingerprint guards[] = {
@@ -1450,14 +1458,6 @@ static void install_orders(void)
     }
     g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
     if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
-    /* Camera chain for the ribbons' pull toward the eye (camera.h): HUD getter, Space descriptor, camera
-     * layouts and the world-to-clip matrix at camera +10. Without them lines keep the fixed lift only. */
-    static const wg_fingerprint camera[] = {
-        {0xBB7F70,0x30,0x8EA9FF17u}, {0x19873E8,0x2C,0x80C2781Au}, {0x19444EC,0x40,0xA5958296u},
-        {0x195A6F0,0x40,0x4B20B20Eu}, {0x5A4030,0x185,0x03BE612Bu}
-    };
-    g_view_camera_ok = images_match(camera,sizeof camera/sizeof camera[0]);
-    if (!g_view_camera_ok) log_s("dui: orders: camera layout fingerprint mismatch, lines not pulled toward the eye\n");
     if (g_artillery) log_s("dui: artillery: own and allied stacks' salvo markers on\n");
     if (!g_orders) return;
     log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :

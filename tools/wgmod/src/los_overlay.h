@@ -28,6 +28,7 @@ typedef struct {
     u32 state;
 } los_overlay_point;
 typedef struct {
+    u32 geometry;   /* the sequence these same points were first published with */
     u32 sequence, active, tick, shooter_id, cells, next, complete, adaptive, started_tick;
     u32 sampled, edge_count, edge_next, edge_overflow, incremental, mesh;
     u32 field, soft;                     /* depth and ground are filled; soft: and no finished layers come with it (los_soft.h) */
@@ -151,6 +152,7 @@ static void los_overlay_copy_frame(los_overlay_frame *to, const los_overlay_fram
 /* 0 when it was not published: too soon after the last time (unless forced), or the renderer is copying. built: the back
  * set of layers (los_record.h) is this frame's, and goes with it. */
 static void los_sets_publish(const los_overlay_header *h);
+static int g_los_publish_again;
 static int los_overlay_publish_frame(los_overlay_frame *work, u32 tick, int force, int built)
 {
     if (!force && tick - g_los_overlay_publish_tick < 100) return 0;
@@ -167,6 +169,7 @@ static int los_overlay_publish_frame(los_overlay_frame *work, u32 tick, int forc
         return 1;
     }
     work->header.sequence = ++g_los_overlay_sequence;
+    if (!g_los_publish_again) work->header.geometry = work->header.sequence;
     long long copy_start = los_profile_begin();
     los_overlay_copy_frame(&g_los_overlay_published,work);
     if (built) los_sets_publish(&work->header);

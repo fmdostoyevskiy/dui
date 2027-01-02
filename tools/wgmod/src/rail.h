@@ -552,6 +552,9 @@ static void rh_input_ours(void *root, u8 *event)
         if (action) rh_action(action);
         u8 *edit = rh_editor();
         int in_editor = edit && rh_contains((float *)(edit+0x14),x,y);
+        /* The outermost hundredth scrolls the map (the camera's own margin), which a consumed move would stop. */
+        if (x >= g_rh_layout.rect[2]*0.99f && !left && !*(int *)(event+0x28) && !(*(u32 *)(event+0x2C)&0xFFFF0000u) &&
+            !event[0x30] && !*(int *)(event+0x3C)) return;
         if (!blocked && !in_editor && (rh_contains(g_rh_layout.rect,x,y) ||
             (g_rh_layout.open && rh_contains(g_rh_layout.players,x,y)))) {
             event[0x33] = 1; *(u32 *)(event+0x34) = 0;

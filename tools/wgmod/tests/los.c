@@ -3813,6 +3813,8 @@ static void check_mesh_job(void)
     /* A job that fails: the engine answers on this map from then on, and the next map starts afresh. */
     mj_at(1234,-777,900); counter_step = 40; tick += 200; mj_update(); CHECK(g_los_work.running);
     g_los_work.failed = 1; while (g_los_work.running) los_work_run(0,counter,1000);
+    CHECK(mj_update()); g_los_mesh_job.failures = 4;
+    for (u32 i = 0; i < 9 && g_los_mesh_job.refused != g_los_world_of.maps; i++) { tick += 200; mj_update(); g_los_work.failed = 1; while (g_los_work.running) los_work_run(0,counter,1000); }
     for (u32 i = 0; i < 50; i++) CHECK(!mj_update());
     g_los_battle = cw_scene; counter_step = 0; mj_ready(); mj_settle(); g_los_battle = battle;
     g_los_sweep = 0; CHECK(!mj_update()); g_los_sweep = 1;

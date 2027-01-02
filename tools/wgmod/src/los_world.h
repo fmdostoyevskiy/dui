@@ -159,8 +159,8 @@ static int los_face_cut(const los_plane *p, const los_face *t, los_cut *out)
 
 /* The lookup grid's cells under a plane, from the eye outwards: a run of neighbouring cells per column (or row) of the
  * grid. Each holds the faces that reach it, so a face can come up again; those come soon after one another. */
-typedef struct { const los_faces *faces; float at, across, slope, reach, side; int line, step, lines, wide; u32 axis, seen[64]; } los_cells;
-static void los_cells_begin(los_cells *c, const los_faces *f, const los_plane *p, float reach)
+typedef struct { const los_faces *faces; float at, across, slope, reach, side; int line, step, lines, wide; u32 axis, *seen, last; } los_cells;
+static void los_cells_begin(los_cells *c, const los_faces *f, const los_plane *p, float reach, u32 *seen, u32 room)
 {
     u32 axis = p->axis;
     c->faces = f; c->axis = axis;
@@ -168,7 +168,8 @@ static void los_cells_begin(los_cells *c, const los_faces *f, const los_plane *p
     c->slope = p->tilt; c->side = p->sign; c->reach = reach/LOS_FACE_CELL;
     c->line = los_world_floor(c->at); c->step = p->sign > 0 ? 1 : -1;
     c->lines = (int)(axis ? f->rows : f->columns); c->wide = (int)(axis ? f->columns : f->rows);
-    for (u32 i = 0; i < 64; i++) c->seen[i] = 0xFFFFFFFFu;
+    c->seen = seen; c->last = room-1;
+    for (u32 i = 0; i < room; i++) seen[i] = 0xFFFFFFFFu;
 }
 /* The next line of cells: its first and last across. begins: the nearest the plane can be to the eye in them. 0 at the end. */
 static int los_cells_next(los_cells *c, int *low, int *high, int *line, float *begins)
@@ -194,7 +195,7 @@ static u32 los_cells_index(const los_cells *c, int line, int across)
 /* Whether a face came up a moment ago. */
 static int los_cells_again(los_cells *c, u32 face)
 {
-    u32 *seen = &c->seen[face & 63];
+    u32 *seen = &c->seen[face & c->last];
     if (*seen == face) return 1;
     *seen = face;
     return 0;

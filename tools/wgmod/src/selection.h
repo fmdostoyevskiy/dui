@@ -440,7 +440,11 @@ static void sl_collect(const sl_game *g, sl_model *m)
             if (!used[k] && (best == ~0u || stack[k].order < stack[best].order ||
                              (stack[k].order == stack[best].order && stack[k].stack < stack[best].stack))) best = k;
         used[best] = 1;
-        if (m->cards == SL_CARDS) { m->more = (int)(stacks-done); break; }
+        if (m->cards == SL_CARDS) {
+            m->more = (int)(stacks-done); used[best] = 0;
+            for (u32 k = 0; k < stacks; k++) m->partial |= !used[k] && !stack[k].on;
+            break;
+        }
         const sl_known *type = stack[best].type;
         if (!m->types || stack[best].order != order) {
             sl_type *t = &m->type[m->types++];
@@ -821,15 +825,15 @@ static void sl_airport_set(u8 *l, int open)
     g_sl_tab = open ? SL_AIRPORT_TAB : g_sl_tab == SL_AIRPORT_TAB ? SL_UNITS_TAB : g_sl_tab;
 }
 
-/* The cards the model shows picked become the units that are. */
-static void sl_take(const sl_game *g)
+/* The cards the model shows picked become the units that are. keep: stacks past the cards stay as they are. */
+static void sl_take(const sl_game *g, int keep)
 {
     const sl_model *m = &g_sl_model;
     for (u32 i = 0; i < g_sl.n; i++) {
         void *unit = sl_own(g,g_sl.unit[i].id);
         const u8 *company = unit ? sl_module(g,unit,SL_KEY_COMPANY,0x1C) : 0;
         u32 id = company && *(const u32 *)(company+0x18) != ~0u ? *(const u32 *)(company+0x18) : g_sl.unit[i].id;
-        g_sl.unit[i].on = 0;
+        if (!keep) g_sl.unit[i].on = 0;
         for (int c = 0; c < m->cards; c++) if (m->card[c].stack == id) g_sl.unit[i].on = m->card[c].on;
     }
     sl_apply(g);
@@ -856,7 +860,7 @@ static void sl_action(int hit, int add)
         if (tab != SL_AIRPORT_TAB) g_sl_tab = tab;
         g_sl_groups_tick = 0;
     } else if (hit == SL_ALL) sl_all(&g);
-    else if (hit >= SL_CARD0 && hit < SL_GROUP0) { sl_pick(&g_sl_model,hit,add); sl_take(&g); }
+    else if (hit >= SL_CARD0 && hit < SL_GROUP0) { sl_pick(&g_sl_model,hit,add); sl_take(&g,add); }
     else if (hit >= SL_GROUP0 && hit < SL_HITS) {
         const u8 *groups = sl_groups();
         int n = (hit-SL_GROUP0+1)%10;
@@ -933,7 +937,7 @@ static int sl_tab_step(const u8 *handler, int back)
     if (why) { sl_say(SL_SAY_NO_TAB,"Tab left to the game: ",why,-1); return 0; }
     sl_say(SL_SAY_TAB,"Tab picks stacks; how many there are: ","",g_sl_model.cards);
     sl_pick(&g_sl_model,SL_CARD0+next,0);
-    sl_take(&g);
+    sl_take(&g,0);
     return 1;
 }
 
@@ -942,7 +946,7 @@ static int sl_tab(const u8 *handler, const u8 *event)
 {
     if (!readable(event,9)) return 0;
     u32 key = *(const u32 *)(event+4), bound = sl_tab_key(handler);
-    if (key != bound && key != SL_TAB_VK) return 0;
+    if (key != bound) return 0;
     if (!event[8]) { g_sl_press = SL_TAB_UP; return 0; }
     sl_say(SL_SAY_TAB_SEEN,"Tab reached the game's handler; the key it is bound to: ","",(int)bound);
     if (g_sl_press == SL_TAB_POLLED) return 1;   /* late: this press has been answered */
@@ -955,7 +959,7 @@ static void sl_tab_poll(void)
 {
     const u8 *handler = *(const u8 *const *)SEL_HANDLER;
     u32 now = GetTickCount();
-    if (!sl_key_down(SL_TAB_VK) && !sl_key_down(sl_tab_key(handler))) { g_sl_press = SL_TAB_UP; return; }
+    if (!sl_key_down(sl_tab_key(handler))) { g_sl_press = SL_TAB_UP; return; }
     if (g_sl_press == SL_TAB_UP) { g_sl_press = SL_TAB_DOWN; g_sl_press_tick = now; return; }
     if (g_sl_press != SL_TAB_DOWN || now-g_sl_press_tick < SL_TAB_MS) return;
     g_sl_press = SL_TAB_POLLED;
@@ -1019,5 +1023,6 @@ static void install_selection(void)
     patch_u32(SL_HOLDER_VT+12,(u32)sl_holder_input);
     orig_sl_key = (sl_key_fn)hook(SL_TAB_KEY,b_key,7,(void *)sl_key_event);
     if (g_los_overlay) g_od_also = sl_order_hook;
+    else log_s("dui: selection panel: no movement states ([los] is off)\n");
     log_s("dui: selection panel on\n");
 }

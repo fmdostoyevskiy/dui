@@ -374,42 +374,20 @@ static void wb_relocate(u8 *panel) { (void)panel; }
 static void install_panel_input(void) {}
 #endif
 
-/* Horizontal centre of the game window's client area (UI coordinates are window pixels), found once from the
- * foreground window of this process; the vanilla rectangle's centre until then. */
-typedef void *(WINAPI *fn_wnd0)(void);
-typedef u32(WINAPI *fn_wnd_pid)(void *, u32 *);
-typedef int(WINAPI *fn_wnd_rect)(void *, int *);
-typedef u32(WINAPI *fn_u32_0)(void);
-static void *g_pd_hwnd;
-static u32 g_pd_hwnd_tries;
-
+/* Horizontal centre of the picture the game draws: the width of the display mode it stores (0x5B6E26). Not the window's:
+ * "fullscreen windowed" stretches a smaller picture over the whole monitor. The vanilla rectangle's centre without it. */
+#define PD_DISPLAY     0x200A41C
+#define PD_DISPLAY_W   0x80
 static float pd_center_x(const float *rect)
 {
-    static fn_wnd0 fg;
-    static fn_wnd_pid wpid;
-    static fn_wnd_rect client;
-    static u32 pid;
-    if (!client) {
-        HANDLE u = GetModuleHandleA("user32.dll"), k = GetModuleHandleA("kernel32.dll");
-        if (!u || !k) return (rect[0] + rect[2]) / 2;
-        fg = (fn_wnd0)GetProcAddress(u, "GetForegroundWindow");
-        wpid = (fn_wnd_pid)GetProcAddress(u, "GetWindowThreadProcessId");
-        client = (fn_wnd_rect)GetProcAddress(u, "GetClientRect");
-        fn_u32_0 getpid = (fn_u32_0)GetProcAddress(k, "GetCurrentProcessId");
-        pid = getpid ? getpid() : 0;
-        if (!fg || !wpid || !client || !pid) { client = 0; return (rect[0] + rect[2]) / 2; }
+#ifndef PANEL_NO_GAME
+    const u8 *display = *(const u8 *const *)PD_DISPLAY;
+    if (readable(display, PD_DISPLAY_W + 4)) {
+        u32 w = *(const u32 *)(display + PD_DISPLAY_W);
+        float cx = w / 2.0f;
+        if (w >= 320 && w <= 32768 && cx > rect[0] - 2000 && cx < rect[2] + 2000) return cx;
     }
-    if (!g_pd_hwnd && g_pd_hwnd_tries++ % 60 == 0) {
-        void *w = fg();
-        u32 p = 0;
-        if (w && wpid(w, &p) && p == pid) g_pd_hwnd = w;
-    }
-    int r[4];
-    if (g_pd_hwnd && !client(g_pd_hwnd, r)) { g_pd_hwnd = 0; g_pd_hwnd_tries = 0; }   /* the window was remade */
-    if (g_pd_hwnd && r[2] > r[0]) {
-        float cx = (float)(r[0] + r[2]) / 2;
-        if (cx > rect[0] - 2000 && cx < rect[2] + 2000) return cx;
-    }
+#endif
     return (rect[0] + rect[2]) / 2;
 }
 

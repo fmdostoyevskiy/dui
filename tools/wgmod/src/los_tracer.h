@@ -442,7 +442,8 @@ static float los_trace_relief(const los_world *w, const float *eye, const float 
     float slope = (to[2]-eye[2])/reach;
     los_cells cells;
     int low, high, line;
-    los_cells_begin(&cells,&w->faces,&p,reach);
+    u32 seen[64];
+    los_cells_begin(&cells,&w->faces,&p,reach,seen,64);
     while (los_cells_next(&cells,&low,&high,&line,&begins) && begins <= nearest) for (int across = low; across <= high; across++) {
         u32 cell = los_cells_index(&cells,line,across);
         for (u32 i = w->faces.start[cell], end = w->faces.start[cell+1]; i < end; i++) {

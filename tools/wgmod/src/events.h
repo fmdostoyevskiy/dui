@@ -269,6 +269,17 @@ static u8 *events_target(void *event)
     const u8 *id = events_value(event,0x2026CD9);
     return id ? ((fn_ptr)0xB00690)((void *)id) : 0;
 }
+/* Anti-ship missiles are units with a damage module; the game's own death alert leaves them out with the same test. */
+static int events_is_missile(u8 *unit)
+{
+    void **vt = *(void ***)(unit+0x58);
+    if (!readable(vt,8) || !vt_ptr(vt[1])) return 0;
+    void *descriptor = ((fn_ptr)vt[1])(unit+0x58);
+    u8 *names = *(u8 **)0x2026170;
+    if (!readable(descriptor,0x68) || !readable(names,0x1B4)) return 0;
+    u32 key = *(u32 *)(names+0x1B0);
+    return ((u8 (THISCALL *)(void *, u32 *))0xAFD2A0)(descriptor,&key) != 0;
+}
 static void events_target_message(void *manager, void *event, u32 kind)
 {
     events_diag(3,"the unit-death callback ran");
@@ -276,6 +287,7 @@ static void events_target_message(void *manager, void *event, u32 kind)
     u8 *unit = events_target(event);
     if (!unit) { events_diag(5,"death callback: no target unit in the event"); return; }
     if (!events_own_unit(unit)) { events_diag(6,"death callback: the unit is not the local player's"); return; }
+    if (events_is_missile(unit)) return;
     char name[128]; float pos[3]; int located;
     events_unit(unit,name,sizeof name,pos,&located);
     events_message(kind,name,located ? pos : 0);
@@ -305,7 +317,7 @@ static void events_batch_before(u8 *m, events_hit *h)
 {
     u8 *unit = readable(m,0x1A0) ? ((fn_ptr)0xC52DE0)(m) : 0;
     int own = g_events_active && events_own_unit(unit);
-    if (!own) return;
+    if (!own || events_is_missile(unit)) return;
     events_diag(0,"a damage batch hit one of the local player's units");
     h->before = *(float *)(m+0x190); h->before_damage = *(float *)(m+0x19C);
     h->id = *(u32 *)(unit+0x20);
@@ -804,7 +816,7 @@ static int install_events(void)
         {0x6D3390,0x30,0xB068B327u},
         {0xBFC930,0xB0,0x1FE083FAu},
         {0xA95120,0x80,0xA809F48Bu},
-        {0xA951A0,0x1B8,0xDF716F94u},
+        {0xA951A0,0x1B8,0xDF716F94u}, {0xAFD2A0,0x3E,0x913A07DCu}, {0xB16650,0x12,0x8B04DA16u},
         {0xC95040,0x821,0x2C06D514u},
         {0xA93410,0x47,0xAEF71ACBu},
         {0xAA6650,0x2A3,0x1C643AB4u},

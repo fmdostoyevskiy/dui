@@ -780,6 +780,7 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
     g_pi_n = 0;
     pl_ctx c;
     float s = d->s * (g_panel_scale / 100.0f);
+    if (s < 0.575f) s = 0.575f;   /* smaller, the 8 px font overlaps */
     c.s = s;
     c.t = snap(s) < 1 ? 1 : snap(s);
     c.name = pf_pick(14 * s);

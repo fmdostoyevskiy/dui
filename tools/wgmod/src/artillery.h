@@ -65,14 +65,18 @@
 #define AR_VT_WEAPON_MANAGER 0x019BF3A8u
 #define AR_KEY_COMPANY_UNIT  0x148
 #define AR_KEY_WEAPON_MANAGER 0x208
+#ifndef AR_PROJECTILES
 #define AR_PROJECTILES   ((u8 *const *)0x0203C328u)
+#endif
 #ifndef AR_SIM_CLOCK  /* tests/orders.c points it at a mock */
 #define AR_SIM_CLOCK     ((u8 *const *)0x0201D318u)
 #endif
 #ifndef AR_ALLIANCE   /* tests/fuzz-orders.c points it at a mock */
 #define AR_ALLIANCE      ((u8 *const *)0x02025F94u)
 #endif
+#ifndef AR_SCATTER_G
 #define AR_SCATTER_G     ((const float *)0x0203DD08u)
+#endif
 
 /* Team names for allies' tags, written by the roster (rail.h, UI thread) and read here (IA thread). */
 typedef struct { volatile u32 seq; char name[AR_MAX_TAG+1]; } ar_team_name;
@@ -210,6 +214,19 @@ static u32 ar_order_target(u32 id, u32 *token_offset)
     return p.target;
 }
 
+/* A gun in place on an attack on a unit: the game gives the gun DoNothing (0xD52D00) and keeps Attack2 on its stack. */
+static u32 ar_gun_target(u32 id, u32 company, u32 *token_offset)
+{
+    u32 target = ar_order_target(id,token_offset), token = 0;
+    if (target != 0xFFFFFFFFu) return target;
+    const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
+    if (!mapped_ptr(se,0x1C) || *(const u32 *)(se+0x10) != od_token(0x14)) return 0xFFFFFFFFu;
+    target = ar_order_target(company,&token);
+    if (token != 0x28) return 0xFFFFFFFFu;
+    if (token_offset) *token_offset = token;
+    return target;
+}
+
 typedef struct { const u8 *T, *W, *ammo, *S; } ar_weapon;
 
 /* The unit's turret whose active weapon fires indirectly. */
@@ -229,7 +246,7 @@ static int ar_weapon_of(u32 id, ar_weapon *out)
         const u8 *mounted = (const u8 *)*(const u32 *)(W+0x14);
         if (!mapped_ptr(mounted,0x10)) continue;
         const u8 *ammo = (const u8 *)*(const u32 *)(mounted+0xC);
-        if (!mapped_ptr(ammo,0x110) || !ammo[0xF1]) continue;   /* the last field read: SmokeDescriptor +10C */
+        if (!mapped_ptr(ammo,0x110) || !ammo[0xF1] || !*(const u32 *)(ammo+0xEC)) continue;   /* the last field read: SmokeDescriptor +10C */
         const u8 *S = (const u8 *)*(const u32 *)(W+0x6C);
         if (!mapped_ptr(S,0x18)) continue;   /* every later read of the weapon is inside what was checked here */
         out->T = T; out->W = W; out->ammo = ammo; out->S = S;
@@ -352,6 +369,7 @@ static int ar_finished(u32 id, u32 target, u32 unit_target, const float *aim, u3
 }
 static void ar_finish(const ar_marker *m, u32 ms)
 {
+    if (m->unit_target) return;   /* the guns fire on until the target is gone: the next scan opens the next salvo's */
     for (u32 g = 0; g < m->guns; g++) {
         if (m->gun[g].left || m->gun[g].lost) continue;   /* off the order already: what it gets next is new */
         if (g_ar_finished_count == AR_FINISHED) ar_forget(0);
@@ -471,6 +489,15 @@ static u32 ar_evict(void)
     }
     return slot;
 }
+/* The oldest smoke countdown, anyone's: it makes room for any new order. */
+static u32 ar_evict_countdown(void)
+{
+    u32 slot = AR_MAX_MARKERS;
+    for (u32 i = 0; i < AR_MAX_MARKERS; i++)
+        if (g_ar_markers[i].used && g_ar_markers[i].lingering
+            && (slot == AR_MAX_MARKERS || g_ar_markers[i].first_puff-g_ar_markers[slot].first_puff < 0)) slot = i;
+    return slot;
+}
 
 /* Look for stacks starting an indirect-fire attack: own and allied units only. */
 static void ar_scan(const u8 *player, u32 team, u32 ms)
@@ -487,7 +514,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
             if (!mapped_ptr(cm,0x14) || *(const u32 *)cm != AR_VT_COMPANY_UNIT) continue;
             u32 id = *(const u32 *)(cm+8), company = *(const u32 *)(cm+0x10);
             if (company == 0xFFFFFFFFu) continue;
-            u32 token = 0, target = ar_order_target(id,&token);
+            u32 token = 0, target = ar_gun_target(id,company,&token);
             if (target == 0xFFFFFFFFu) {   /* no attack order: a finished one is over */
                 for (u32 k = 0; k < g_ar_finished_count; k++) if (g_ar_finished[k].id == id) { ar_forget(k); break; }
                 continue;
@@ -520,6 +547,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
                 }
                 u32 slot = 0;
                 while (slot < AR_MAX_MARKERS && g_ar_markers[slot].used) slot++;
+                if (slot == AR_MAX_MARKERS) slot = ar_evict_countdown();
                 if (slot == AR_MAX_MARKERS && mine) slot = ar_evict();
                 if (slot == AR_MAX_MARKERS) {
                     if (ar_once(AR_DIAG_FULL)) log_s("dui: artillery: marker table full; a stack's order not shown\n");
@@ -605,7 +633,7 @@ static void ar_refresh_marker(ar_marker *m, u32 team, int ticks, u32 ms)
         od_unit_position(unit,g->id,g->position);
         if (!g->left) {   /* after its last round too: off the order now, any order later is a new one */
             u32 token;
-            if (ar_order_target(g->id,&token) != m->target) g->cut = g->left = 1;
+            if (ar_gun_target(g->id,m->company,&token) != m->target) g->cut = g->left = 1;
         }
         if (!g->left || !(g->radius_predicted > 0)) {   /* a gun driving off does not change where its rounds land */
             float dx = m->aim[0]-g->position[0], dy = m->aim[1]-g->position[1], dz = m->aim[2]-g->position[2];
@@ -663,7 +691,7 @@ static void ar_read_rounds(int ticks)
                 u32 k = 0;
                 while (k < g->fired && g->round[k].serial != serial) k++;
                 if (k < g->fired) { g->round[k].present = 1; g->round[k].impact = *(const int *)(r+0x4C); continue; }
-                if (g->cut || g->fired >= g->total) continue;
+                if (g->cut || g->fired >= g->total || *(const u32 *)(r+4) != m->target) continue;
                 ar_round *n = &g->round[g->fired++];
                 n->serial = serial; n->impact = *(const int *)(r+0x4C); n->flight = *(const float *)(r+0x60);
                 n->present = 1;
@@ -1052,7 +1080,10 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
         if (m->lingering) { ar_countdown(f,m,ticks,&layout); continue; }
         ar_refresh_marker(m,team,ticks,ms);
         m->hidden = 0;
-        if (m->unit_target) {   /* a unit target is followed only while the local team sees it; the guns may fire on */
+        u32 following = 0;
+        for (u32 g = 0; g < m->guns; g++) following |= !m->gun[g].left;
+        if (m->unit_target && !following) m->hidden = 1;
+        else if (m->unit_target) {   /* a unit target is followed only while the local team sees it; the guns may fire on */
             float at[3];
             if (od_target_position(m->target,team,at)) memcpy(m->aim,at,sizeof at);
             else m->hidden = 1;

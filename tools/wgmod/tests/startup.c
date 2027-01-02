@@ -72,6 +72,7 @@ int WINAPI WideCharToMultiByte(u32 cp, u32 flags, const unsigned short *s, int n
 { (void)cp; (void)flags; (void)s; (void)n; (void)out; (void)cap; (void)def; (void)used; return 0; }
 static u32 test_ms = 1000;
 u32 WINAPI GetTickCount(void) { return test_ms; }
+u32 WINAPI GetFileAttributesA(const char *path) { (void)path; return 0x20; }
 static char saved[3][64];
 static int save_works = 1;
 BOOL WINAPI WritePrivateProfileStringA(const char *section, const char *key, const char *value, const char *path)
@@ -1003,12 +1004,14 @@ static void label_crit_kind_checks(void)
     *(u32 **)(mod + 0x7C) = list; *(u32 *)(mod + 0x80) = N;
     lr_fn_2 saved = orig_crit_build;
     orig_crit_build = crit_build_stub;
-    memset((void *)g_lr_crit_kind, 0, sizeof g_lr_crit_kind);
-    lr_crit_build(mod, 0);
-    for (u32 i = 0; i < N; i++) assert(g_lr_crit_kind[100 + i] == c[i].kind);
+    g_lr_crit_n = 0;
+    u32 oe[4 * N], out[2] = {N, (u32)oe};
+    for (u32 i = 0; i < N; i++) { oe[4 * i] = 100 + i; oe[4 * i + 1] = 7 + i; }
+    lr_crit_build(mod, out);
+    for (u32 i = 0; i < N; i++) assert(lr_crit_find(100 + i, 7 + i) == c[i].kind);
     assert(!__builtin_strcmp(lr_crit_word[10], "-ID"));
     orig_crit_build = saved;
-    memset((void *)g_lr_crit_kind, 0, sizeof g_lr_crit_kind);
+    g_lr_crit_n = 0;
     free(mod); free(eff); free(list);
 }
 
@@ -1020,8 +1023,8 @@ static void label_line_checks(void)
     static u32 crits[4 * 3];
     char text[LR_LINE_MAX][24];
     u32 col[LR_LINE_MAX];
-    memset(l, 0, sizeof l); memset((void *)g_lr_crit_kind, 0, sizeof g_lr_crit_kind);
-    g_lr_crit_kind[5] = 1; g_lr_crit_kind[6] = LR_CRIT_IMMOB; g_lr_crit_kind[7] = 1;
+    memset(l, 0, sizeof l); g_lr_crit_n = 0;
+    lr_crit_put(5, 0, 1); lr_crit_put(6, 0, LR_CRIT_IMMOB); lr_crit_put(7, 0, 1);
     u32 e[3][4] = {{5, 0, 0, 0}, {6, 0, 0, 0}, {7, 0, 0, 0}};
     float t = 22.2f; memcpy(&e[0][2], &t, 4); e[0][3] = 1;   /* SLOW, 23 s left */
     memcpy(crits, e, sizeof e);
@@ -1079,7 +1082,7 @@ static void label_line_checks(void)
         assert(lr_status_hidden(LR_TEXT_STATUS, 0, 0, 1) == g_label_stun_stripes);
     }
     g_label_stun_stripes = stripes;
-    memset((void *)g_lr_crit_kind, 0, sizeof g_lr_crit_kind);
+    g_lr_crit_n = 0;
 }
 
 static void panel_texture_dependency_checks(void)

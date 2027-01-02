@@ -27,6 +27,7 @@ typedef struct { los_sweep_piece piece[LOS_SWEEP_PIECES]; u32 count; float highe
  * through it, between the slopes of its ends. Distances are along the spoke's major axis, slopes per unit of that. */
 #define LOS_SWEEP_ENDS 8192
 #define LOS_SWEEP_OBJECTS 512
+#define LOS_SWEEP_SEEN 1024
 #define LOS_SWEEP_STEPS (LOS_OVERLAY_MAX_CELLS*2+8)
 typedef struct { float at, slope; u32 next; } los_sweep_end;
 typedef struct { float at[2], rise[2], slope[2]; } los_sweep_object;
@@ -34,7 +35,7 @@ typedef struct {
     los_sweep_end end[LOS_SWEEP_ENDS]; u32 ends;
     los_sweep_object object[LOS_SWEEP_OBJECTS]; u32 objects;
     u32 first[LOS_SWEEP_STEPS]; float highest[LOS_SWEEP_STEPS];
-    float step; u32 steps;
+    float step; u32 steps, seen[LOS_SWEEP_SEEN];
 } los_sweep_terrain;
 
 typedef struct {
@@ -203,7 +204,7 @@ static int los_sweep_cross(los_sweep_terrain *t, const los_world *w, const los_p
     los_cells cells;
     int low, high, line;
     float begins;
-    los_cells_begin(&cells,&w->faces,p,reach);
+    los_cells_begin(&cells,&w->faces,p,reach,t->seen,LOS_SWEEP_SEEN);
     while (los_cells_next(&cells,&low,&high,&line,&begins)) for (int across = low; across <= high; across++) {
         u32 cell = los_cells_index(&cells,line,across);
         for (u32 i = w->faces.start[cell], end = w->faces.start[cell+1]; i < end; i++) {
