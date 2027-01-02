@@ -219,8 +219,9 @@ static void rules(void)
         m.view_w = m.view_h = 0;
     }
     /* capitals and digits stand in the middle of their box, whatever the font's size */
-    for (int px = PF_MIN_PX; px <= PF_MAX_PX; px++) {
+    for (int px = PF_MIN_PX; px <= 70; px++) {
         const pf_size *f = pf_pick((float)px);
+        CHECK(f->px <= px && f->px*1.18f >= (px > 62 ? 62 : px) && pf_num(f)->px == f->px && pf_num(pf_num(f)) == pf_num(f));
         for (const char *c = "HE1"; *c; c++) {
             const pf_glyph *g = pf_glyph_for(f, *c);
             float base = sl_base(f, 100, 140), above = base+g->y-100, below = 140-(base+g->y+g->h);

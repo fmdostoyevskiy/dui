@@ -12,10 +12,16 @@
 
 static const pf_size *g_pf_sizes = pf_sizes;
 static const unsigned char *g_pf_data = pf_data;
+/* The sizes past PF_MAX_PX, for 4K screens and large menu or panel scales: those of ground_font.h. */
+static const pf_size *g_pf_large = gf_sizes;
+static const unsigned char *g_pf_large_data = gf_data;
+#define PF_NSIZES (PF_MAX_PX - PF_MIN_PX + 1 + GF_SIZES)
+
+/* Where the glyphs of a size are. */
+static const unsigned char *pf_rows(const pf_size *f) { return f->px > PF_MAX_PX ? g_pf_large_data : g_pf_data; }
 
 #ifndef PANEL_NO_GAME
 
-#define PF_NSIZES (PF_MAX_PX - PF_MIN_PX + 1)
 #define PF_NGLYPHS (PF_LAST - PF_FIRST + 1)
 #define PF_DATA_CAP (2u << 20)
 
@@ -100,7 +106,8 @@ static int pf_bake(const char *path, const char *face, u32 *bytes)
     u32 n = 0;
     static u8 tmp[16384];
 
-    for (int px = PF_MIN_PX; px <= PF_MAX_PX && !fail; px++) {
+    for (int k = 0; k < PF_NSIZES && !fail; k++) {
+        int large = k - (PF_MAX_PX - PF_MIN_PX + 1), px = large < 0 ? PF_MIN_PX + k : gf_sizes[large].px;
         void *font = cf(-px, 0, 0, 0, 400, 0, 0, 0, 1 /* DEFAULT_CHARSET */, 7 /* OUT_TT_ONLY_PRECIS */, 0,
                         4 /* ANTIALIASED_QUALITY */, 0, face);
         if (!font) { fail = 5; break; }
@@ -109,8 +116,8 @@ static int pf_bake(const char *path, const char *face, u32 *bytes)
         int m[16] = {0};                                   /* TEXTMETRICA: tmHeight, tmAscent, tmDescent, ... */
         if (!tf(dc, sizeof got, got) || !pf_same(got, face)) fail = 6;   /* GDI substituted another font */
         else if (!tm(dc, m)) fail = 7;
-        pf_size *s = &sizes[px - PF_MIN_PX];
-        pf_glyph *gl = &glyphs[(px - PF_MIN_PX) * PF_NGLYPHS];
+        pf_size *s = &sizes[k];
+        pf_glyph *gl = &glyphs[k * PF_NGLYPHS];
         s->px = (unsigned char)px;
         s->ascent = (unsigned char)(m[1] > 0 && m[1] < 255 ? m[1] : px);
         s->descent = (unsigned char)(m[2] > 0 && m[2] < 255 ? m[2] : 0);
@@ -128,7 +135,8 @@ static int pf_bake(const char *path, const char *face, u32 *bytes)
     rem(path, 0x10, 0);
     if (fail) return fail;
     g_pf_sizes = sizes;
-    g_pf_data = data;
+    g_pf_large = sizes + (PF_MAX_PX - PF_MIN_PX + 1);
+    g_pf_data = g_pf_large_data = data;
     *bytes = n;
     return 0;
 }

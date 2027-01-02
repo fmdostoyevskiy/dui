@@ -719,7 +719,7 @@ widget through `0x10C4B90`. The panel's screen rectangle is at `+0x14`, the HUD 
 |---|---|---|
 | `0x11E3EE0` | selected-unit panel: draw | run the update so the child widgets keep their data, skip the vanilla drawing, draw ours, bind weapon/supply cells, move info/passenger buttons |
 
-Text uses no texture: glyphs are 4-bit coverage bitmaps (8 to 28 px), and each horizontal run of equal coverage is
+Text uses no texture: glyphs are 4-bit coverage bitmaps (8 to 28 px, and 32 to 62 in six steps for 4K screens and large scales), and each horizontal run of equal coverage is
 one rectangle. The built-in font is Noto Sans SemiCondensed SemiBold (OFL), baked by `fontgen.py` into
 `src/panel_font.h` (and, at 32 to 62 px for the artillery marker's ground captions, `src/ground_font.h`). The hook logs the panel rectangle, scale, clip rectangle and draw time to `dui.log`.
 

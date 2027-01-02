@@ -14,7 +14,7 @@
 
 #define PW_SLOTS 2048              /* a power of two */
 #define PW_DATA  (512u << 10)
-#define PW_GLYPH 8192              /* most bytes one glyph may take; at PF_MAX_PX about 400 are usual */
+#define PW_GLYPH 8192              /* most bytes one glyph may take; at 62 px about 2000 are usual */
 
 typedef struct { u32 key; int missing; pf_glyph g; } pw_slot;   /* key: character and size; 0 = empty */
 static pw_slot g_pw_slot[PW_SLOTS];
@@ -128,7 +128,7 @@ static const pf_glyph *pf_next(const pf_size *f, const char **s, const u8 **rows
     if (!c) { *rows = 0; return &none; }
     if (c > 0x7F && (g = pw_glyph(c, f->px))) { *rows = g_pw_data + g->off; return g; }
     g = pf_glyph_for(f, c > 0x7F ? '?' : (char)c);
-    *rows = g_pf_data + g->off;
+    *rows = pf_rows(f) + g->off;
     return g;
 }
 

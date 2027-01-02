@@ -34,7 +34,9 @@
 #ifndef PF_FIRST
 #include "panel_font.h"
 #endif
+#ifndef GF_SIZES
 #include "ground_font.h"   /* the caption font past 28 px (ar_caption_font) */
+#endif
 
 #define AR_MAX_MARKERS   16
 #define AR_TICK_S        0.2f      /* seconds per sim tick (clock +D0) */

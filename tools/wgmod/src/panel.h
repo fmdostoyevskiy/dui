@@ -40,6 +40,9 @@
 #ifndef PF_FIRST
 #include "panel_font.h"
 #endif
+#ifndef GF_SIZES
+#include "ground_font.h"   /* the sizes past PF_MAX_PX */
+#endif
 
 #define PANEL_DRAW      0x011E3EE0
 #define P_RECT          0x14
@@ -233,7 +236,12 @@ static const pf_size *pf_pick(float px)
 {
     int p = (int)(px + 0.5f);
     if (p < PF_MIN_PX) p = PF_MIN_PX;
-    if (p > PF_MAX_PX) p = PF_MAX_PX;
+    if (p > PF_MAX_PX) {   /* the largest that is not wider than asked for */
+        u32 k = GF_SIZES;
+        while (k && g_pf_large[k-1].px > p) k--;
+        if (k) return &g_pf_large[k-1];
+        p = PF_MAX_PX;
+    }
     return &g_pf_sizes[p - PF_MIN_PX];
 }
 
@@ -251,16 +259,15 @@ static const pf_glyph *pf_glyph_for(const pf_size *f, char ch)
  * jitters when centred or right-aligned; drawn in pf_num(f) its width depends on its digit count alone. Words are
  * unchanged, so names with digits (M1A1) stay in f. Built per size on first use, and again when the font in use
  * changes (the TTF bake swaps the tables). */
-#define PF_NUM_SIZES (PF_MAX_PX - PF_MIN_PX + 1)
-static pf_size g_pf_num[PF_NUM_SIZES];
-static pf_glyph g_pf_num_g[PF_NUM_SIZES][PF_LAST - PF_FIRST + 1];
-static const pf_glyph *g_pf_num_src[PF_NUM_SIZES];
+static pf_size g_pf_num[PF_NSIZES];
+static pf_glyph g_pf_num_g[PF_NSIZES][PF_LAST - PF_FIRST + 1];
+static const pf_glyph *g_pf_num_src[PF_NSIZES];
 
 static const pf_size *pf_num(const pf_size *f)
 {
-    if (f >= g_pf_num && f < g_pf_num + PF_NUM_SIZES) return f;
-    int k = f->px - PF_MIN_PX;
-    if (k < 0 || k >= PF_NUM_SIZES) return f;
+    if (f >= g_pf_num && f < g_pf_num + PF_NSIZES) return f;
+    int k = f->px > PF_MAX_PX ? PF_MAX_PX - PF_MIN_PX + 1 + (int)(f - g_pf_large) : f->px - PF_MIN_PX;
+    if (k < 0 || k >= PF_NSIZES) return f;
     if (g_pf_num_src[k] != f->g) {
         pf_glyph *g = g_pf_num_g[k];
         unsigned short max = 0;
