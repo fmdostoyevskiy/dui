@@ -519,6 +519,8 @@ one folder:
 | `unit_tiles.h` | The status tiles and the lock-on tile of labels and the selection panel: pure drawing |
 | `players.h` | What the roster knows of the players, for captions on the ground |
 | `unit_orders.h` | Reading a unit's order, its queue and its target from the simulation |
+| `unit_labels.h` | Service: the engaged turret behind each unit label, for the lock-on tile and the selection panel |
+| `game_text.h` | UI-side unit data by key, localised names, and the check of both |
 | `view.h` / `camera.h` | Map rotation, eye and clip matrix as copied values; reading them from the game's camera |
 | `panel_damage.h` | Copied suppression values for the redesigned panel and their guarded sim hooks |
 | `income.h` | One-decimal purchase-button points/income formatting and native text ownership |

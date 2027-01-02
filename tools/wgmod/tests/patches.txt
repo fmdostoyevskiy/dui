@@ -6,6 +6,8 @@ battlefield: 00BDE0D0 hook 5 -> hk_cursor_feedback
 battlefield: 00BDFEF0 hook 5 -> hk_cursor_input
 battlefield: 01305750 hook 5 -> hk_los_proxy_destroy
 battlefield: 0130AA30 hook 6 -> hk_los_proxy_update
+unit labels: 00BFDF20 hook 7 -> lr_wpn_unit
+unit labels: 00C017C0 hook 6 -> lr_wpn_label
 income: 011DFE59 call -> income_format
 income: 011DFF80 call -> income_format
 income: 011DFFD5 call -> income_format_shared
@@ -62,8 +64,6 @@ labels: 01987B48 slot -> lr_label_dtor
 labels: 019FF5C4 slot -> lr_feedback_draw
 labels: 019FF4E4 slot -> lp_icon_draw
 labels: 019FF6FC slot -> lr_aim_draw
-labels: 00BFDF20 hook 7 -> lr_wpn_unit
-labels: 00C017C0 hook 6 -> lr_wpn_label
 labels: 019FF65C slot -> lr_crits_draw
 labels: 019FF610 slot -> lr_text_draw
 labels: 00C59AB0 hook 5 -> lr_crit_build
@@ -121,7 +121,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
 - panel: 011E3EE0 hook 8 -> hk_panel_draw
 - panel: 01A0121C slot -> hk_panel_input
-+ selection: 00DAF8F0 hook 10 -> hk_wpn_publish
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == minimap off
 - minimap: 01A02B00 also -> mm_draw_minimap
@@ -188,10 +187,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - labels: 019FF5C4 slot -> lr_feedback_draw
 - labels: 019FF4E4 slot -> lp_icon_draw
 - labels: 019FF6FC slot -> lr_aim_draw
-- labels: 00BFDF20 hook 7 -> lr_wpn_unit
-+ selection: 00BFDF20 hook 7 -> lr_wpn_unit
-- labels: 00C017C0 hook 6 -> lr_wpn_label
-+ selection: 00C017C0 hook 6 -> lr_wpn_label
 - labels: 019FF65C slot -> lr_crits_draw
 - labels: 019FF610 slot -> lr_text_draw
 - labels: 00C59AB0 hook 5 -> lr_crit_build
@@ -263,7 +258,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
 - panel: 011E3EE0 hook 8 -> hk_panel_draw
 - panel: 01A0121C slot -> hk_panel_input
-+ selection: 00DAF8F0 hook 10 -> hk_wpn_publish
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == rail broken
 - rail: 01A024D8 slot -> rh_destroy_main
@@ -325,10 +319,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - labels: 019FF5C4 slot -> lr_feedback_draw
 - labels: 019FF4E4 slot -> lp_icon_draw
 - labels: 019FF6FC slot -> lr_aim_draw
-- labels: 00BFDF20 hook 7 -> lr_wpn_unit
-+ selection: 00BFDF20 hook 7 -> lr_wpn_unit
-- labels: 00C017C0 hook 6 -> lr_wpn_label
-+ selection: 00C017C0 hook 6 -> lr_wpn_label
 - labels: 019FF65C slot -> lr_crits_draw
 - labels: 019FF610 slot -> lr_text_draw
 - labels: 00C59AB0 hook 5 -> lr_crit_build

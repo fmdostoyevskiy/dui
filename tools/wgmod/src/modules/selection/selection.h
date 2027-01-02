@@ -1016,12 +1016,15 @@ static void install_selection(void)
         /* The state engine's bridge and the UI's unit id in what it carries. */
         {0x19A2764,0x34,0xEDE427FAu}, {0xB6CD60,0x130,0xC979EF13u}, {0x131A680,0x77,0x31659298u}, {0xAF87F0,0x69,0x9A9D0B91u}, {0x1A12268,0x4,0xF6AFAB25u}
     };
-    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match() || !install_panel_model()) {
-        log_s("dui: selection panel disabled (needs the panel's unit data and build 131544)\n");
+    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match() || !unit_data_match()) {
+        log_s("dui: selection panel disabled (expected WarGame3.exe build 131544)\n");
         g_selection = 0; return;
     }
     if (!g_pi_size) install_panel_textures();
-    if (!orig_wpn_label && !install_label_turrets()) log_s("dui: selection panel: no unit states (label hooks unavailable)\n");
+    if (g_unit_labels_ok) {
+        handler_add(WH_LABEL_UNIT,WF_SELECTION,0,(void *)sl_sim_unit);
+        handler_add(WH_LABEL_TICK,WF_SELECTION,0,(void *)sl_sim_label);
+    } else log_s("dui: selection panel: no unit states\n");
     hook_slot_replace(SL_LEFT_VT+8,0x11D0A30,(void *)sl_left_draw,&orig_sl_left_draw);
     hook_slot_replace(SL_LEFT_VT+12,SL_LEFT_INPUT,(void *)sl_left_input,&orig_sl_left_input);
     hook_slot_replace(SL_HOLDER_VT+8,0x11F9E90,(void *)sl_holder_draw,&orig_sl_holder_draw);

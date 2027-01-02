@@ -9,6 +9,7 @@
 #define WGMOD_SELECTION_SIM_H
 
 #include "lib/battlefield.h"
+#include "lib/unit_labels.h"
 #include "lib/unit_orders.h"
 
 #define SL_HELI_VT   0x019BA3FCu    /* TMouvementHandlerHelicopter: state +160 */

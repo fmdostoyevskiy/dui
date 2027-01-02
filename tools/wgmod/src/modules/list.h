@@ -8,6 +8,7 @@
     X(HUD,hud_root,"HUD root") \
     X(CAMERA,camera,"camera") \
     X(WORLD,battlefield,"battlefield") \
+    X(UNIT_LABELS,unit_labels,"unit labels") \
     X(INCOME,income,"income") \
     X(AIRPORT,airport,"airport") \
     X(PANEL_DTOR,panel_dtor,"panel destructor") \
