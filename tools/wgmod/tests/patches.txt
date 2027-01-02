@@ -312,6 +312,8 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - los: 012C9600 hook 5 -> hk_los_armory_ctor
 - los: 007D1DC8 bytes 02
 + state: income=1 airport=1 weapon_icons=1 los=0 orders=0 artillery=0 incoming=0 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== ground marks broken
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=0 artillery=0 incoming=0 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == los broken
 - los: 011E8A60 hook 5 -> hk_los_battle_ctor
 - los: 011EA500 hook 9 -> hk_los_battle_dtor

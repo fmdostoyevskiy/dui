@@ -492,8 +492,15 @@ To uninstall, delete `version.dll` and `dui.dll` (and remove the launch option).
 in dependency order; it reads the configuration, then installs the modules of `src/modules/list.h` one by one, each
 in a patch transaction of its own. `src/loader` is the separate `version.dll`, `src/core` what starts the mod, `src/lib`
 what modules share, and `src/modules/<name>` one feature each. A service is a module that only hooks the game for others:
-it is installed when a module that is switched on needs or uses it. Includes name the path from `src`, or just the file within
-one folder:
+it is installed when a module that is switched on needs or uses it.
+
+A module is described in its `module.h` (`wg_module` in `src/lib/module.h`): its settings and their rows on the options page,
+its switch, the tables of game code it was written against, its installer, and the services it needs (without one it stays
+off) or uses (it does less without). The core does the rest: it leaves out what is switched off, checks the tables, undoes a
+transaction that fails and logs the outcome, so an installer only places hooks and registers handlers. A module includes all
+it uses, first `lib/base.h` and its own `config.h`; `tests/check-standalone.py` compiles each as the only one in the mod.
+
+Includes name the path from `src`, or just the file within one folder:
 
 | File | Responsibility |
 | --- | --- |

@@ -1820,7 +1820,7 @@ static void patch_list(void)
         {"artillery off",&g_artillery,0,0}, {"panel off",&g_panel_redraw,0,0}, {"minimap off",&g_minimap_compass,0,0},
         {"objective names off",&g_zone_names_fixed,0,0}, {"rail off",&g_rail_redraw,0,0},
         {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
-        {"HUD drawing broken",0,0,0x10DF610}, {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
+        {"HUD drawing broken",0,0,0x10DF610}, {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"ground marks broken",0,0,0xB71550}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
         {"events broken",0,0,0xBFEDE0},
         {"labels broken",0,0,0x11B5B8E}, {"minimap broken",0,0,0x1210100}, {"objective names broken",0,0,0xCBBA30},
         {"panel destructor broken",0,0,0x11D6C50},
