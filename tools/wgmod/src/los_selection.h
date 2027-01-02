@@ -2,6 +2,9 @@
  * resolves allies/shared spotting into visibility+28+16*team: 0 hidden,
  * 1 visible/unidentified, 2 identified, 3 unresolved. BA9AE0 publishes that
  * same state to the UI; the selected panel requires 2 at 11E0339. */
+#ifndef WGMOD_LOS_SELECTION_H
+#define WGMOD_LOS_SELECTION_H
+
 static volatile u32 g_los_authorized_id = 0xFFFFFFFFu;
 
 static int los_selection_identified(const u8 *unit)
@@ -17,3 +20,5 @@ static int los_selection_identified(const u8 *unit)
     const u8 *visibility = (const u8 *)(*(const u32 *)(unit+0x140) & ~3u);
     return mapped_ptr(visibility,0x28+25*16) && visibility[0x28+team*16] == 2;
 }
+
+#endif

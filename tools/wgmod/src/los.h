@@ -1,5 +1,8 @@
 /* Alt-held ground visibility for WarGame3.exe build 131544.
  * Query work stays on the existing IA cursor thread; rendering receives values only. */
+#ifndef WGMOD_LOS_H
+#define WGMOD_LOS_H
+
 typedef short (WINAPI *fn_key_state)(int);
 typedef void (THISCALL *fn_cursor_feedback)(void *, u32, void *, void *, int);
 typedef u32 (THISCALL *fn_cursor_input)(void *, const float *, void *, void *, int, int);
@@ -392,3 +395,5 @@ static void install_los(void)
         log_s("dui: Alt menu command ignored in windowed mode too (left Alt is the LoS key)\n");
     }
 }
+
+#endif

@@ -2,6 +2,9 @@
  * visibility edge is geometry, not a transparent-to-opaque gradient. Triangles
  * use the same diagonal as the existing terrain mesh and conservative reduction.
  * This preserves all classified interior islands, including saddle cells. */
+#ifndef WGMOD_LOS_CONTOUR_DRAW_H
+#define WGMOD_LOS_CONTOUR_DRAW_H
+
 static void los_clip_lerp(const los_overlay_point *p, const los_overlay_point *q, float t,
                           los_overlay_point *out)
 {
@@ -370,3 +373,5 @@ static int los_contour_draw_patch(los_layer *out, const los_overlay_frame *frame
     return los_contour_triangle(out,frame,q->a,q->d,q->b,pass,cut) &&
            los_contour_triangle(out,frame,q->a,q->c,q->d,pass,cut);
 }
+
+#endif

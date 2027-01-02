@@ -35,7 +35,7 @@ All files are in `src/`. `panel_font.h` and `ground_font.h` are generated and ou
 
 ### 1. Startup and patching (~540 lines)
 
-- Files: `wgmod.c`, `runtime.h`, `config.h`, `patch.h`, `loader.c`, `version_proxy.h`, `version.def`,
+- Files: `wgmod.c`, `runtime.h`, `config.h`, `module.h`, `modules/`, `patch.h`, `loader.c`, `version_proxy.h`, `version.def`,
   `kernel32.def`, `dui.rc`, `loader.rc`, `../dui.ini`
 - Tests: `run-startup.sh`, `run-loader.sh`
 - Check: missing, malformed or out-of-range INI values; the hand-written CRT replacements; rollback of a failed

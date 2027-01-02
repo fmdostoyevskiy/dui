@@ -19,6 +19,8 @@
  * (0x11E43D2..0x11E4456); keep that native state current even though our input no longer depends on it.
  * Bounded control-binding diagnostics are always logged.
  */
+#ifndef WGMOD_PANEL_BUTTONS_H
+#define WGMOD_PANEL_BUTTONS_H
 
 #define WB_VT_KIDS      0x010C4DC0
 #define WB_VT_INFO      0x01A00EE8
@@ -390,3 +392,5 @@ static void install_panel_input(void)
     g_wb_actions_enabled = 1;
     log_s("dui: panel clicks v2: weapon/supply cells use root input and native actions\n");
 }
+
+#endif

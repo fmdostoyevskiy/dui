@@ -7,6 +7,9 @@
  * stealth = 1399 m), but spotting in game is verified at 37.5 (1500 m): an
  * unlocated 15/14 factor in the final spotting test. Weapon ranges convert to
  * their unit-card figures, so the metre scale itself is right. */
+#ifndef WGMOD_LOS_DETECTION_H
+#define WGMOD_LOS_DETECTION_H
+
 #define LOS_DETECTION_CALIBRATION (15.0f/14.0f)
 static const float *g_los_stealth_distance_scale = (const float *)0x2026264;
 static const float g_los_reference_stealth[5] = {1,1.5f,2,2.5f,3};
@@ -77,3 +80,5 @@ static const char *los_detection_label(u32 mode, u32 index)
     static const char *const optics[6] = {"Bad","Poor","Medium","Good","Very Good","Exceptional"};
     return mode == LOS_MODE_EXPOSURE ? optics[index] : stealth[index];
 }
+
+#endif

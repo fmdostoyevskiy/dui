@@ -16,6 +16,9 @@
  *
  * Checks (bytes_match, image_matches, original_u32) see the game as it was before this DLL patched it, so a module may
  * fingerprint a function another one has hooked. When a transaction fails, the next pointers it set are put back. */
+#ifndef WGMOD_PATCH_H
+#define WGMOD_PATCH_H
+
 #define WG_IMAGE_BASE 0x00400000u
 #define WG_IMAGE_SIZE 0x01E68000u
 typedef struct {
@@ -355,3 +358,5 @@ abort:
     log_s(": patch transaction aborted; game code unchanged\n");
     return 0;
 }
+
+#endif

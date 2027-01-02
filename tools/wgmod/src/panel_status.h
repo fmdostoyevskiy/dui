@@ -1,4 +1,7 @@
 /* Read-only sim module access for the selected weapon status labels, on the sim thread (pm_sim_capture). */
+#ifndef WGMOD_PANEL_STATUS_H
+#define WGMOD_PANEL_STATUS_H
+
 #include "sim_modules.h"
 
 /* The unit's module (0xA73DE0 movement; 0xD89206 damage), by its owner id: a stale current one gives way to the
@@ -70,3 +73,5 @@ static void pm_sim_capture(const u8 *m, pm_sim_unit *s)
     s->nt = (u8)nt;
     if (unit) { s->moving = (signed char)pm_moving(unit); s->block = (signed char)pm_unit_block(unit); }
 }
+
+#endif

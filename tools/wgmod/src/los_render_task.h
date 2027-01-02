@@ -1,6 +1,9 @@
 /* One independently owned task per tactical-feedback proxy. Registration/removal
  * happen in the same UI lifecycle as the game's original line task. The task owns
  * no IA object, resource, renderer or gfx pointer; +40 is its owning UI proxy. */
+#ifndef WGMOD_LOS_RENDER_TASK_H
+#define WGMOD_LOS_RENDER_TASK_H
+
 typedef void (THISCALL *fn_los_proxy_update)(void *);
 typedef void *(THISCALL *fn_los_proxy_destroy)(void *, u32);
 typedef void *(__attribute__((cdecl)) *fn_los_task_allocate)(u32);
@@ -102,3 +105,5 @@ static void install_los_render_task(void)
     if (!orig_los_proxy_update) { g_los_overlay = 0; return; }
     log_s("dui: independent LOS rendering enabled\n");
 }
+
+#endif

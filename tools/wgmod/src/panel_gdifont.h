@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_PANEL_GDIFONT_H
+#define WGMOD_PANEL_GDIFONT_H
+
 /* Panel font from a TTF in the game folder, baked at run time through GDI                           */
 /*
  * The game's HUD font is Bombardier (Apostrophic Labs, assets\fonts\bombard.ttf inside the game's Data.dat). Its
@@ -167,4 +170,6 @@ static void pf_load_once(void)
 
 #else
 static void pf_load_once(void) {}
+#endif
+
 #endif

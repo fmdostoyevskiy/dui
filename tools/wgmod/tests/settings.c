@@ -41,12 +41,14 @@ static void QueryPerformanceFrequency(long long *t) { *t = 1; }
 typedef void *HANDLE;
 static HANDLE GetModuleHandleA(const char *n) { (void)n; return 0; }
 static void *GetProcAddress(HANDLE h, const char *n) { (void)h; (void)n; return 0; }
-static int g_panel_redraw = 1;
-static u32 g_menu_scale = 150, g_orders_always_opacity = 100;
-static int g_panel_batch = 1;
+/* No dui.ini: every setting is the one the mod ships with. */
+static u32 GetPrivateProfileIntA(const char *section, const char *key, int fallback, const char *path)
+{ (void)section; (void)key; (void)path; return (u32)fallback; }
+static u32 GetPrivateProfileStringA(const char *section, const char *key, const char *fallback, char *out, u32 cap, const char *path)
+{ (void)section; (void)key; (void)path; snprintf(out, cap, "%s", fallback); return (u32)strlen(out); }
+#include "../src/module.h"
+#include "../src/modules/settings_all.h"
 #define PANEL_NO_GAME
-static int g_panel_detail_always;
-static u32 g_panel_scale = 100;
 #define PB_SPILL(d) 0
 
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
@@ -56,15 +58,23 @@ static u32 g_panel_scale = 100;
 #include "../src/colors.h"
 #include "../src/los_controls.h"
 #include "../src/rail_layout.h"
-static int g_rail_redraw = 1, g_rail_timer = 1, g_los_overlay = 1, g_los_alt_double_tap = 1;
-static int g_los_true_colours = 1;
-static u32 g_salvo_text_size = 120, g_salvo_text_scaling = 50;
-static u32 g_los_overlay_opacity = 100, g_los_overlay_grid_metres = 100, g_los_overlay_cells = 512, g_los_overlay_budget = 3000;
-static int g_selection = 1, g_minimap_compass = 1, g_income_decimals = 1, g_countdown = 1, g_weapon_icons, g_orders = 1, g_orders_always, g_orders_incoming = 1, g_artillery = 1;
-static int g_label_redesign = 1, g_label_tiles = 1, g_label_lock_tile = 1, g_label_crit_line = 1, g_label_stun_stripes = 1, g_label_morale_ring = 1;
-static int g_events_enabled = 1, g_events_offscreen = 1, g_events_match_start, g_events_match_end, g_events_score_margin = 1;
-static u32 g_events_merge_ms = 15000, g_events_sound_ms = 1500, g_events_damage_min = 2, g_events_suppression_min = 200, g_events_hit_ms = 6000;
 #include "../src/settings_layout.h"
+
+/* dui.ini's [panel] font and [objectives] names, and the page told of them. */
+static void remember(const char *font, int objectives)
+{ panel_font_choose(font); g_zone_names_choice = (u32)(objectives+1); st_remember(); }
+
+/* As the core does it at the start, but in an order of its own: the places alone decide where a row goes. */
+static void configure(void)
+{
+#define MODULE(name,config) config(""); st_add(name##_rows, sizeof name##_rows/sizeof name##_rows[0])
+    MODULE(settings, settings_config); MODULE(zone_names, zone_names_config); MODULE(selection, selection_config);
+    MODULE(labels, labels_config); MODULE(events, events_settings); MODULE(rail, rail_config); MODULE(minimap, minimap_config);
+    MODULE(panel, panel_config); MODULE(artillery, artillery_config); MODULE(orders, orders_config); MODULE(los, los_config);
+    MODULE(weapon_icons, weapon_icons_config); MODULE(airport, airport_config); MODULE(income, income_config);
+    g_panel_scale = 100;
+    remember("BOMBARD_.ttf", -1);
+}
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -116,12 +126,12 @@ static void fill(float x0, float y0, float x1, float y1, u32 rgb)
 
 static u32 at(const char *section, const char *key)
 {
-    for (u32 i = 0; i < ST_ROWS; i++) if (!strcmp(g_st_rows[i].key, key) && !strcmp(g_st_rows[i].section, section)) return i;
+    for (u32 i = 0; i < g_st_count; i++) if (!strcmp(g_st_rows[i].key, key) && !strcmp(g_st_rows[i].section, section)) return i;
     printf("no row %s\n", key); exit(1);
 }
 static const st_row *find(const char *key)
 {
-    for (u32 i = 0; i < ST_ROWS; i++) if (!strcmp(g_st_rows[i].key, key)) return &g_st_rows[i];
+    for (u32 i = 0; i < g_st_count; i++) if (!strcmp(g_st_rows[i].key, key)) return &g_st_rows[i];
     printf("no row %s\n", key); exit(1);
 }
 
@@ -144,7 +154,7 @@ static void steps(void)
     CHECK(st_next(opacity, 5, 1) == 10 && st_next(opacity, 5, -1) == 10 && st_next(opacity, 100, 1) == 100);
     CHECK(st_next(grid, 0, -1) == 0 && st_next(grid, 0, 1) == 50 && st_next(grid, 100, 1) == 200 && st_next(grid, 70, -1) == 50);
     CHECK(st_next(grid, 1000, 1) == 1000 && st_next(cells, 512, 1) == 512 && st_next(cells, 16, -1) == 16);
-    for (u32 i = 0; i < ST_ROWS; i++) {   /* every step can be reached, and both directions end */
+    for (u32 i = 0; i < g_st_count; i++) {   /* every step can be reached, and both directions end */
         const st_row *r = &g_st_rows[i];
         if (r->kind == ST_TOGGLE) { CHECK(st_next(r, 0, 1) == 1 && st_next(r, 1, 1) == 0); continue; }
         if (r->kind == ST_COLOR) { u32 k = (u32)(r->value-g_co); CHECK(k < CO_COUNT && !strcmp(r->key, g_co_keys[k]) && st_next(r, 1, 1) == g_co_default[k]); continue; }
@@ -170,7 +180,7 @@ static void clicks(void)
             CHECK(o.sub[k][0] >= o.body[0] && o.sub[k][2] <= o.body[2] && (!k || o.sub[k][0] >= o.sub[k-1][2]));
         }
         const float *before_row = 0;
-        for (u32 i = 0; i < ST_ROWS; i++) {
+        for (u32 i = 0; i < g_st_count; i++) {
             const st_row *r = &g_st_rows[i];
             if (r->sub != sub) { CHECK(o.row[i][2] == 0 && o.up[i][2] == 0 && o.down[i][2] == 0); continue; }
             seen++;
@@ -186,13 +196,13 @@ static void clicks(void)
             CHECK(st_apply(hit) == (int)i && *value != before);
             if (r->when == ST_RESTART) CHECK(*r->value == running && st_pending(i));   /* what runs is left alone */
             else CHECK(*r->value != running && !st_pending(i));
-            for (u32 k = 0; k < ST_ROWS; k++) if (k != i) CHECK(!st_pending(k));
+            for (u32 k = 0; k < g_st_count; k++) if (k != i) CHECK(!st_pending(k));
             if (r->kind == ST_COLOR) before = g_co_default[r->value-g_co];
             *value = before;
             CHECK(!st_pending(i));
         }
     }
-    CHECK(seen == ST_ROWS);
+    CHECK(seen == g_st_count && seen == 62);
     CHECK(st_apply(ST_NONE) == -1 && st_apply(ST_TAB) == -1 && st_apply(ST_HITS) == -1);
     u32 i = at("panel","scale"), was = g_panel_scale;
     g_panel_scale = 200; CHECK(st_apply(ST_UP0+(int)i) == -1 && g_panel_scale == 200); g_panel_scale = was;   /* at the end: no write */
@@ -201,7 +211,7 @@ static void clicks(void)
 static void colors(void)
 {
     float screen[4] = {0, 0, 1920, 1080}, page[4] = {710, 300, 1210, 780};
-    for (int size = 1; size <= 3; size++) for (u32 i = 0; i < ST_ROWS; i++) {
+    for (int size = 1; size <= 3; size++) for (u32 i = 0; i < g_st_count; i++) {
         const st_row *r = &g_st_rows[i];
         if (r->kind != ST_COLOR) continue;
         st_layout l;
@@ -260,10 +270,10 @@ static void words(void)
     g_st_want[font] = 0; CHECK(ini_is(font, "") && shows(font, "BUILT-IN"));
     g_st_want[font] = 1; CHECK(ini_is(font, "BOMBARD_.ttf") && shows(font, "BOMBARDIER"));
     CHECK(ini_is(names, "0")); g_st_want[names] = 1; CHECK(ini_is(names, "blue")); g_st_want[names] = 2; CHECK(ini_is(names, "red"));
-    st_remember("own.ttf", 1); CHECK(ini_is(font, "own.ttf") && ini_is(names, "red") && !st_pending(names));
-    st_remember("", -1); CHECK(ini_is(font, "") && ini_is(names, "0"));
+    remember("own.ttf", 1); CHECK(ini_is(font, "own.ttf") && ini_is(names, "red") && !st_pending(names));
+    remember("", -1); CHECK(ini_is(font, "") && ini_is(names, "0"));
     g_st_want[font] = 1; CHECK(ini_is(font, "own.ttf") && st_pending(font));
-    memcpy(g_st_font_file, "BOMBARD_.ttf", 13); st_remember("BOMBARD_.ttf", -1);
+    memcpy(g_panel_font_file, "BOMBARD_.ttf", 13); remember("BOMBARD_.ttf", -1);
     CHECK(shows(at("events","merge_ms"), "15 s") && shows(at("events","sound_cooldown_ms"), "1.5 s") && shows(at("los","budget_us"), "3 ms"));
     u32 keep = g_events_merge_ms; g_events_merge_ms = 0; CHECK(shows(at("events","merge_ms"), "OFF")); g_events_merge_ms = keep;
 }
@@ -271,7 +281,7 @@ static void words(void)
 static void sliders(void)
 {
     float screen[4] = {0, 0, 1920, 1080}, page[4] = {710, 300, 1210, 780};
-    for (u32 i = 0; i < ST_ROWS; i++) {
+    for (u32 i = 0; i < g_st_count; i++) {
         const st_row *r = &g_st_rows[i];
         if (!st_slides(r)) continue;
         st_layout l;
@@ -299,7 +309,7 @@ static void texts(void)     /* at the page's least width: two lines hold every h
     for (u32 k = 0; k < sizeof sizes/sizeof sizes[0]; k++) {
         float s = sizes[k];
         const pf_size *small = pf_pick(11*s), *text = pf_pick(12*s);
-        for (u32 i = 0; i < ST_ROWS; i++) {
+        for (u32 i = 0; i < g_st_count; i++) {
             const st_row *r = &g_st_rows[i];
             sbuf b = SBUF(160);
             float width = (ST_WIDTH-2*ST_PAD)*s;
@@ -324,14 +334,14 @@ static void bounds(void)   /* odd windows and native rectangles: always on scree
         if (!st_arrange(&l, pages[p], screen, s, 1, sub, 0)) { CHECK(w < 1024); continue; }
         CHECK(l.s == s || l.s*ST_WIDTH > w-1 || l.s*500 > h-ST_FOOT*l.s*4);     /* smaller than asked only if it must be */
         u32 all = 0;
-        for (u32 i = 0; i < ST_ROWS; i++) all += g_st_rows[i].sub == sub;
+        for (u32 i = 0; i < g_st_count; i++) all += g_st_rows[i].sub == sub;
         int last = l.scrolls;
         for (int at = 0; at <= last; at++) {
             CHECK(st_arrange(&l, pages[p], screen, s, 1, sub, at) && l.scroll == at && l.scrolls == last);
             CHECK(l.tab[0] >= 0 && l.tab[1] >= 0 && l.tab[2] <= w && l.tab[3] <= h);
             CHECK(l.body[0] >= 0 && l.body[1] >= l.tab[3] && l.body[2] <= w+.5f && l.body[3] <= h+.5f);
             u32 shown = 0;
-            for (u32 i = 0; i < ST_ROWS; i++) if (l.row[i][2] > 0) {
+            for (u32 i = 0; i < g_st_count; i++) if (l.row[i][2] > 0) {
                 CHECK(g_st_rows[i].sub == sub);
                 CHECK(l.row[i][3] <= l.body[3]-(float)(int)(ST_FOOT*l.s) && l.row[i][1] >= l.sub[0][3] && l.row[i][0] >= l.body[0] && l.row[i][2] <= l.body[2]);
                 if (l.scrolls) CHECK(l.row[i][2] <= l.bar[0]);
@@ -344,7 +354,7 @@ static void bounds(void)   /* odd windows and native rectangles: always on scree
             } else CHECK(!l.bar[2]);
             if (at == last) {
                 int end = -1;
-                for (u32 i = 0; i < ST_ROWS; i++) if (g_st_rows[i].sub == sub) end = (int)i;
+                for (u32 i = 0; i < g_st_count; i++) if (g_st_rows[i].sub == sub) end = (int)i;
                 CHECK(l.row[end][2] > 0);                                       /* the end can be reached */
             }
         }
@@ -378,7 +388,7 @@ static void save(const char *path)
 
 int main(void)
 {
-    st_remember("BOMBARD_.ttf", -1);
+    configure();
     steps(); clicks(); colors(); sliders(); texts(); words(); bounds();
     fill(0, 0, W, H, 0x5B6650);
     u32 compass = at("minimap","compass"), los = at("los","enabled"), opacity = at("los","opacity");
@@ -391,7 +401,7 @@ int main(void)
     save("build/settings.ppm");
     /* as in a 1600x1200 or so game: the picture of the laptop's screen is 777x602 at the HUD scale 0.9 */
     static const float seen[4] = {25, 25, 802, 627}, whole[4] = {0, 0, 827, 652};
-    st_remember("BOMBARD_.ttf", -1); g_los_overlay = 1; g_st_want[los] = 1; g_los_overlay_grid_metres = 100;
+    remember("BOMBARD_.ttf", -1); g_los_overlay = 1; g_st_want[los] = 1; g_los_overlay_grid_metres = 100;
     for (int k = 0; k < 2; k++) {
         fill(0, 0, W, H, 0x5B6650);
         st_layout l;

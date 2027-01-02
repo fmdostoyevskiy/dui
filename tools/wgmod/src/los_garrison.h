@@ -1,5 +1,8 @@
 /* Fire Pos. replaces a garrison's centre with a district firing position before
  * B3B860 (B3A080..B3A358). Keep copied coordinates only, including across sweeps. */
+#ifndef WGMOD_LOS_GARRISON_H
+#define WGMOD_LOS_GARRISON_H
+
 typedef void (__attribute__((cdecl)) *fn_los_district_points)(u32, void *, void *, int);
 static fn_los_district_points g_los_district_points = (fn_los_district_points)0xC824B0;
 static fn_los_cleanup g_los_district_points_cleanup = (fn_los_cleanup)0xB388F0;
@@ -55,3 +58,5 @@ static int los_garrison_equal(const los_garrison *a, const los_garrison *b)
         if (a->eye[i][axis] != b->eye[i][axis]) return 0;
     return 1;
 }
+
+#endif

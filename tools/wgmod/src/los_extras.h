@@ -1,5 +1,8 @@
 /* Query-side supply radius, weapon envelopes and hull sector. Independent of optics/LOS sweeps.
  * Only copied values cross to the render thread; no retained module pointers. */
+#ifndef WGMOD_LOS_EXTRAS_H
+#define WGMOD_LOS_EXTRAS_H
+
 #include "text_ascii.h"
 #define LOS_WEAPON_MAX 8          /* distinct weapons; each draws a maximum and maybe a minimum */
 #define LOS_WEAPON_NAME 32
@@ -409,3 +412,5 @@ static u32 los_extras_update(const u8 *shooter, long long start)
     }
     return los_extras_update_candidate(candidate,start);
 }
+
+#endif

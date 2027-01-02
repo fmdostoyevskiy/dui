@@ -1,6 +1,9 @@
 /* Runs after the original cursor feedback, on the existing IA/query thread.
  * Snapshots retained between chunks contain values only; live spatial/optics
  * pointers are reacquired on every callback and never cross into rendering. */
+#ifndef WGMOD_LOS_UPDATE_H
+#define WGMOD_LOS_UPDATE_H
+
 static float g_los_sweep_snapshot[13], g_los_motion_position[3];
 static float g_los_sweep_forest, g_los_sweep_range;
 static los_garrison g_los_sweep_garrison;
@@ -367,3 +370,5 @@ static void los_update(void *cursor, const float *position)
         los_profile_report(frame->header.complete ? "query-complete" : "query-preview",&g_los_profile_query,
                            tick-frame->header.started_tick,&g_los_profile_query_log_tick);
 }
+
+#endif

@@ -1,6 +1,9 @@
 /* Battlefield event integration, executable build 131544. Included after panel.h.
  * Gameplay callbacks copy their payload while it is alive. Only the UI uses camera/audio.
  * Queue lock never spans an engine call. See notification-notes.md for producer evidence. */
+#ifndef WGMOD_EVENTS_H
+#define WGMOD_EVENTS_H
+
 #include "util.h"
 #include "event_policy.h"
 #include "event_sound.h"
@@ -8,13 +11,12 @@
 #include "view.h"
 #include "camera.h"
 #include "text_ascii.h"
-static int g_events_enabled = 1, g_events_active, g_events_offscreen = 1;
-static int g_events_match_start, g_events_match_end, g_events_score_margin = 1;
+#include "module.h"
+#include "modules/events/config.h"
+static int g_events_active;
 static ep_score g_events_score;
 static ep_zones g_events_zones;
 #define EVENTS_SCORE_HOLD_MS 120000u
-static u32 g_events_merge_ms = 15000, g_events_sound_ms = 1500;
-static u32 g_events_damage_min = 2, g_events_suppression_min = 200, g_events_hit_ms = 6000;
 static ep_policy g_events_policy;
 static float g_events_view_matrix[16];
 static u32 g_events_view_tick;
@@ -34,21 +36,7 @@ static const es_sound *g_events_pending_sound[EQ_KINDS];
 static fn_void events_phase_original = (fn_void)EVENTS_PHASE_UPDATE;
 static void events_config(const char *path)
 {
-    g_events_enabled = GetPrivateProfileIntA("events","enabled",1,path) != 0;
-    g_events_merge_ms = GetPrivateProfileIntA("events","merge_ms",15000,path);
-    if (g_events_merge_ms > 60000) g_events_merge_ms = 15000;
-    g_events_damage_min = GetPrivateProfileIntA("events","damage_threshold",2,path);
-    if (g_events_damage_min > 1000000) g_events_damage_min = 2;
-    g_events_suppression_min = GetPrivateProfileIntA("events","suppression_threshold",200,path);
-    if (g_events_suppression_min > 1000000) g_events_suppression_min = 200;
-    g_events_hit_ms = GetPrivateProfileIntA("events","threshold_window_ms",6000,path);
-    if (!g_events_hit_ms || g_events_hit_ms > 60000) g_events_hit_ms = 6000;
-    g_events_offscreen = GetPrivateProfileIntA("events","offscreen_only",1,path) != 0;
-    g_events_match_start = GetPrivateProfileIntA("events","match_start",0,path) != 0;
-    g_events_match_end = GetPrivateProfileIntA("events","match_end",0,path) != 0;
-    g_events_score_margin = GetPrivateProfileIntA("events","score_margin",1,path) != 0;
-    g_events_sound_ms = GetPrivateProfileIntA("events","sound_cooldown_ms",1500,path);
-    if (g_events_sound_ms > 60000) g_events_sound_ms = 1500;
+    events_settings(path);
     g_es_pool_used = 0;
     for (u32 i = 0; i < EQ_KINDS; i++) {
         char *value = g_es_value;
@@ -889,3 +877,5 @@ static int install_events(void)
     log_s("dui: event log enabled (20 rows, 36 event types, configurable alarms)\n");
     return 1;
 }
+
+#endif

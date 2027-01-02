@@ -1,5 +1,8 @@
 /* Rendering, build 131544. Uses live render-owned resources inside their callbacks.
  * The owned task lifecycle is in los_render_task.h; no IA pointers/queries here. */
+#ifndef WGMOD_LOS_MESH_H
+#define WGMOD_LOS_MESH_H
+
 typedef struct {
     float position[3];
     u32 colour;
@@ -94,3 +97,5 @@ static int los_mesh_allocated(const los_mesh_allocation *allocation, u32 vertice
 #include "orders.h"
 
 #include "los_render_task.h"
+
+#endif

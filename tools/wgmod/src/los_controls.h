@@ -7,6 +7,9 @@
  * (a double tap of left Alt) keeps the session open without the key. The released session's
  * toggles are kept in the SAVED bits of the same word (mesh before the first
  * session), so the next press restores them without a separate, racy variable. */
+#ifndef WGMOD_LOS_CONTROLS_H
+#define WGMOD_LOS_CONTROLS_H
+
 enum {
     LOS_CONTROL_STEALTH = 1, LOS_CONTROL_OPTICS = 2,
     LOS_CONTROL_WEAPONS = 4, LOS_CONTROL_ARMOR = 8,
@@ -57,3 +60,5 @@ static inline void los_toggle_weapons(void) { los_control_toggle(LOS_CONTROL_WEA
 static inline void los_toggle_front_armor(void) { los_control_toggle(LOS_CONTROL_ARMOR); }
 
 static inline void los_toggle_mesh(void) { los_control_toggle(LOS_CONTROL_MESH); }
+
+#endif

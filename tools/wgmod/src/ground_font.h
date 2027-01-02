@@ -2,6 +2,8 @@
  * Font license: SIL Open Font License 1.1 (Noto Sans).
  * The panel font past PF_MAX_PX, for ground captions near the camera; same glyph format as panel_font.h,
  * offsets into gf_data. Include after panel_font.h. */
+#ifndef WGMOD_GROUND_FONT_H
+#define WGMOD_GROUND_FONT_H
 
 #define GF_SIZES 6
 
@@ -9909,3 +9911,5 @@ static const pf_size gf_sizes[6] = {
     {54,58,16,gf_g54},
     {62,67,19,gf_g62},
 };
+
+#endif

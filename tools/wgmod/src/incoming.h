@@ -16,6 +16,9 @@
  * ask it on, once per purchase and again when its destination moves. Without an answer the arrow is straight.
  *
  * A client makes ghosts for its own side only (0xB7FF70), so nothing of the enemy's purchases is here to be read. */
+#ifndef WGMOD_INCOMING_H
+#define WGMOD_INCOMING_H
+
 #define IN_KEY_GHOST     0x7C
 #define IN_VT_GHOST      0x019B3F18u
 #define IN_VT_PRODUCTION 0x019AD28Cu
@@ -274,3 +277,5 @@ static const wg_fingerprint g_in_guards[] = {
     /* Both vtables. */
     {0x19AD28C,0x50,0x682F071Bu}, {0x19B3F18,0x54,0x26A8FC35u},
 };
+
+#endif

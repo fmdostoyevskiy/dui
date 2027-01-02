@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_LABEL_DRAW_H
+#define WGMOD_LABEL_DRAW_H
+
 /* Battlefield label redesign: pure drawing helpers (no game memory)                                */
 /*
  * Everything here only queues shapes on a pdraw (panel.h), so the host test (tests/label-tile.c) renders it with the
@@ -327,3 +330,5 @@ static lr_aim_out lr_aim_step(lr_aim_mem *s, const lr_aim_in *in)
     o.dimmed = s->fired;
     return o;
 }
+
+#endif

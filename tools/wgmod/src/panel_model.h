@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_PANEL_MODEL_H
+#define WGMOD_PANEL_MODEL_H
+
 /* Selected-unit panel redesign: the data model, read from the game                                  */
 /*
  * pm_collect() fills a pm_model (panel_layout.h) for the selected stack: the TObjectId list at P+0xE8, count
@@ -589,4 +592,6 @@ static int install_panel_model(void)
     if (!orig_wpn_publish) { log_s("dui: panel data: sim hook failed\n"); return 0; }
     return 1;
 }
+#endif
+
 #endif

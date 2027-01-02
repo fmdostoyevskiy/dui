@@ -1,4 +1,6 @@
 /* UI-side weapon grouping and snapshot reading. Requires the panel model helpers and pm_sim_view. */
+#ifndef WGMOD_PANEL_WEAPONS_H
+#define WGMOD_PANEL_WEAPONS_H
 
 /* Full load of a weapon from its sim stock (rounds), or 0. */
 static int pm_cap(const pm_sim_wpn *W)
@@ -120,3 +122,5 @@ static void pm_unit_weapons(pm_model *pm, u32 slot, const u8 *wd, float now, int
         pm_fire_status(o, statew[c], aim_t[c] ? su->moving : -1, aim_t[c] ? su->block : -1);
     }
 }
+
+#endif

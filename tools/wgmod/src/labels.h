@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_LABELS_H
+#define WGMOD_LABELS_H
+
 /* Battlefield label redesign: shared label plumbing                                                  */
 /*
  * Plan and RE map: tools/re/label-notes.md. The redesign proper ([labels] redesign=1) follows below.
@@ -1285,3 +1288,5 @@ static void install_labels(void)
     if (g_label_stun_stripes) sb_s(&b, " stun_stripes");
     sb_log(&b);
 }
+
+#endif

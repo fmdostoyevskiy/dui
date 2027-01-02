@@ -1,6 +1,9 @@
 /* Ground-only form of B3B860. Uses the SAME terrain/obstacle/forest helpers,
  * without creating or registering a target unit. All pointers are callback-local.
  * Layouts/call sites and guards are documented in tools/re/los-notes.md. */
+#ifndef WGMOD_LOS_GROUND_QUERY_H
+#define WGMOD_LOS_GROUND_QUERY_H
+
 #define LOS_GARRISON_MAX_POINTS 256
 #define LOS_ENDPOINT_TOLERANCE 2.0f /* <8 cm, in engine units */
 typedef struct {
@@ -273,3 +276,5 @@ static u32 los_ground_classify(const los_ground_context *ground, const float *en
     }
     return state;
 }
+
+#endif

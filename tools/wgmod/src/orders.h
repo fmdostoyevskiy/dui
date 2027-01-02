@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_ORDERS_H
+#define WGMOD_ORDERS_H
+
 /* Visible unit orders: WARNO's order display, reimplemented for build 131544                       */
 /*
  * RE and design: tools/re/order-display-notes.md. Each of the local player's selected units shows its current order
@@ -1466,3 +1469,5 @@ static void install_orders(void)
     log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :
                             "dui: orders: own units' current and queued orders shown while selected\n");
 }
+
+#endif

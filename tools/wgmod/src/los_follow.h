@@ -1,5 +1,8 @@
 /* UI input publishes only click intent. The query worker resolves the fresh
  * under-mouse list and selection; no engine pointer crosses threads. */
+#ifndef WGMOD_LOS_FOLLOW_H
+#define WGMOD_LOS_FOLLOW_H
+
 /* Unused high control bits are session-local, so closing LoS atomically drops
  * both a mouse override and any unprocessed click. LOS_FOLLOW_ALT marks a click
  * made with left Alt physically down: only such a click on open ground switches
@@ -68,3 +71,5 @@ static int los_follow_detached(const u8 *cursor, const u8 *selected)
     /* No selection or a stack: the cursor observer. */
     return count != 1 || (after & LOS_CONTROL_FOLLOW_MOUSE) != 0;
 }
+
+#endif

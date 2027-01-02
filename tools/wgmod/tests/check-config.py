@@ -6,7 +6,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 ini = configparser.ConfigParser()
 ini.read(root / 'dui.ini')
-source = (root / 'src/config.h').read_text() + (root / 'src/events.h').read_text()
+source = ''.join(p.read_text() for p in [root / 'src/config.h', root / 'src/events.h', *(root / 'src/modules').glob('*/config.h')])
 read = {(s, k): d for s, k, d in re.findall(
     r'GetPrivateProfileIntA\(\s*"(\w+)"\s*,\s*"(\w+)"\s*,\s*(\d+)\s*,', source)}
 read |= {(s, k): d for s, k, d in re.findall(

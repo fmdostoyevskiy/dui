@@ -82,6 +82,10 @@ u32 WINAPI GetTickCount(void) { return test_ms; }
 u32 WINAPI GetFileAttributesW(const unsigned short *path) { (void)path; return 0x20; }
 int WINAPI MultiByteToWideChar(u32 cp, u32 flags, const char *s, int n, unsigned short *out, int cap)
 { (void)cp; (void)flags; (void)s; (void)n; (void)out; (void)cap; return 0; }
+u32 WINAPI GetPrivateProfileIntA(const char *section, const char *key, int fallback, const char *path)
+{ (void)section; (void)key; (void)path; return (u32)fallback; }
+u32 WINAPI GetPrivateProfileStringA(const char *section, const char *key, const char *fallback, char *out, u32 cap, const char *path)
+{ (void)section; (void)key; (void)path; snprintf(out,cap,"%s",fallback); return strlen(out); }
 static char saved[3][64];
 static int save_works = 1;
 BOOL WINAPI WritePrivateProfileStringA(const char *section, const char *key, const char *value, const char *path)
@@ -1403,9 +1407,10 @@ static void options_page_checks(void)
     *(u32 *)box = ST_OFFSCREEN_VT; *(void **)(box+8) = place+0x54; *(void **)(place+8) = top+0x54;
     int batch = g_panel_batch; g_panel_batch = 0;
     g_panel_scale = 125; g_panel_detail_always = 0; g_minimap_compass = 1;
-    st_remember("BOMBARD_.ttf",-1);
+    if (!g_st_count) for (u32 i = 1; i < WF_COUNT; i++) st_add(g_modules[i]->rows,g_modules[i]->row_count);
+    panel_font_choose("BOMBARD_.ttf"); g_zone_names_choice = 0; st_remember();
     u32 scale = 0, detail = 0, compass = 0, font = 0;
-    for (u32 i = 0; i < ST_ROWS; i++) {
+    for (u32 i = 0; i < g_st_count; i++) {
         if (!strcmp(g_st_rows[i].key,"scale")) scale = i;
         if (!strcmp(g_st_rows[i].key,"fire_detail")) detail = i;
         if (!strcmp(g_st_rows[i].key,"compass")) compass = i;
@@ -1793,13 +1798,39 @@ static void patch_list(void)
     }
 }
 
+/* The list the core walks: every entry complete, needs listed above what needs them, and disabling goes along them. */
+static void module_checks(void)
+{
+    pid_t child = fork();       /* leaves every switch off */
+    assert(child >= 0);
+    if (!child) {
+        modules_config("dui.ini");
+        assert(g_st_count == 62 && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names == 0 && !g_weapon_icons);
+        for (u32 i = 1; i < WF_COUNT; i++) {
+            assert(g_modules[i] && g_feature_name[i][0] && !(g_modules[i]->needs >> i));
+            assert(!g_modules[i]->needs || g_modules[i]->disable);
+            for (u32 j = 1; j < i; j++) assert(strcmp(g_feature_name[i],g_feature_name[j]));
+        }
+        g_events_active = 1;
+        feature_disable(WF_ORDERS); assert(!g_orders && g_los_overlay && g_artillery);
+        g_orders = 1;
+        feature_disable(WF_LOS); assert(!g_los_overlay && !g_orders && !g_artillery && g_rail_redraw && g_events_active);
+        feature_disable(WF_RAIL); assert(!g_rail_redraw && !g_events_active && !g_events_enabled && g_panel_redraw);
+        feature_disable(WF_NONE); feature_disable(WF_COUNT);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child,&status,0) == child && status == 0);
+    puts("modules: list, settings and disabling pass");
+}
+
 int main(int argc, char **argv)
 {
     assert(sizeof(void *) == 4);
     assert(mmap((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_WRITE,
                 MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0) == (void *)WG_IMAGE_BASE);
     if (argc > 1 && !strcmp(argv[1],"patches")) { patch_list(); return 0; }
-    image_checks(); patch_checks(); registry_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
+    module_checks(); image_checks(); patch_checks(); registry_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
     panel_destroy_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
     panel_damage_snapshot_checks(); income_checks(); rail_editor_focus_checks(); los_root_input_checks();
     panel_texture_dependency_checks(); options_page_checks(); selection_checks(); selection_view_checks(); selection_key_checks(); zone_name_checks(); feature_off_checks();

@@ -7,6 +7,8 @@
  *
  * Threads: everything here is the UI thread's, except selection_sim.h, which publishes what the sim says of the units the
  * panel watches as values. */
+#ifndef WGMOD_SELECTION_H
+#define WGMOD_SELECTION_H
 
 #include "selection_layout.h"
 #include "selection_track.h"
@@ -1030,3 +1032,5 @@ static void install_selection(void)
     else log_s("dui: selection panel: no movement states ([los] is off)\n");
     log_s("dui: selection panel on\n");
 }
+
+#endif

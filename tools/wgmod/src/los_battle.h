@@ -3,6 +3,9 @@
  * TUIWargame2InGameMainContainer (ctor 11E8A60, dtor body 11EA500) is built by the in-game bootstrap for every
  * match or replay, TUIWargame2ShowRoomMainContainer (ctor 12C9600) by the armory's. LoS works from the first's
  * construction until it is destroyed or an armory is built. Only the pointer's value is kept, never followed. */
+#ifndef WGMOD_LOS_BATTLE_H
+#define WGMOD_LOS_BATTLE_H
+
 typedef void *(THISCALL *fn_los_root_ctor)(void *, void *);
 typedef void (THISCALL *fn_los_root_dtor)(void *);
 static fn_los_root_ctor orig_los_battle_ctor, orig_los_armory_ctor;
@@ -40,3 +43,5 @@ static int install_los_battle(void)
     hook(0x12C9600,ctor,5,(void *)hk_los_armory_ctor,&orig_los_armory_ctor);
     return orig_los_battle_ctor && orig_los_battle_dtor && orig_los_armory_ctor;
 }
+
+#endif

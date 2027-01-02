@@ -490,12 +490,16 @@ To uninstall, delete `version.dll` and `dui.dll` (and remove the launch option).
 ### Source map
 
 `dui.dll` is one freestanding translation unit. `src/wgmod.c` includes private implementation headers
-in dependency order and owns feature installation and rollback. Shared infrastructure comes first:
+in dependency order; it reads the configuration, then installs the modules of `src/modules/list.h` one by one, each
+in a patch transaction of its own. Shared infrastructure comes first:
 
 | File | Responsibility |
 | --- | --- |
 | `runtime.h` | Windows imports, minimal CRT functions and logging |
-| `config.h` | INI defaults, loading and validation |
+| `module.h` | What a module is (settings, options rows, installer, switch, needs) and the row macros |
+| `modules/list.h` / `modules/modules.h` | Every module in install order; their code and the table the core walks |
+| `modules/<name>/config.h` / `module.h` | One module's variables, INI defaults and options rows; its description |
+| `config.h` | Finds the DLL's folder and `dui.ini`, reads `[colors]` and hands the file to each module |
 | `loader.c` | The `version.dll` loader: old-install check, loads `dui.dll` (a separate translation unit) |
 | `version_proxy.h` | Forwarded system `version.dll` exports, used by the loader |
 | `patch.h` | Image validation, shared fingerprint checks, atomic patch transactions and the hook registry: several features may hook one function or vtable slot |
@@ -530,7 +534,7 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `labels.h` | Unit-label hooks and status rendering |
 | `colors.h` | `[colors]`: what is drawn on the ground in which colour, and the cells the COLORS tab offers |
 | `zone_names.h` | Objective names from a chosen camp's list |
-| `settings.h` / `settings_layout.h` | The mod's page in the options menu: native integration and saving; its rows, drawing and hit geometry |
+| `settings.h` / `settings_layout.h` | The mod's page in the options menu: native integration and saving; collecting the modules' rows, drawing and hit geometry |
 
 Panel lifecycle integration follows `panel.h`, so teardown can clear its click bindings;
 weapon prediction follows that lifecycle integration. All feature hooks use `patch.h` for executable

@@ -1,4 +1,7 @@
 /* Uses the same mesh submission and render lock as the LOS consumer. */
+#ifndef WGMOD_LOS_EXTRAS_DRAW_H
+#define WGMOD_LOS_EXTRAS_DRAW_H
+
 static los_extras_frame g_los_extras_render;
 
 /* One gray per weapon, in panel column order: the palette's white, Text[4],
@@ -95,3 +98,5 @@ static void los_render_extras(void *batch)
 done:
     __sync_lock_release(&g_los_overlay_render_busy);
 }
+
+#endif

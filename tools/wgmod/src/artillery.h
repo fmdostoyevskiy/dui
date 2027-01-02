@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_ARTILLERY_H
+#define WGMOD_ARTILLERY_H
+
 /* Artillery salvo marker: own and allied stacks firing indirect weapons, drawn on the ground       */
 /*
  * Design and RE: the user's canvas "Artillery order marker" (artillery_ring.h has its rules) and
@@ -1215,3 +1218,5 @@ static int ar_draw_text(void *batch, const od_text *t, u32 *quads)
     }
     return 1;
 }
+
+#endif

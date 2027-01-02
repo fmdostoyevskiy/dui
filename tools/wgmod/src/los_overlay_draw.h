@@ -1,5 +1,8 @@
 /* Render-side consumer. Included after the validated Fire Pos. mesh helpers.
  * Only copied coordinates/classifications and live render-owned resources are used. */
+#ifndef WGMOD_LOS_OVERLAY_DRAW_H
+#define WGMOD_LOS_OVERLAY_DRAW_H
+
 static los_overlay_frame g_los_overlay_render;
 static los_mesh_vertex g_los_overlay_vertices[64 * 4];
 /* Held while this thread draws; the value is the owner's thread id (a registered lock word, fault_guard.h): a
@@ -446,3 +449,5 @@ static void los_render_overlay(void *batch)
 done:
     __sync_lock_release(&g_los_overlay_render_busy);
 }
+
+#endif

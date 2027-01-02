@@ -1,6 +1,9 @@
 /* Ring captions use the existing mesh material and font coverage data. Four
  * producer-side terrain probes define each small ground-aligned label patch;
  * the renderer interpolates values only, with no simulation queries/resources. */
+#ifndef WGMOD_LOS_LABELS_DRAW_H
+#define WGMOD_LOS_LABELS_DRAW_H
+
 static int los_overlay_label_rect(void *batch, const los_overlay_point *corners,
                                   float width, float x0, float y0, float x1, float y1,
                                   u32 colour, float lift, u32 *quads)
@@ -74,3 +77,5 @@ static int los_overlay_draw_labels(void *batch, const los_overlay_frame *frame, 
                 los_detection_colour(frame->header.detection.mode,ring),quads)) return 0;
     return 1;
 }
+
+#endif

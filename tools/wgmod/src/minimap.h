@@ -1,6 +1,9 @@
 /* Compass overlay for every native in-game minimap instance, independent of the rail/panel switches.
  * All state is read after native Draw on the UI thread; no widget pointer is retained.
  * Native layouts and the north texture's transforms are documented in tools/re/minimap-notes.md. */
+#ifndef WGMOD_MINIMAP_H
+#define WGMOD_MINIMAP_H
+
 #include "minimap_layout.h"
 #include "view.h"
 
@@ -78,3 +81,5 @@ static void install_minimap(void)
     hook_slot(MM_VT+8,0x120DF10,(void *)mm_draw_minimap,&mm_native_draw);
     log_s("dui: minimap compass enabled (N/E/S/W)\n");
 }
+
+#endif

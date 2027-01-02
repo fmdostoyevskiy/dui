@@ -24,11 +24,18 @@ The DLL needs clang and LLVM's `llvm-dlltool` and `lld-link`; `LLVM` selects the
 `Wargame Red Dragon/WarGame3.exe`. Render previews go under `tools/wgmod/build/`.
 See the [HUD README](tools/wgmod/README.md) for individual suites and native Windows validation limits.
 
-`wgmod.c` assembles one translation unit and installs feature patch transactions. Implementation
-headers keep internal symbols static; they are included in dependency order rather than compiled
-independently. Shared Windows support belongs in `runtime.h`, settings in `config.h`, game ABI
-declarations in `game_api.h`, and patching/image validation in `patch.h`. Keep each feature's native
+`wgmod.c` assembles one translation unit and installs the modules listed in `src/modules/list.h`, in that order, one
+patch transaction each. Implementation headers keep internal symbols static; they are included in dependency order
+rather than compiled independently. Shared Windows support belongs in `runtime.h`, game ABI declarations in
+`game_api.h`, and patching, hook chaining and image validation in `patch.h`. Keep each feature's native
 layouts, hooks and executable fingerprints together. See the HUD README's source map for ownership.
+
+A module (`src/module.h`) has a folder under `src/modules/`. Its `config.h` holds its variables, its `dui.ini` defaults
+and its rows on the options page, each with a `place` that decides where the row goes; its `module.h` names the installer,
+what to switch off, and the modules it `needs`. Several modules may hook the same function or vtable slot: each calls on
+through its own `next` pointer, and a handler that does not always do so is installed with `hook_replace`.
+`tests/patches.txt` lists every address the mod patches, also with single features off or broken. When a change is meant
+to patch something else, run `python3 tests/check-patches.py --update` and review the difference.
 
 When changing hooks or native layouts, update their fingerprints and boundary regressions together.
 Preserve complete patch transactions and panel teardown ordering. Simulation queries stay on the

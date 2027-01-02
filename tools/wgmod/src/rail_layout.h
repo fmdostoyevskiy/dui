@@ -1,5 +1,8 @@
 /* Right HUD: the icon-rail mockup, using the selected-unit panel's drawing/font/palette.
  * Pure layout and hit testing; no engine objects or input polling here. */
+#ifndef WGMOD_RAIL_LAYOUT_H
+#define WGMOD_RAIL_LAYOUT_H
+
 #include "event_queue.h"
 #define RH_PLAYERS 20
 #define RH_PING_HIGH 250              /* ms; from here the roster's ping turns red */
@@ -433,3 +436,5 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         rh_text(d,tx+4*s,h[1]+16*s,w-8*s,10,tip,PL_TEXT,1);
     }
 }
+
+#endif

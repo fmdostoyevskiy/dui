@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_PANEL_LAYOUT_H
+#define WGMOD_PANEL_LAYOUT_H
+
 /* Selected-unit panel redesign: layout ("Unit overview panel - hierarchy revision" mockup)           */
 /*
  * Pure drawing from a pm_model, so the host test can render it. Colours come only from the game's olive HUD palette
@@ -893,3 +896,5 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
     /* tooltip naming the chip readout under the mouse, drawn last so nothing covers it */
     if (g_ui_mouse_ok) pl_tooltip(d, &c, m, g_ui_mouse[0], g_ui_mouse[1], x0, x1);
 }
+
+#endif

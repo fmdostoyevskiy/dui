@@ -1,4 +1,7 @@
 /* Upright compass letters on the inset minimap rim. Requires panel.h's font/drawing helpers. */
+#ifndef WGMOD_MINIMAP_LAYOUT_H
+#define WGMOD_MINIMAP_LAYOUT_H
+
 typedef struct { float x, y; } mm_label;
 
 /* The native north texture starts pointing up, then receives the map's north angle
@@ -36,3 +39,5 @@ static void mm_draw(pdraw *d, const pf_size *font, const mm_label label[4])
         pd_text(d,font,label[i].x,label[i].y,text,GP_LINE_0);
     }
 }
+
+#endif

@@ -1,3 +1,6 @@
+#ifndef WGMOD_LOS_PROFILE_H
+#define WGMOD_LOS_PROFILE_H
+
 #include "text.h"
 
 /* Optional in-game measurements, never substituted with mock timings. Query and
@@ -63,3 +66,5 @@ static void los_profile_report(const char *stage, const los_profile_stats *stats
     sb_s(&b," soft="); sb_u(&b,stats->soft);
     sb_log(&b);
 }
+
+#endif

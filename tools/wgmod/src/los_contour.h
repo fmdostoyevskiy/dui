@@ -1,6 +1,9 @@
 /* Producer-owned bisection jobs, using the same frozen sight context and budget
  * as the lattice. Shared edges are queried once and copied as values to render.
  * No nearest-blocker silhouette: every sampled visible/hidden island survives. */
+#ifndef WGMOD_LOS_CONTOUR_H
+#define WGMOD_LOS_CONTOUR_H
+
 static float g_los_contour_bounds[LOS_CONTOUR_MAX_EDGES][2];
 static u8 g_los_contour_rounds[LOS_CONTOUR_MAX_EDGES];
 
@@ -106,3 +109,5 @@ static void los_contour_sample(los_overlay_frame *frame, const los_ground_contex
     if (++g_los_contour_rounds[index] == 8 || span*span*(dx*dx+dy*dy) <= tolerance*tolerance)
         frame->header.edge_next++;
 }
+
+#endif

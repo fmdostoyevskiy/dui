@@ -3,6 +3,9 @@
  * Known visibility boundaries get a FIFO ahead of uniform/curved terrain work.
  * Only visibility/surface boundaries and bent hidden terrain subdivide further.
  * The fixed queue contains values only and is owned by the query worker. */
+#ifndef WGMOD_LOS_ADAPTIVE_H
+#define WGMOD_LOS_ADAPTIVE_H
+
 #define LOS_ADAPTIVE_MAX_PATCHES (LOS_OVERLAY_MAX_CELLS * LOS_OVERLAY_MAX_CELLS / 3 + 1)
 static u32 g_los_adaptive_queue[LOS_ADAPTIVE_MAX_PATCHES];
 static u32 g_los_adaptive_head, g_los_adaptive_tail, g_los_adaptive_probe;
@@ -92,3 +95,5 @@ static int los_adaptive_sample(los_overlay_frame *frame, const los_ground_contex
     }
     return g_los_adaptive_head == g_los_adaptive_tail;
 }
+
+#endif

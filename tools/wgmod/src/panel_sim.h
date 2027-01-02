@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_PANEL_SIM_H
+#define WGMOD_PANEL_SIM_H
+
 /* Selected-unit panel: sim-thread snapshots of the weapon manager                                   */
 /*
  * The panel draws on the UI thread, but real ammo, aim and fire status live in sim objects (the weapon manager M,
@@ -107,3 +110,5 @@ static const pm_sim_tur *pm_sim_turret(const pm_sim_unit *u, u32 t)
 {
     return u && t < u->nt && u->t[t].ok ? &u->t[t] : 0;
 }
+
+#endif

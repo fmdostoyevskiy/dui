@@ -3,6 +3,9 @@
  * Render at the end of the in-game main container, even with no unit selected.
  * All pointers below belong to this UI callback; none crosses to the IA/LoS thread.
  * See tools/re/rail-notes.md for recovered layouts and fingerprint coverage. */
+#ifndef WGMOD_RAIL_H
+#define WGMOD_RAIL_H
+
 #include "rail_layout.h"
 
 #define RH_MAIN_VT    0x01A024D8u
@@ -717,3 +720,5 @@ static void install_rail(void)
     for (u32 i = 0; i < 3; i++) patch_call(calls[i],(void *)rh_score_children);
     log_s("dui: right HUD enabled (icon rail, game clock, collapsible roster, LoS controls)\n");
 }
+
+#endif

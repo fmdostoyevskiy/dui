@@ -1,5 +1,8 @@
 /* Ground visibility samples. Produced on the existing IA cursor/query thread.
  * Work and published frames contain values, never unit/spatial/snapshot pointers. */
+#ifndef WGMOD_LOS_OVERLAY_H
+#define WGMOD_LOS_OVERLAY_H
+
 #define LOS_OVERLAY_MAX_CELLS 512
 #define LOS_OVERLAY_MAX_POINTS ((LOS_OVERLAY_MAX_CELLS + 1) * (LOS_OVERLAY_MAX_CELLS + 1))
 #define LOS_OVERLAY_RING 360
@@ -524,3 +527,5 @@ static void los_overlay_sample(los_overlay_frame *frame, u32 index, const los_gr
         point->state = los_ground_height(point->position[0],point->position[1],&point->position[2]) ? 1 : 3;
     }
 }
+
+#endif

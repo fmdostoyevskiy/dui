@@ -1,4 +1,7 @@
 /* ------------------------------------------------------------------------------------------------ */
+#ifndef WGMOD_PANEL_H
+#define WGMOD_PANEL_H
+
 /* Selected-unit panel redraw                                                                         */
 /*
  * The selected-unit panel (TUIWargame2InGameHUDSelectedCompanyInfoPanel P, a TUIFramedContainer) is laid out in
@@ -521,3 +524,5 @@ static void install_panel_redraw(void)
         install_panel_input();
     }
 }
+
+#endif

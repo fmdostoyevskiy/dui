@@ -5,6 +5,9 @@
  * causing a later virtual call through RTTI data when the renderer processes the queued material.
  * Icons occupy disjoint spaces in the weapon cards; submit them after the panel's untextured batch so
  * their backgrounds cannot cover them. The queue lasts only for this UI-thread Draw. */
+#ifndef WGMOD_PANEL_TEXTURES_H
+#define WGMOD_PANEL_TEXTURES_H
+
 typedef float *(THISCALL *fn_pi_size)(void *texture, float *size);
 typedef void(THISCALL *fn_pi_draw)(void *drawer, void *ctx, const float *rect, void *texture,
                                 const u8 *bgra, int layer);
@@ -77,3 +80,5 @@ static void install_panel_textures(void)
     log_s("dui: panel weapon textures enabled\n");
 #endif
 }
+
+#endif

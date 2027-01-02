@@ -1,5 +1,5 @@
-"""Check the options page against the local, unmodified game and against config.h: fingerprints, the vtable slots it
-replaces, and that every step a row offers is a value the config loader keeps."""
+"""Check the options page against the local, unmodified game and against the modules' settings: fingerprints, the vtable
+slots it replaces, the places of the rows, and that every step a row offers is a value the config loader keeps."""
 import re
 import sys
 from pathlib import Path
@@ -31,14 +31,20 @@ for button in range(5):
     at = pe.va2off(pe.u32(0x1238FFC + 4 * button))
     assert pe.d[at + 0x11:at + 0x14] == bytes([0x50, 0x6A, button + 1]), button
 
-layout = (src / 'settings_layout.h').read_text()
-config = (src / 'config.h').read_text() + (src / 'events.h').read_text()
+layout = '\n'.join(p.read_text() for p in sorted((src / 'modules').glob('*/config.h')))
+config = layout + (src / 'config.h').read_text() + (src / 'events.h').read_text()
 text = r'"[^"]*"'
-rows = []
+rows, places = [], []
 for kind, args in re.findall(r'^    ST_(SWITCH|STEPS|LIST|PICK|TINT)\((.*)\),$', layout, re.M):
     a = re.findall(rf'{text}|[^,]+', args)
-    rows.append((kind, a[2].strip('"'), a[3].strip('"'), a[6:]))
-assert len(rows) == layout[layout.index('g_st_rows[] = {'):layout.index('#define ST_ROWS')].count('\n    ST_')
+    places.append((a[0], int(a[1]), a[2]))
+    rows.append((kind, a[3].strip('"'), a[4].strip('"'), a[7:]))
+assert len(rows) == layout.count('\n    ST_')
+# No two rows share a place, and the rows under one heading follow each other: each heading shows once per sub-tab.
+places.sort()
+assert len({p[:2] for p in places}) == len(places)
+runs = [(sub, group) for i, (sub, _, group) in enumerate(places) if not i or (places[i-1][0], places[i-1][2]) != (sub, group)]
+assert len(set(runs)) == len(runs), runs
 kept = {'text_size': lambda v: 50 <= v <= 300, 'text_scaling': lambda v: v <= 100, 'scale': lambda v: 75 <= v <= 200, 'menu_scale': lambda v: 100 <= v <= 200, 'always_opacity': lambda v: 10 <= v <= 100, 'opacity': lambda v: 1 <= v <= 100, 'budget_us': lambda v: 1000 <= v <= 10000,
         'grid_m': lambda v: v == 0 or 50 <= v <= 1000, 'cells': lambda v: 16 <= v <= 512 and v % 2 == 0,
         'merge_ms': lambda v: v <= 60000, 'sound_cooldown_ms': lambda v: v <= 60000,
