@@ -1,4 +1,4 @@
-/* Immediate UI feedback for weapons-off orders. Requires game_api.h and patch.h. */
+/* Immediate UI feedback for weapons-off orders. */
 #ifndef WGMOD_WEAPON_ICONS_H
 #define WGMOD_WEAPON_ICONS_H
 
@@ -89,42 +89,28 @@ static void __attribute__((cdecl)) hk_send_all_weapons(pair_vec *v, int off, u32
     if (unit_id) { u32 unit = *unit_id; WG_GUARD(WF_WEAPON_ICONS) { predict_weapon_icons(v, off, unit); } }
 }
 
+static const wg_fingerprint g_weapon_icon_guards[] = {
+    {0x11CEB10,0xD,0xDC3E545Eu}, /* the weapons-off order's call of 0xCFFA10 */
+    /* The click path we copy (listener this = W+0xB0): checks +0xFE, +0x104, +0xE8, bumps +0x108, sends the pairs at W+0xEC. */
+    {0x11DCF00,0x1E,0xE39B5CA6u}, /* the checks */
+    {0x11DCF1E,0x7,0xAED85D72u}, /* the bump */
+    {0x11DCF54,0x7,0xD0A60563u}, /* the pairs */
+    /* The refresh. */
+    {0x11DEB19,0x6,0x999C3763u}, /* pairs W+0xF4 */
+    {0x11DEB3A,0x6,0xD4C55187u}, /* button W+0xD0 */
+    {0x11DEB44,0xD,0x5C5F1978u}, /* its B+0xF8, pending W+0x108 */
+    {0x11E01AF,0xC,0xF8F0434Du}, /* the panel's list of weapons, P+0x124 */
+    {0x118C960,0xD,0x52190B62u}, /* ButtonSetOn: B+0xF8 */
+    {0x118B229,0x7,0xB870268Eu}, /* a click flips B+0x70+0x88 */
+    {0x11F5136,0x8,0x337FD708u}, /* the listener gets !B+0xF8 */
+};
+
 static void install_weapon_icons(void)
 {
-    if (!g_weapon_icons) { if (!WG_FEATURE_OFF(WF_WEAPON_ICONS)) log_s("dui: instant weapon icons off in dui.ini\n"); return; }
-
     static const u8 b_update[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};   /* panel update: push ebp; mov ebp,esp; push -1 */
-    static const u8 c_site[13] = {0x50, 0x8D, 0x45, 0xAC, 0x50, 0xE8, 0xF6, 0x0E, 0xB3, 0xFF, 0x83, 0xC4, 0x0C};
-    /* The click path we copy (listener this = W+0xB0): checks +0xFE, +0x104, +0xE8, bumps +0x108. */
-    static const u8 c_click[30] = {0x56, 0x8B, 0xF1, 0x80, 0x7E, 0x54, 0x00, 0x74, 0x57, 0x80, 0x7E, 0x4E, 0x00,
-                                   0x74, 0x51, 0xE8, 0x3C, 0x52, 0x33, 0xFF, 0x8B, 0x56, 0x50, 0x8D, 0x4E, 0x50,
-                                   0x3B, 0x10, 0x74, 0x42};
-    static const u8 c_click2[7] = {0xFF, 0x46, 0x58, 0x80, 0x7E, 0x38, 0x00};
-    static const u8 c_send[7] = {0x8D, 0x46, 0x3C, 0x50, 0xE8, 0xB3, 0x2A};        /* pairs vector W+0xEC */
-    /* Refresh: pairs W+0xF4, button W+0xD0, its B+0xF8, pending W+0x108. */
-    static const u8 c_ref1[6] = {0x8B, 0xB7, 0xF4, 0x00, 0x00, 0x00};
-    static const u8 c_ref2[6] = {0x8B, 0xB7, 0xD0, 0x00, 0x00, 0x00};
-    static const u8 c_ref3[13] = {0x80, 0xBE, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x8B, 0x87, 0x08, 0x01, 0x00, 0x00};
-    static const u8 c_list[12] = {0x8B, 0x86, 0x24, 0x01, 0x00, 0x00, 0x8B, 0x8E, 0x28, 0x01, 0x00, 0x00};
-    static const u8 c_set[13] = {0x8A, 0x44, 0x24, 0x04, 0x88, 0x81, 0xF8, 0x00, 0x00, 0x00, 0xC2, 0x04, 0x00};
-    static const u8 c_flip[7] = {0x80, 0xB9, 0x88, 0x00, 0x00, 0x00, 0x00};        /* click flips B+0x70+0x88 */
-    static const u8 c_notify[8] = {0x38, 0x86, 0x88, 0x00, 0x00, 0x00, 0x0F, 0x94}; /* listener gets !B+0xF8 */
-
-    if (!g_panel_dtor_ok) { log_s("dui: instant weapon icons disabled (no panel destructor hook)\n"); return; }
-    if (!bytes_match(0x11E0040, b_update, 5) || !bytes_match(0x11CEB10, c_site, 13) ||
-        !bytes_match(0x11DCF00, c_click, 30) || !bytes_match(0x11DCF1E, c_click2, 7) ||
-        !bytes_match(0x11DCF54, c_send, 7) || !bytes_match(0x11DEB19, c_ref1, 6) ||
-        !bytes_match(0x11DEB3A, c_ref2, 6) || !bytes_match(0x11DEB44, c_ref3, 13) ||
-        !bytes_match(0x11E01AF, c_list, 12) || !bytes_match(0x118C960, c_set, 13) ||
-        !bytes_match(0x118B229, c_flip, 7) || !bytes_match(0x11F5136, c_notify, 8)) {
-        log_s("dui: instant weapon icons disabled (expected WarGame3.exe build 131544)\n");
-        return;
-    }
     hook(0x11E0040, b_update, 5, (void *)hk_panel_update, &orig_panel_update);
-    if (!orig_panel_update) return;
     handler_add(WH_PANEL_GONE,WF_WEAPON_ICONS,0,(void *)weapon_icons_forget);
     patch_call(0x11CEB15, (void *)hk_send_all_weapons);
-    log_s("dui: instant weapon icons enabled\n");
 }
 
 #endif

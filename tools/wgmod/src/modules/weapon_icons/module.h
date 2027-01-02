@@ -1,7 +1,9 @@
-/* See module.h. */
+/* Weapon icons that answer a weapons-off order at once. */
+#include "lib/base.h"
+#include "config.h"
 #include "weapon_icons.h"
 
 static const wg_module module_weapon_icons = {
-    .config = weapon_icons_config, .rows = weapon_icons_rows, .row_count = sizeof weapon_icons_rows/sizeof weapon_icons_rows[0], .on = &g_weapon_icons,
-    .install = install_weapon_icons, .needs = WG_NEEDS(UNIT_PANEL),
+    .config = weapon_icons_config, WG_ROWS(weapon_icons_rows), .on = &g_weapon_icons,
+    WG_GUARDS(g_weapon_icon_guards), .install = install_weapon_icons, .needs = WG_NEEDS(UNIT_PANEL),
 };
