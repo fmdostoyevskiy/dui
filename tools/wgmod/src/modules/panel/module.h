@@ -13,7 +13,7 @@ static void panel_installed(int ok)
 }
 
 static const wg_module module_panel = {
-    .config = panel_config, WG_ROWS(panel_rows), .on = &g_panel_redraw,
+    .library = WG_LIBRARY, .config = panel_config, WG_ROWS(panel_rows), .on = &g_panel_redraw,
     .guards = {WG_GUARDS(g_panel_draw_guards), WG_GUARDS(g_panel_model_guards), WG_GUARDS(g_pm_damage_guards), WG_GUARDS(g_unit_data_guards)},
     .install = install_panel_redraw, .installed = panel_installed,
     .needs = WG_NEEDS(DRAW), .uses = WG_NEEDS(HUD) | WG_NEEDS(UNIT_PANEL) | WG_NEEDS(DAMAGE_TICK),

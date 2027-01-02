@@ -358,7 +358,7 @@ Each start of the game writes its own file, `dui_logs/dui_2027-01-31_20-15-09.lo
 names its replays), so a crash's lines outlive the next start (`src/core/log_file.h`). Old files are never deleted. A `dui.log`
 left by an earlier version is moved into the folder; when the folder cannot be used, `dui.log` beside the exe is written
 instead. `dui.log` in the rest of this file and in the notes means the newest of these files. The first lines give the
-mod's version, Windows' version (and Wine's), and the processor; the picture size, the monitor's and what Windows tells
+mod's version, its library's, Windows' version (and Wine's), and the processor; the picture size, the monitor's and what Windows tells
 the game about it follow in the first battle (`src/core/system_log.h`).
 
 If `dui.dll` cannot be loaded, `version.dll` writes the log and shows a message with Windows' reason; the game runs

@@ -710,6 +710,43 @@ static void root_input_dependency_checks(void)
     fixture();
 }
 
+/* A module made for another library version stays off and takes along what needs it; the services only it needs are not
+ * installed either. */
+static void library_version_checks(void)
+{
+    const u32 major = WG_LIBRARY_MAJOR, minor = WG_LIBRARY_MINOR;
+    assert(library_fits(WG_LIBRARY) && library_fits(WG_LIBRARY_AT(major,0)) && !library_fits(0));
+    assert(!library_fits(WG_LIBRARY_AT(major,minor+1)) && !library_fits(WG_LIBRARY_AT(major+1,0)) && !library_fits(WG_LIBRARY_AT(major-1,minor)));
+    for (u32 i = 1; i < WF_COUNT; i++) assert(library_fits(g_modules[i]->library));
+    const struct { u32 library; const char *why; } cases[] = {
+        {WG_LIBRARY,0}, {WG_LIBRARY_AT(major,0),0}, {0,"rail stays off: it does not say which library version"},
+        {WG_LIBRARY_AT(major,minor+1),"rail stays off: it was made for library version "},
+        {WG_LIBRARY_AT(major+1,0),"rail stays off: it was made for library version "},
+    };
+    const wg_module *rail = g_modules[WF_RAIL];
+    for (u32 i = 0; i < sizeof cases/sizeof cases[0]; i++) {
+        fixture();
+        memset(g_handlers,0,sizeof g_handlers);
+        g_hud_root_ok = g_events_active = 0;
+        g_countdown = g_los_overlay = g_orders = g_artillery = g_label_redesign = g_selection = g_weapon_icons = g_panel_redraw = 0;
+        g_rail_redraw = g_events_enabled = 1;
+        wg_module other = *rail;
+        other.library = cases[i].library;
+        g_modules[WF_RAIL] = &other;
+        logged[0] = 0;
+        install_game_features();
+        int in = !cases[i].why;
+        assert(g_hud_root_ok == in && !g_rail_redraw == !in && !g_events_enabled == !in && !g_handlers[WH_HUD_INPUT].count == !in);
+        assert(*(u32 *)(HUD_ROOT_VT+12) == (in ? (u32)hk_hud_input : 0x10D4F00));
+        if (in) assert(strstr(logged,"rail on"));
+        else assert(strstr(logged,cases[i].why) && strstr(logged,"events stays off: it needs the rail") && !strstr(logged,"rail off in"));
+        g_modules[WF_RAIL] = rail;
+    }
+    g_rail_redraw = g_events_enabled = 1;
+    fixture();
+    puts("library: a module made for another version stays off, with what needs it");
+}
+
 static u32 handler_calls[4], handler_order;
 static void handler_a(void *r, void *c) { (void)r; (void)c; handler_calls[0] = ++handler_order; }
 static void handler_b(void *r, void *c) { (void)r; (void)c; handler_calls[1] = ++handler_order; }
@@ -1905,7 +1942,7 @@ int main(int argc, char **argv)
                 MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0) == (void *)WG_IMAGE_BASE);
     if (argc > 1 && !strcmp(argv[1],"patches")) { patch_list(); return 0; }
     module_checks(); image_checks(); patch_checks(); registry_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
-    panel_destroy_checks(); handler_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
+    panel_destroy_checks(); handler_checks(); root_input_dependency_checks(); library_version_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
     panel_damage_snapshot_checks(); income_checks(); rail_editor_focus_checks(); los_root_input_checks();
     panel_texture_dependency_checks(); options_page_checks(); selection_checks(); selection_view_checks(); selection_key_checks(); zone_name_checks(); feature_off_checks();
     puts("startup: image rejection, atomic patches, rollback, feature dependencies and all panel destructor paths pass");

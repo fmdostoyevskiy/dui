@@ -3,6 +3,8 @@
 #ifndef WGMOD_MODULE_H
 #define WGMOD_MODULE_H
 
+#include "text.h"
+#include "version.h"
 #include "colors.h"
 #include "modules/list.h"
 
@@ -45,6 +47,8 @@ typedef struct {
 typedef struct { const struct wg_fingerprint *at; u32 n; } wg_guards;
 
 typedef struct {
+    u32 library;                         /* the library version it was made for (version.h): WG_LIBRARY_AT(1,0), or WG_LIBRARY
+                                          * for one that comes with the library. Another one keeps it off */
     void (*config)(const char *ini);     /* reads its settings; before anything is installed */
     const st_row *rows; u32 row_count;   /* WG_ROWS(..): its settings on the options page */
     int *on;                             /* its switch; 0 for one without. Off: nothing below happens, and the log says so */
@@ -61,5 +65,7 @@ typedef struct {
 #define WG_NEEDS(id) (1u << WF_##id)
 #define WG_ROWS(table) .rows = table, .row_count = sizeof table/sizeof table[0]
 #define WG_GUARDS(table) {table, sizeof table/sizeof table[0]}
+
+static const wg_module *g_modules[WF_COUNT];   /* by id; filled in modules/modules.h */
 
 #endif

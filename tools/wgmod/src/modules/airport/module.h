@@ -4,6 +4,6 @@
 #include "airport.h"
 
 static const wg_module module_airport = {
-    .config = airport_config, WG_ROWS(airport_rows), .on = &g_countdown,
+    .library = WG_LIBRARY, .config = airport_config, WG_ROWS(airport_rows), .on = &g_countdown,
     .guards = {WG_GUARDS(g_airport_guards)}, .install = install_airport,
 };

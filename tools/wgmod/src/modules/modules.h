@@ -16,4 +16,4 @@
 #include "settings/module.h"
 
 #define WG_MODULE_ENTRY(id,symbol,name) &module_##symbol,
-static const wg_module *const g_modules[WF_COUNT] = {0, WG_MODULES(WG_MODULE_ENTRY)};
+static const wg_module *g_modules[WF_COUNT] = {0, WG_MODULES(WG_MODULE_ENTRY)};

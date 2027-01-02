@@ -4,7 +4,7 @@
 #include "orders.h"
 
 static const wg_module module_orders = {
-    .config = orders_config, WG_ROWS(orders_rows), .on = &g_orders,
+    .library = WG_LIBRARY, .config = orders_config, WG_ROWS(orders_rows), .on = &g_orders,
     .guards = {WG_GUARDS(g_orders_guards), WG_GUARDS(g_unit_orders_guards)},
     .install = install_orders, .needs = WG_NEEDS(GROUND),
 };

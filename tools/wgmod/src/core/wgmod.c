@@ -29,14 +29,14 @@ static void feature_disable(u32 feature)
     for (u32 i = feature+1; i < WF_COUNT; i++) if (g_modules[i]->needs & 1u << feature) feature_disable(i);
 }
 
-/* Bit per module to install: what is switched on, and the services those need or use, directly or through another
+/* Bit per module to install: what is switched on and made for this library, and the services those need or use, directly or through another
  * service (services come first in the list, so one pass from the end finds them all). */
 static u32 modules_wanted(void)
 {
     u32 wanted = 0;
     for (u32 i = WF_COUNT; i-- > 1;) {
         const wg_module *m = g_modules[i];
-        int on = !WG_FEATURE_OFF(i) && (m->service ? (int)(wanted >> i & 1) : !m->on || *m->on);
+        int on = !WG_FEATURE_OFF(i) && library_fits(m->library) && (m->service ? (int)(wanted >> i & 1) : !m->on || *m->on);
         wanted = on ? wanted | 1u << i | m->needs | m->uses : wanted & ~(1u << i);
     }
     return wanted;
@@ -49,11 +49,6 @@ static void screen_size_log(void *root, void *ctx)
     u32 size[2];
     if (display_size(size)) screen_log(size);
 }
-
-/* The release tag, from build.sh. */
-#ifndef WG_VERSION
-#define WG_VERSION "dev"
-#endif
 
 static void module_log(u32 i, const char *what) { log_s("dui: "); log_s(g_feature_name[i]); log_s(what); log_s("\n"); }
 
@@ -89,6 +84,13 @@ static void install_game_features(void)
     u32 wanted = modules_wanted(), in = 0;
     for (u32 i = 1; i < WF_COUNT; i++) {
         const wg_module *m = g_modules[i];
+        if (!library_fits(m->library)) {
+            sbuf why = SBUF(160);
+            sb_s(&why,"dui: "); sb_s(&why,g_feature_name[i]); sb_s(&why," stays off: "); library_misfit_text(&why,m->library);
+            sb_log(&why);
+            feature_disable(i);
+            continue;
+        }
         int want = wanted >> i & 1;
         u32 missing = m->needs & ~in;
         if (want && missing) {
@@ -110,6 +112,8 @@ BOOL WINAPI DllMain(HANDLE self, u32 reason, void *reserved)
         load_config(self);
         install_fault_log(self);
         log_hex("dui: Dostoyevsky UI " WG_VERSION ", build ",g_fault_self_stamp);
+        sbuf library = SBUF(40);
+        sb_s(&library,"dui: library "); library_text(&library,WG_LIBRARY); sb_log(&library);
         log_system();
         if (!validate_game_image()) {
             log_s("dui: unsupported executable image; no game hooks\n");

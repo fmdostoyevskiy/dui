@@ -4,6 +4,6 @@
 #include "settings.h"
 
 static const wg_module module_settings = {
-    .config = settings_config, WG_ROWS(settings_rows), .guards = {WG_GUARDS(g_settings_guards)},
+    .library = WG_LIBRARY, .config = settings_config, WG_ROWS(settings_rows), .guards = {WG_GUARDS(g_settings_guards)},
     .install = install_settings, .disable = st_close, .needs = WG_NEEDS(DRAW),
 };
