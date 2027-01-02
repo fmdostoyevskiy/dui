@@ -11,20 +11,20 @@
 #include "lib/damage_tick.h"
 
 static void hud_root_disable(void) { g_hud_root_ok = 0; }
-static const wg_module module_hud_root = {.install = install_hud_root, .disable = hud_root_disable, .service = 1};
+static const wg_module module_hud_root = {WG_GUARDS(g_hud_root_guards), .install = install_hud_root, .disable = hud_root_disable, .service = 1};
 
 /* Off: lines and captions are no longer pulled toward the eye. */
 static void camera_disable(void) { g_view_camera_ok = 0; }
 static const wg_module module_camera = {.install = install_camera, .disable = camera_disable, .needs = WG_NEEDS(HUD), .service = 1};
 
 static void battlefield_disable(void) { g_battlefield_ok = 0; }
-static const wg_module module_battlefield = {.install = install_battlefield, .disable = battlefield_disable, .service = 1};
+static const wg_module module_battlefield = {WG_GUARDS(g_battlefield_guards), .install = install_battlefield, .disable = battlefield_disable, .service = 1};
 
 static void unit_labels_disable(void) { g_unit_labels_ok = 0; }
-static const wg_module module_unit_labels = {.install = install_unit_labels, .disable = unit_labels_disable, .service = 1};
+static const wg_module module_unit_labels = {WG_GUARDS(g_unit_labels_guards), .install = install_unit_labels, .disable = unit_labels_disable, .service = 1};
 
 static void unit_panel_disable(void) { g_panel_dtor_ok = 0; }
-static const wg_module module_unit_panel = {.install = install_unit_panel, .disable = unit_panel_disable, .service = 1};
+static const wg_module module_unit_panel = {WG_GUARDS(g_unit_panel_guards), .install = install_unit_panel, .disable = unit_panel_disable, .service = 1};
 
 static void damage_tick_disable(void) { g_damage_tick_ok = 0; }
 static const wg_module module_damage_tick = {.install = install_damage_tick, .disable = damage_tick_disable, .service = 1};

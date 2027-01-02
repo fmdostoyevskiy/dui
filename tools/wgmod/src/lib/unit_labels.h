@@ -133,31 +133,23 @@ static void THISCALL ul_wpn_label(void *mod, void *rec)
     HANDLERS_CALL(WH_LABEL_TICK, label_tick_fn, (*(void **)((u8 *)mod + 0x10), rec));
 }
 
+static const wg_fingerprint g_unit_labels_guards[] = {
+    {0xBFDF5F,0x6,0xC8805417u}, /* the turret lookup in 0xBFDF20: M+0x20 turrets */
+    {0x5BA420,0x7,0x040E5B35u}, /* its UI copy, T+0x1B4 */
+    {0xD8FD3E,0x12,0x899B530Eu}, /* where T fills that copy */
+    {0xD891F1,0x7,0xE24CD590u}, /* cmp [esi+0x120],-1: no target */
+    {0xD8DD5D,0x12,0x8E91B3C8u}, /* aim end, start, state 2 */
+    {0xD8FD62,0x16,0xE2FE82F5u}, /* weapons, count, 0x70 each */
+    {0xCD75DA,0x5,0x7BD7CB64u}, /* W+0x30 = last shot */
+};
+
 static void install_unit_labels(void)
 {
-    /* The turret lookup in 0xBFDF20 (M+0x20 turrets, 0x5BA420 = T+0x1B4) and T's UI copy (0xD8FD3E). */
     static const u8 h_wunit[7] = {0x8B, 0x4C, 0x24, 0x04, 0x83, 0x39, 0x00};   /* mov ecx,[esp+4]; cmp dword [ecx],0 */
     static const u8 h_wlbl[6] = {0x55, 0x8B, 0x69, 0x10, 0x85, 0xED};          /* push ebp; mov ebp,[ecx+0x10]; test */
-    static const u8 c_wtur[6] = {0x8B, 0x70, 0x20, 0x8B, 0x40, 0x24};          /* 0xBFDF5F */
-    static const u8 c_wui[7] = {0x8D, 0x81, 0xB4, 0x01, 0x00, 0x00, 0xC3};     /* 0x5BA420 */
-    static const u8 c_tpub[18] = {0x8B, 0xB3, 0x80, 0x00, 0x00, 0x00, 0x8B, 0xBB, 0x84, 0x00, 0x00, 0x00,
-                                  0x89, 0xBB, 0xB4, 0x01, 0x00, 0x00};         /* 0xD8FD3E */
-    static const u8 c_ttgt[7] = {0x83, 0xBE, 0x20, 0x01, 0x00, 0x00, 0xFF};     /* 0xD891F1 cmp [esi+0x120],-1 */
-    static const u8 c_taim[18] = {0xD9, 0x5B, 0x28, 0xE8, 0x6B, 0x27, 0xE2, 0xFF, 0xD9, 0x5B, 0x2C,
-                                  0xC7, 0x83, 0x84, 0x00, 0x00, 0x00, 0x02};   /* 0xD8DD5D end, start, state 2 */
-    static const u8 c_twpn[16] = {0x8B, 0x53, 0x24, 0x33, 0xC0, 0x85, 0xD2, 0x74, 0x19, 0x8B, 0x4B, 0x20,
-                                  0x66, 0x90, 0x3B, 0xCE};                     /* 0xD8FD62 weapons, count */
-    static const u8 c_wlast[5] = {0xF3, 0x0F, 0x11, 0x46, 0x30};               /* 0xCD75DA W+0x30 = last shot */
-    if (bytes_match(0xBFDF5F, c_wtur, 6) && bytes_match(0x5BA420, c_wui, 7) && bytes_match(0xD8FD3E, c_tpub, 18) &&
-        bytes_match(0xD891F1, c_ttgt, 7) && bytes_match(0xD8DD5D, c_taim, 18) && bytes_match(0xD8FD62, c_twpn, 16) &&
-        bytes_match(0xD8FD75, (const u8 *)"\x83\xC1\x70", 3) && bytes_match(0xCD75DA, c_wlast, 5)) {
-        hook(UL_WPN_UNIT, h_wunit, 7, (void *)ul_wpn_unit, &orig_wpn_unit);
-        hook(UL_WPN_LABEL, h_wlbl, 6, (void *)ul_wpn_label, &orig_wpn_label);
-        g_unit_labels_ok = 1;
-        return;
-    }
-    log_s("dui: unit labels' turrets not recognised (build/layout mismatch)\n");
-    patch_refuse();
+    hook(UL_WPN_UNIT, h_wunit, 7, (void *)ul_wpn_unit, &orig_wpn_unit);
+    hook(UL_WPN_LABEL, h_wlbl, 6, (void *)ul_wpn_label, &orig_wpn_label);
+    g_unit_labels_ok = 1;
 }
 
 #endif

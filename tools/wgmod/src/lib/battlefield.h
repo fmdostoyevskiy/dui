@@ -131,27 +131,25 @@ static void *THISCALL hk_world_proxy_destroy(void *proxy, u32 flags)
     return orig_world_proxy_destroy(proxy,flags);
 }
 
+static const wg_fingerprint g_battlefield_guards[] = {
+    /* The cursor: shared input (raw world XYZ storage, empty-selection dispatch), the selected unit's feedback and its
+     * caller (world XYZ is the third argument). */
+    {0xBDE0D0,0x24D,0x70079FADu}, {0xBDFEF0,0x240,0x2C5CD5D0u},
+    {0xBE0787,0x19,0xC23BBCB0u},
+    /* Distances, the ground's height and the map's border. */
+    {0xB91FC2,0x10,0xF02D4954u}, {0xBD7607,0x20,0x3286B4CAu},
+    {0xBAED80,0xD1,0x399755F7u}, {0x6B2930,0x56,0x8B1DD760u},
+    /* The tactical proxy, its line resource and batch, and the render tasks. */
+    {0x1308E30,0x2D9,0xAF79F7A2u}, {0x130AA30,0x1AB,0x00B144DDu},
+    {0x1305750,0xFD,0x3714CD2Bu}, {0x1308160,0x20E,0x2F8D8EC7u},
+    {0x588D00,0x40,0x2C7A2E40u}, {0x58D630,0x40,0xDE56FAF9u},
+    {0x1305390,0x34,0x9A6AB12Au}, {0x58E490,0x49,0x45A7C8F6u},
+    {0x1304F50,0x24,0x0A4313E8u}, {0x1304F80,0x40,0xE893B81Au}
+};
+
 /* Hooks for the cursor and the render task: for LoS, orders, artillery and the selection's unit states. */
 static void install_battlefield(void)
 {
-    static const wg_fingerprint guards[] = {
-        /* The cursor: shared input (raw world XYZ storage, empty-selection dispatch), the selected unit's feedback and its
-         * caller (world XYZ is the third argument). */
-        {0xBDE0D0,0x24D,0x70079FADu}, {0xBDFEF0,0x240,0x2C5CD5D0u},
-        {0xBE0787,0x19,0xC23BBCB0u},
-        /* Distances, the ground's height and the map's border. */
-        {0xB91FC2,0x10,0xF02D4954u}, {0xBD7607,0x20,0x3286B4CAu},
-        {0xBAED80,0xD1,0x399755F7u}, {0x6B2930,0x56,0x8B1DD760u},
-        /* The tactical proxy, its line resource and batch, and the render tasks. */
-        {0x1308E30,0x2D9,0xAF79F7A2u}, {0x130AA30,0x1AB,0x00B144DDu},
-        {0x1305750,0xFD,0x3714CD2Bu}, {0x1308160,0x20E,0x2F8D8EC7u},
-        {0x588D00,0x40,0x2C7A2E40u}, {0x58D630,0x40,0xDE56FAF9u},
-        {0x1305390,0x34,0x9A6AB12Au}, {0x58E490,0x49,0x45A7C8F6u},
-        {0x1304F50,0x24,0x0A4313E8u}, {0x1304F80,0x40,0xE893B81Au}
-    };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: battlefield drawing off (query/task helper fingerprint mismatch)\n"); patch_refuse(); return;
-    }
     if (g_clock_frequency <= 0) { log_s("dui: battlefield drawing off (timer unavailable)\n"); patch_refuse(); return; }
     static const u8 prologue[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
     hook(0xBDE0D0,prologue,5,(void *)hk_cursor_feedback,&orig_cursor_feedback);

@@ -19,19 +19,16 @@ static void THISCALL hk_panel_destroy(void *panel)
     orig_panel_destroy(panel);
 }
 
+static const wg_fingerprint g_unit_panel_guards[] = {
+    {0x11D6C50,0x8,0xF9334E19u}, /* the deleting destructor calls the body */
+    {0x11D60A0,0xA,0xB14F365Au}, /* the body */
+    {0x1A01210,0x4,0xC9C8ED77u}, /* vtable[0] = 0x11D6C50 */
+};
+
 static void install_unit_panel(void)
 {
-    static const u8 c_dtor[8] = {0x56, 0x8B, 0xF1, 0xE8, 0x48, 0xF4, 0xFF, 0xFF}; /* calls body */
-    static const u8 c_body[10] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF, 0x68, 0x30, 0x3C, 0x81, 0x01};
-    static const u8 c_vt0[4] = {0x50, 0x6C, 0x1D, 0x01};            /* panel vtable[0] = 0x11D6C50 */
-    g_panel_dtor_ok = 0;
-    if (!bytes_match(0x11D6C50, c_dtor, sizeof c_dtor) ||
-        !bytes_match(0x11D60A0, c_body, sizeof c_body) || !bytes_match(PANEL_VTABLE, c_vt0, 4)) {
-        log_s("dui: panel destructor hook disabled (expected WarGame3.exe build 131544)\n");
-        patch_refuse(); return;
-    }
-    hook(0x11D60A0,c_body,5,(void *)hk_panel_destroy,&orig_panel_destroy);
-    g_panel_dtor_ok = orig_panel_destroy != 0;
+    static const u8 b_body[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};    /* push ebp; mov ebp,esp; push -1 */
+    g_panel_dtor_ok = hook(0x11D60A0,b_body,5,(void *)hk_panel_destroy,&orig_panel_destroy);
 }
 
 #endif
