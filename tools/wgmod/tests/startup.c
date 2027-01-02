@@ -755,11 +755,11 @@ static void *THISCALL zn_mock(void *dico, void *out, u32 zone, int camp, int let
 
 static void zone_name_checks(void)
 {
-    fixture(); g_zone_names = -1;
-    patch_begin("names off"); install_zone_names(); assert(!g_patch_count && patch_commit());
+    fixture(); g_zone_names_fixed = 0;
+    assert(!module_install(WF_ZONE_NAMES) && !g_patch_count);
     for (int camp = 0; camp < 2; camp++) {
-        fixture(); g_zone_names = camp;
-        patch_begin("names"); install_zone_names(); assert(g_patch_count == 1 && patch_commit());
+        fixture(); g_zone_names = camp; g_zone_names_fixed = 1;
+        assert(module_install(WF_ZONE_NAMES));
         u32 target = ZN_CALL+5+*(u32 *)(ZN_CALL+1);
         assert(target == (u32)zn_name);
         assert(!mprotect((void *)(0xCBBA30&~4095u),4096,PROT_READ|PROT_WRITE|PROT_EXEC));
@@ -767,12 +767,14 @@ static void zone_name_checks(void)
         *(u32 *)(0xCBBA30+1) = (u32)zn_mock-0xCBBA30-5;
         int out;
         assert(((zn_name_fn)target)((void *)1,&out,3,!camp,-1) == &out && zn_camp == camp);
+        feature_disable(WF_ZONE_NAMES);     /* the game's own choice again */
+        assert(((zn_name_fn)target)((void *)1,&out,3,!camp,-1) == &out && zn_camp == !camp);
     }
     fixture();
     assert(!mprotect((void *)(0xCBBA30&~4095u),4096,PROT_READ|PROT_WRITE));
     *(u8 *)0xCBBA30 ^= 1;
-    patch_begin("names dependency"); install_zone_names(); assert(!g_patch_count && patch_commit());
-    g_zone_names = -1;
+    g_zone_names_fixed = 1;
+    assert(!module_install(WF_ZONE_NAMES) && !g_zone_names_fixed && !g_patch_count);
     fixture();
     puts("objective names: off by default, either camp forced, dependency rejection passes");
 }
@@ -1807,7 +1809,7 @@ static void patch_list(void)
         {"income off",&g_income_decimals,0,0}, {"airport off",&g_countdown,0,0},
         {"weapon icons off",&g_weapon_icons,0,0}, {"los off",&g_los_overlay,0,0}, {"orders off",&g_orders,0,0},
         {"artillery off",&g_artillery,0,0}, {"panel off",&g_panel_redraw,0,0}, {"minimap off",&g_minimap_compass,0,0},
-        {"objective names off",&g_zone_names,-1,0}, {"rail off",&g_rail_redraw,0,0},
+        {"objective names off",&g_zone_names_fixed,0,0}, {"rail off",&g_rail_redraw,0,0},
         {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
         {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
         {"events broken",0,0,0xBFEDE0},
@@ -1823,7 +1825,7 @@ static void patch_list(void)
             g_income_decimals = g_countdown = g_weapon_icons = g_los_overlay = g_orders = g_artillery = 1;
             g_panel_redraw = g_minimap_compass = g_rail_redraw = g_rail_timer = g_events_enabled = 1;
             g_label_redesign = g_selection = 1;
-            g_zone_names = 0;
+            g_zone_names = 0; g_zone_names_fixed = 1;
             if (runs[i].flag) *runs[i].flag = runs[i].off;
             if (runs[i].broken) {
                 void *page = (void *)(runs[i].broken&~4095u);
@@ -1856,7 +1858,7 @@ static void module_checks(void)
     assert(child >= 0);
     if (!child) {
         modules_config("dui.ini");
-        assert(g_st_count == 62 && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names == 0 && !g_weapon_icons);
+        assert(g_st_count == 62 && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names_fixed && !g_zone_names && !g_weapon_icons);
         for (u32 i = 1; i < WF_COUNT; i++) {
             assert(g_modules[i] && g_feature_name[i][0] && !(g_modules[i]->needs >> i));
             assert(!g_modules[i]->needs || g_modules[i]->on || g_modules[i]->disable);
