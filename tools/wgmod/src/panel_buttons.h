@@ -35,7 +35,7 @@ typedef void(THISCALL *fn_wb_input)(void *w, void *in, u8 *event);
 #define WbLayout        ((fn_void)0x010C4250) /* Layout(w): parent first if dirty, own rect, children; sets +0x26 bit 3 */
 #define WbAfterInput    ((fn_void)0x010C4300) /* after a child's input: visibility change bookkeeping */
 #define WbFlushDeferred ((fn_void)0x010C0B00) /* end of a container's input: deferred child list changes */
-#define WbChildrenInput ((fn_wb_input)0x010C5290)
+static fn_wb_input WbChildrenInput = (fn_wb_input)0x010C5290;
 #define WbEnable        ((fn_void_int)0x01169360)
 #define WbEnemyLock     ((fn_void_int)0x011F6F40)
 #define WbSetChecked    ButtonSetOn
@@ -43,7 +43,7 @@ typedef void(THISCALL *fn_wb_input)(void *w, void *in, u8 *event);
 #endif
 typedef void(THISCALL *fn_wb_action)(void *listener, void *button, int active);
 
-static void patch_u32(u32 at, u32 value);
+static int hook_slot_replace(u32 at, u32 native, void *to, void *next);
 
 /* The buttons placed on the last drawn frame, for the input hook. */
 typedef struct { u8 *w; u32 vt; float r[4]; } wb_spot;
@@ -376,17 +376,17 @@ static void install_panel_input(void)
     static const u8 c_action[15] = {0x56,0x8B,0xF1,0x80,0x7E,0x54,0x00,0x74,0x57,0x80,0x7E,0x4E,0x00,0x74,0x51};
     static const u8 c_active[18] = {0x33,0xC0,0x38,0x86,0x88,0x00,0x00,0x00,0x0F,0x94,0xC0,0x50,0x8D,0x46,0x90,0x50,0xFF,0x12};
     static const u8 c_checked[10] = {0x8A,0x44,0x24,0x04,0x88,0x81,0xF8,0x00,0x00,0x00};
-    if (*(const u32 *)(PANEL_VTABLE + 12) != 0x010C5290 || !bytes_match(0x10C5290, c_children, 10) ||
+    if (original_u32(PANEL_VTABLE + 12) != 0x010C5290 || !bytes_match(0x10C5290, c_children, 10) ||
         !bytes_match(0x10C4300, c_after, 9) || !bytes_match(0x10C0B00, c_flush, 10) ||
-        !bytes_match(0x1169D00, c_button, 9) || *(const u32 *)(WB_VT_TOGGLE + 12) != 0x01169D00 ||
-        *(const u32 *)(WB_VT_INFO + 12) != 0x01169D00 || *(const u32 *)(WB_VT_TRANSPORT + 12) != 0x01169D00 ||
-        *(const u32 *)(WB_VT_TOGGLE + 0x40) != 0x01169360 || !bytes_match(0xE69DC0, c_blocked, 8) ||
+        !bytes_match(0x1169D00, c_button, 9) || original_u32(WB_VT_TOGGLE + 12) != 0x01169D00 ||
+        original_u32(WB_VT_INFO + 12) != 0x01169D00 || original_u32(WB_VT_TRANSPORT + 12) != 0x01169D00 ||
+        original_u32(WB_VT_TOGGLE + 0x40) != 0x01169360 || !bytes_match(0xE69DC0, c_blocked, 8) ||
         !bytes_match(0x11F6F40, c_lock, 10) || !bytes_match(0x11DCF00, c_action, 15) ||
         !bytes_match(0x11F5134, c_active, 18) || !bytes_match(0x118C960, c_checked, 10)) {
         log_s("dui: panel clicks disabled (expected WarGame3.exe build 131544)\n");
         return;
     }
-    patch_u32(PANEL_VTABLE + 12, (u32)hk_panel_input);
+    hook_slot_replace(PANEL_VTABLE + 12, 0x010C5290, (void *)hk_panel_input, &WbChildrenInput);
     g_wb_actions_enabled = 1;
     log_s("dui: panel clicks v2: weapon/supply cells use root input and native actions\n");
 }

@@ -96,9 +96,9 @@ static void install_los_render_task(void)
     g_los_task_vtable[0] = 0x1305390;
     g_los_task_vtable[1] = 0x51BC20;
     g_los_task_vtable[2] = (u32)los_overlay_task_render;
-    orig_los_proxy_destroy = (fn_los_proxy_destroy)hook(0x1305750,destroy,5,(void *)hk_los_proxy_destroy);
+    hook(0x1305750,destroy,5,(void *)hk_los_proxy_destroy,&orig_los_proxy_destroy);
     if (!orig_los_proxy_destroy) { g_los_overlay = 0; return; }
-    orig_los_proxy_update = (fn_los_proxy_update)hook(0x130AA30,update,6,(void *)hk_los_proxy_update);
+    hook(0x130AA30,update,6,(void *)hk_los_proxy_update,&orig_los_proxy_update);
     if (!orig_los_proxy_update) { g_los_overlay = 0; return; }
     log_s("dui: independent LOS rendering enabled\n");
 }

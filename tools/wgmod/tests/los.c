@@ -65,8 +65,7 @@ static u32 WINAPI WaitForSingleObject(HANDLE h,u32 ms) { (void)ms; while (sem_wa
 static void WINAPI GetSystemInfo(void *out) { ((u32 *)out)[5] = 16; }
 static HANDLE WINAPI GetModuleHandleA(const char *s) { (void)s; return 0; }
 static void *WINAPI GetProcAddress(HANDLE h,const char *s) { (void)h; (void)s; return 0; }
-static void *hook(u32 at,const u8 *expect,u32 n,void *to) { (void)at; (void)expect; (void)n; (void)to; return 0; }
-static void patch_bytes(u32 at,const u8 *bytes,u32 n) { (void)at; (void)bytes; (void)n; }
+#include "patch-stub.h"
 typedef struct { u32 at, n, hash; } wg_fingerprint;
 static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (void)n; return 0; }
 static int g_los_overlay;

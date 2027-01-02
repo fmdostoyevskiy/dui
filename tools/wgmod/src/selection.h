@@ -750,6 +750,10 @@ static void sl_draw_panel(void)
 
 static void sl_tab_poll(void);
 
+/* What the four places had before. The two draws repeat the game's own step by step, so they never call theirs. */
+static fn_panel_draw orig_sl_left_draw, orig_sl_holder_draw;
+static rh_input_fn orig_sl_left_input = (rh_input_fn)SL_LEFT_INPUT, orig_sl_holder_input = SL_CONTAINER_INPUT;
+
 /* The game's draw of the block (0x11D0A30) step by step, ours between them; the native calls stay out of the guards. */
 static void THISCALL sl_left_draw(void *l, void *ctx)
 {
@@ -812,7 +816,7 @@ static void THISCALL sl_holder_draw(void *holder, void *ctx)
 static void THISCALL sl_holder_input(void *holder, void *input, u8 *event)
 {
     if (holder == g_sl_strip_off && *(void **)((u8 *)holder+SL_H_STRIP) && !WG_FEATURE_OFF(WF_SELECTION)) return;
-    SL_CONTAINER_INPUT(holder,input,event);
+    orig_sl_holder_input(holder,input,event);
 }
 
 /* ---- UI thread: clicks and Tab ---- */
@@ -899,7 +903,7 @@ static void sl_input_ours(u8 *l, u8 *event)
 static void THISCALL sl_left_input(void *l, void *input, u8 *event)
 {
     if (!g_selection || WG_FEATURE_OFF(WF_SELECTION) || !g_sl_active || l != g_sl_left) {
-        ((rh_input_fn)SL_LEFT_INPUT)(l,input,event); return; }
+        orig_sl_left_input(l,input,event); return; }
     SL_CONTAINER_INPUT(l,input,event);
     g_sl_todo.airport = 0; g_sl_todo.groups = g_sl_todo.select = 0;
     WG_GUARD(WF_SELECTION) { sl_input_ours(l,event); }
@@ -1017,11 +1021,11 @@ static void install_selection(void)
     }
     if (!g_pi_size) install_panel_textures();
     if (!orig_wpn_label && !install_label_turrets()) log_s("dui: selection panel: no unit states (label hooks unavailable)\n");
-    patch_u32(SL_LEFT_VT+8,(u32)sl_left_draw);
-    patch_u32(SL_LEFT_VT+12,(u32)sl_left_input);
-    patch_u32(SL_HOLDER_VT+8,(u32)sl_holder_draw);
-    patch_u32(SL_HOLDER_VT+12,(u32)sl_holder_input);
-    orig_sl_key = (sl_key_fn)hook(SL_TAB_KEY,b_key,7,(void *)sl_key_event);
+    hook_slot_replace(SL_LEFT_VT+8,0x11D0A30,(void *)sl_left_draw,&orig_sl_left_draw);
+    hook_slot_replace(SL_LEFT_VT+12,SL_LEFT_INPUT,(void *)sl_left_input,&orig_sl_left_input);
+    hook_slot_replace(SL_HOLDER_VT+8,0x11F9E90,(void *)sl_holder_draw,&orig_sl_holder_draw);
+    hook_slot_replace(SL_HOLDER_VT+12,0x10C5290,(void *)sl_holder_input,&orig_sl_holder_input);
+    hook_replace(SL_TAB_KEY,b_key,7,(void *)sl_key_event,&orig_sl_key);
     if (g_los_overlay) g_od_also = sl_order_hook;
     else log_s("dui: selection panel: no movement states ([los] is off)\n");
     log_s("dui: selection panel on\n");

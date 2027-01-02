@@ -224,6 +224,7 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
 - panel: 011E3EE0 hook 8 -> hk_panel_draw
 - panel: 01A0121C slot -> hk_panel_input
++ selection: 00DAF8F0 hook 10 -> hk_wpn_publish
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == rail broken
 - rail/events: 01A024E4 slot -> rh_input_main

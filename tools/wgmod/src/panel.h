@@ -513,7 +513,7 @@ static void install_panel_redraw(void)
     }
 #endif
     QueryPerformanceFrequency(&g_pd_freq);
-    orig_panel_draw = (fn_panel_draw)hook(PANEL_DRAW, b_draw, 8, (void *)hk_panel_draw);
+    hook_replace(PANEL_DRAW, b_draw, 8, (void *)hk_panel_draw, &orig_panel_draw);
     if (orig_panel_draw) {
         install_panel_textures();
         log_s(g_panel_batch ? "dui: panel redraw enabled (batched)\n"

@@ -13,7 +13,7 @@
 #define PM_WCOMPS 0x124
 #define PM_NWCOMPS 0x128
 #define PANEL_VTABLE 0x01A01210
-static void patch_u32(u32 at, u32 value) { (void)at; (void)value; }
+#include "patch-stub.h"
 static u32 input_tick = 1000;
 static u32 GetTickCount(void) { return input_tick; }
 static int enabled, locked, pressed, toggles, layouts, after_input, deferred, fallback;

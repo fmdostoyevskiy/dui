@@ -554,7 +554,7 @@ static int install_panel_model(void)
     if (orig_wpn_publish) return 1;
     if (!bytes_match(0xDAF8F0, b_pub, 10) || !bytes_match(0xDAF8FA, c_pub, 3) ||
         !bytes_match(0xA64240, c_bwr, 7) || !bytes_match(0xBB04D0, c_clk, 6) || !bytes_match(0xAAEDF0, c_tick, 9) ||
-        *(const u32 *)0x019BF3DC != 0xDB1F40 || *(const u32 *)(0x019BF87C + 0x20) != 0xA64240 ||
+        original_u32(0x019BF3DC) != 0xDB1F40 || original_u32(0x019BF87C + 0x20) != 0xA64240 ||
         !bytes_match(0x11E0121, c_ids, 6) || !bytes_match(0x11E0090, c_cnt, 7) ||
         !bytes_match(0xB12880, c_kdmg, 8) || !bytes_match(0xB15200, c_kxp, 8) || !bytes_match(0xB165D0, c_khp, 11) ||
         !bytes_match(0xB1F740, c_kwpn, 11) || !bytes_match(0xB15CF0, c_kfuel, 11) ||
@@ -585,7 +585,7 @@ static int install_panel_model(void)
         log_s("dui: panel data disabled (expected WarGame3.exe build 131544)\n");
         return 0;
     }
-    orig_wpn_publish = (fn_void)hook(0xDAF8F0, b_pub, 10, (void *)hk_wpn_publish);
+    hook(0xDAF8F0, b_pub, 10, (void *)hk_wpn_publish, &orig_wpn_publish);
     if (!orig_wpn_publish) { log_s("dui: panel data: sim hook failed\n"); return 0; }
     return 1;
 }

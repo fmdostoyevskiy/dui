@@ -498,7 +498,7 @@ in dependency order and owns feature installation and rollback. Shared infrastru
 | `config.h` | INI defaults, loading and validation |
 | `loader.c` | The `version.dll` loader: old-install check, loads `dui.dll` (a separate translation unit) |
 | `version_proxy.h` | Forwarded system `version.dll` exports, used by the loader |
-| `patch.h` | Image validation, shared fingerprint checks and atomic patch transactions |
+| `patch.h` | Image validation, shared fingerprint checks, atomic patch transactions and the hook registry: several features may hook one function or vtable slot |
 | `game_api.h` | Shared game calling conventions, UI lookup and drawing primitives |
 | `util.h` / `text.h` | Small helpers with no game or Windows calls; the bounded text builder for log lines and captions |
 | `record_table.h` | Values the sim thread copies out for the UI, found by object or by bridge buffer |

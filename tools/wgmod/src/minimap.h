@@ -75,6 +75,6 @@ static void install_minimap(void)
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: minimap compass disabled (build/layout fingerprint mismatch)\n"); return;
     }
-    patch_u32(MM_VT+8,(u32)mm_draw_minimap);
+    hook_slot(MM_VT+8,0x120DF10,(void *)mm_draw_minimap,&mm_native_draw);
     log_s("dui: minimap compass enabled (N/E/S/W)\n");
 }

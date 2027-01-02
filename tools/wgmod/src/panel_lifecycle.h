@@ -29,7 +29,7 @@ static void install_panel_dtor(void)
         log_s("dui: panel destructor hook disabled (expected WarGame3.exe build 131544)\n");
         return;
     }
-    orig_panel_destroy = (fn_void)hook(0x11D60A0,c_body,5,(void *)hk_panel_destroy);
+    hook(0x11D60A0,c_body,5,(void *)hk_panel_destroy,&orig_panel_destroy);
     g_panel_dtor_ok = orig_panel_destroy != 0;
 }
 

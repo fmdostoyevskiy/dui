@@ -31,6 +31,7 @@ static const es_sound *g_events_pending_sound[EQ_KINDS];
 #define EVENTS_MARGIN 0x2026358u
 #define EVENTS_PHASE_SLOT 0x19FF310u
 #define EVENTS_PHASE_UPDATE 0x11BC990u
+static fn_void events_phase_original = (fn_void)EVENTS_PHASE_UPDATE;
 static void events_config(const char *path)
 {
     g_events_enabled = GetPrivateProfileIntA("events","enabled",1,path) != 0;
@@ -739,7 +740,7 @@ static void THISCALL events_phase(void *module)
 {
     u32 before = 0;
     WG_GUARD(WF_EVENTS) { if (readable(module,0x1C)) before = *(u32 *)((u8 *)module+0x14); }
-    ((fn_void)EVENTS_PHASE_UPDATE)(module);
+    events_phase_original(module);
     WG_GUARD(WF_EVENTS) { events_phase_run(module,before); }
 }
 /* TWorld.apply_fin_de_partie, the end of the match on every client. */
@@ -854,8 +855,7 @@ static int install_events(void)
     }
     /* Allocate trampoline storage BEFORE mutating anything. All hook prefixes below are
      * whole position-independent instructions, including the unusual aligned flare prologue. */
-    if (!g_tramp_mem) g_tramp_mem = VirtualAlloc(0,4096,0x3000,0x40);
-    if (!g_tramp_mem || g_tramp_used+12*32 > 4096) return 0;
+    if (!hook_room(12)) return 0;
     static const u8 popup[] = {0x83,0xEC,0x08,0x56,0x57};
     static const u8 callback[] = {0x55,0x8B,0xEC,0x6A,0xFF};
     static const u8 batch[] = {0x55,0x8D,0x6C,0x24,0x9C};
@@ -864,21 +864,21 @@ static int install_events(void)
     static const u8 position[] = {0x56,0x8B,0x71,0x44,0x85,0xF6};
     static const u8 space[] = {0x83,0xEC,0x38,0xA1,0x18,0x17,0xDD,0x01};
     static const u8 end[] = {0x56,0x8B,0x35,0x80,0xBD,0x03,0x02};
-    events_popup_original = hook(0xBFC930,popup,sizeof popup,events_popup);
-    events_damage_original = hook(0xA95120,callback,sizeof callback,events_damage);
-    events_death_original = hook(0xA951A0,callback,sizeof callback,events_death);
-    events_objective_original = hook(0xBFEDE0,callback,sizeof callback,events_objective);
-    events_batch_original = hook(0xC95040,batch,sizeof batch,events_batch);
+    hook(0xBFC930,popup,sizeof popup,events_popup,&events_popup_original);
+    hook_replace(0xA95120,callback,sizeof callback,events_damage,&events_damage_original);
+    hook(0xA951A0,callback,sizeof callback,events_death,&events_death_original);
+    hook(0xBFEDE0,callback,sizeof callback,events_objective,&events_objective_original);
+    hook(0xC95040,batch,sizeof batch,events_batch,&events_batch_original);
     patch_call(0xC3EBBE,events_capture); patch_call(0xC3EBEF,events_capture);
     patch_call(EVENTS_EVALUATE_CALL,events_contest);
-    events_flare_original = hook(0xAA6650,flare,sizeof flare,events_flare);
-    events_hint_original = hook(0xAD4C30,callback,sizeof callback,events_hint);
-    events_end_original = hook(0xBAE920,end,sizeof end,events_end);
-    events_screen_original = hook(0xBB6980,callback,sizeof callback,events_screen);
-    patch_u32(EVENTS_PHASE_SLOT,(u32)events_phase);
-    events_key_original = hook(0xA953F0,sound,sizeof sound,events_silent_key);
-    events_no_position_original = hook(0xBAE530,position,sizeof position,events_no_position);
-    events_space_original = hook(0x99E5B0,space,sizeof space,events_space);
+    hook(0xAA6650,flare,sizeof flare,events_flare,&events_flare_original);
+    hook(0xAD4C30,callback,sizeof callback,events_hint,&events_hint_original);
+    hook(0xBAE920,end,sizeof end,events_end,&events_end_original);
+    hook(0xBB6980,callback,sizeof callback,events_screen,&events_screen_original);
+    hook_slot(EVENTS_PHASE_SLOT,EVENTS_PHASE_UPDATE,(void *)events_phase,&events_phase_original);
+    hook_replace(0xA953F0,sound,sizeof sound,events_silent_key,&events_key_original);
+    hook_replace(0xBAE530,position,sizeof position,events_no_position,&events_no_position_original);
+    hook_replace(0x99E5B0,space,sizeof space,events_space,&events_space_original);
     /* The native minimap warnings, removal trails and own-loss effect stay; its Space enqueue is silenced
      * above. Event-specific sound and HQ requests are dropped here. */
     patch_call(0xAA68A0,events_silent_flare);

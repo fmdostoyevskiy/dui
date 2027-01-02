@@ -53,8 +53,6 @@ static int MultiByteToWideChar(u32 page, u32 flags, const char *text, int n, uns
 }
 static void *LoadLibraryA(const char *);
 static void *GetProcAddress(void *, const char *);
-static u8 *g_tramp_mem;
-static u32 g_tramp_used;
 static void *VirtualAlloc(void *p, u32 n, u32 a, u32 b) { (void)p; (void)a; (void)b; return malloc(n); }
 static int VirtualProtect(void *p, u32 n, u32 a, u32 *old) { (void)p; (void)n; (void)a; *old = 0x40; return 1; }
 static void *GetCurrentProcess(void) { return 0; }
@@ -66,7 +64,10 @@ static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (vo
 static void patch_bytes(u32 at, const u8 *v, u32 n) { memcpy((void *)at,v,n); }
 static void patch_u32(u32 at, u32 v) { *(u32 *)at = v; }
 static void patch_call(u32 at, void *to) { patch_u32(at+1,(u32)to-at-5); }
-static void *hook(u32 at, const u8 *b, u32 n, void *to) { (void)at; (void)b; (void)n; return to; }
+static int hook(u32 at, const u8 *b, u32 n, void *to, void *next) { (void)at; (void)b; (void)n; memcpy(next,&to,4); return 1; }
+static int hook_replace(u32 at, const u8 *b, u32 n, void *to, void *next) { return hook(at,b,n,to,next); }
+static int hook_slot(u32 at, u32 native, void *to, void *next) { memcpy((void *)at,&to,4); memcpy(next,&native,4); return 1; }
+static int hook_room(u32 n) { (void)n; return 1; }
 static int config_mode;
 static const char *sound_values[EQ_KINDS], *red_values[EQ_KINDS];
 static struct { const char *section, *key, *value; } objective_values[256];

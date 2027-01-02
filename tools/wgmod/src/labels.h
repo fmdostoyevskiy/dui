@@ -67,6 +67,8 @@ static u8 *g_lp_plate_k;       /* the last plate drawn: its K and rectangle */
 static float g_lp_plate[4];
 
 typedef void(THISCALL *fn_plate_draw)(void *k, void *ctx, const float *rect);
+static fn_void orig_label_update = (fn_void)LP_LABEL_UPDATE;
+static fn_panel_draw orig_unit_icon_draw = (fn_panel_draw)LP_ICON_DRAW;
 /* With the redesign on, vanilla's plate, the morale ring, stripes and tiles all use the snapped rectangle
  * (lr_plate_snap), so the ring stays flush with the plate edge it covers. The label's children keep their own
  * positions. */
@@ -109,13 +111,13 @@ static void lp_update_map(void *l)
 }
 static void THISCALL lp_update(void *l)
 {
-    ((fn_void)LP_LABEL_UPDATE)(l);
+    orig_label_update(l);
     WG_GUARD(WF_LABELS) { lp_update_map(l); }
 }
 
 static void THISCALL lp_icon_draw(void *icon, void *ctx)
 {
-    ((fn_panel_draw)LP_ICON_DRAW)(icon, ctx);
+    orig_unit_icon_draw(icon, ctx);
     if (g_label_redesign && ctx) { WG_GUARD(WF_LABELS) { lr_icon(icon, ctx); } }
 }
 
@@ -228,6 +230,10 @@ static void THISCALL lp_icon_draw(void *icon, void *ctx)
 typedef int(THISCALL *lr_fn_int)(void *);
 typedef void(THISCALL *lr_fn_2)(void *, void *);
 typedef void *(THISCALL *lr_fn_dtor)(void *, int);
+static lr_fn_dtor orig_label_dtor = (lr_fn_dtor)LR_LABEL_DTOR;
+static fn_panel_draw orig_feedback_draw = (fn_panel_draw)LR_FEEDBACK_DRAW, orig_aim_draw = (fn_panel_draw)LR_AIM_DRAW,
+                     orig_crits_draw = (fn_panel_draw)LR_CRITS_DRAW, orig_text_draw = (fn_panel_draw)LR_TEXT_DRAW,
+                     orig_criticon_draw = (fn_panel_draw)LR_CRITICON_DRAW;
 
 static volatile float g_lr_rate = 1;   /* sim seconds per real second (stun timer) */
 static u32 g_lr_fail;
@@ -307,7 +313,7 @@ static void lr_label_forget(void *l)
 static void *THISCALL lr_label_dtor(void *l, int flags)
 {
     WG_GUARD(WF_LABELS) { lr_label_forget(l); }
-    return ((lr_fn_dtor)LR_LABEL_DTOR)(l, flags);
+    return orig_label_dtor(l, flags);
 }
 
 static int lr_begin(u8 *k, void *ctx, pdraw *d)
@@ -849,7 +855,7 @@ static void THISCALL lr_feedback_draw(void *f, void *ctx)
         g_lr_fb.ready = 0; g_lr_fb.m = 0;
         WG_GUARD(WF_LABELS) { lr_feedback_before(f); }
         if (g_lr_fb.ready) {
-            if (g_lr_fb.m) { ((fn_panel_draw)LR_FEEDBACK_DRAW)(f, ctx); lr_feedback_restore(f); }
+            if (g_lr_fb.m) { orig_feedback_draw(f, ctx); lr_feedback_restore(f); }
             WG_GUARD(WF_LABELS) { lr_feedback_tiles(f, ctx); }
             return;
         }
@@ -857,7 +863,7 @@ static void THISCALL lr_feedback_draw(void *f, void *ctx)
     }
     /* Off, an unknown label, or the redesign faulted: vanilla's squares. Their widgets may be the kept subset's. */
     if (*(u32 *)((u8 *)f + LR_FB_NCACHE) != *(u32 *)((u8 *)f + LR_FB_COUNT)) ((u8 *)f)[LR_FB_DIRTY] = 1;
-    ((fn_panel_draw)LR_FEEDBACK_DRAW)(f, ctx);
+    orig_feedback_draw(f, ctx);
 }
 
 /* ---- lock-on tile (from the unit icon's draw) ---- */
@@ -966,7 +972,7 @@ static void lr_icon(u8 *icon, void *ctx)
 
 static void THISCALL lr_aim_draw(void *a, void *ctx)
 {
-    if (!g_label_redesign) ((fn_panel_draw)LR_AIM_DRAW)(a, ctx);
+    if (!g_label_redesign) orig_aim_draw(a, ctx);
 }
 
 /* ---- crit line ---- */
@@ -1064,7 +1070,7 @@ static void lr_line_draw(pdraw *d, const float *r, float u, float px, char text[
 /* The crit list itself draws nothing: the plate wrapper draws the line, crits or not. */
 static void THISCALL lr_crits_draw(void *list, void *ctx)
 {
-    if (!g_label_redesign) ((fn_panel_draw)LR_CRITS_DRAW)(list, ctx);
+    if (!g_label_redesign) orig_crits_draw(list, ctx);
 }
 
 /* ---- status slot: STUNNED / ROUT / STUNROUT / evacuation ---- */
@@ -1095,7 +1101,7 @@ static void THISCALL lr_text_draw(void *t, void *ctx)
         WG_GUARD(WF_LABELS) { lr_text_hide(t, kind, &hidden); }
         if (hidden) return;
     }
-    ((fn_panel_draw)LR_TEXT_DRAW)(t, ctx);
+    orig_text_draw(t, ctx);
 }
 
 /* Merged labels show stun / rout as an icon above the plate (TCriticalIcon kind 0xC, [K+0xF4]); the stun stripes
@@ -1103,7 +1109,7 @@ static void THISCALL lr_text_draw(void *t, void *ctx)
 static void THISCALL lr_criticon_draw(void *c, void *ctx)
 {
     if (g_label_redesign && *(u32 *)((u8 *)c + LR_CRITICON_KIND) == LR_CRITICON_STUN) { g_lr_n[LR_STATUS_HIDDEN]++; return; }
-    ((fn_panel_draw)LR_CRITICON_DRAW)(c, ctx);
+    orig_criticon_draw(c, ctx);
 }
 
 /* ---- install ---- */
@@ -1149,7 +1155,7 @@ static int lr_checks(void)
     if (!bytes_match(LR_TEXT_MEASURE, c_tsize, 27) || !bytes_match(LR_STYLE_SIZE, c_ssize, 23)) return 0;
     if (!bytes_match(0x11B2124, c_icon2, 6) || !bytes_match(0x11ADDA9, c_cikind, 3) ||
         !bytes_match(0x11B22DC, c_cistun, 2) || !bytes_match(0x11B2307, c_ciset, 6) ||
-        !bytes_match(0x11BAE0C, c_cishow, 6) || *(u32 *)(LR_CRITICON_VT + 8) != LR_CRITICON_DRAW)
+        !bytes_match(0x11BAE0C, c_cishow, 6) || original_u32(LR_CRITICON_VT + 8) != LR_CRITICON_DRAW)
         return 0;
     if (!bytes_match(0x9B4E7B, c_evac, 6) || !bytes_match(0x11B1D8F, c_slot, 6) || !bytes_match(0x11B1D64, c_slotk, 2) ||
         !bytes_match(0x11BB183, c_evslot, 6) || !bytes_match(0x11BB1B6, c_evkind, 10) ||
@@ -1166,9 +1172,9 @@ static int lr_checks(void)
         !bytes_match(0xBFE087, c_unit, 56) || !bytes_match(0xBFE161, c_ustun, 13) ||
         !bytes_match(0xC01993, c_lrec, 8) || !bytes_match(0x11BE80E, c_xroot, 6))
         return 0;
-    if (*(u32 *)LP_LABEL_VT != LR_LABEL_DTOR || *(u32 *)(LR_FEEDBACK_VT + 8) != LR_FEEDBACK_DRAW ||
-        *(u32 *)(LR_AIM_VT + 8) != LR_AIM_DRAW || *(u32 *)(LR_CRITS_VT + 8) != LR_CRITS_DRAW ||
-        *(u32 *)(LR_TEXT_VT + 8) != LR_TEXT_DRAW)
+    if (original_u32(LP_LABEL_VT) != LR_LABEL_DTOR || original_u32(LR_FEEDBACK_VT + 8) != LR_FEEDBACK_DRAW ||
+        original_u32(LR_AIM_VT + 8) != LR_AIM_DRAW || original_u32(LR_CRITS_VT + 8) != LR_CRITS_DRAW ||
+        original_u32(LR_TEXT_VT + 8) != LR_TEXT_DRAW)
         return 0;
     for (u32 j = 1; j < 16; j++) if (*(u32 *)lr_crit_vt[j] != lr_crit_vt0[j]) return 0;
     return 1;
@@ -1194,8 +1200,8 @@ static int install_label_turrets(void)
     if (bytes_match(0xBFDF5F, c_wtur, 6) && bytes_match(0x5BA420, c_wui, 7) && bytes_match(0xD8FD3E, c_tpub, 18) &&
         bytes_match(0xD891F1, c_ttgt, 7) && bytes_match(0xD8DD5D, c_taim, 18) && bytes_match(0xD8FD62, c_twpn, 16) &&
         bytes_match(0xD8FD75, (const u8 *)"\x83\xC1\x70", 3) && bytes_match(0xCD75DA, c_wlast, 5)) {
-        orig_wpn_unit = (lr_fn_wunit)hook(LR_WPN_UNIT, h_wunit, 7, (void *)lr_wpn_unit);
-        if (orig_wpn_unit) orig_wpn_label = (lr_fn_2)hook(LR_WPN_LABEL, h_wlbl, 6, (void *)lr_wpn_label);
+        hook(LR_WPN_UNIT, h_wunit, 7, (void *)lr_wpn_unit, &orig_wpn_unit);
+        if (orig_wpn_unit) hook(LR_WPN_LABEL, h_wlbl, 6, (void *)lr_wpn_label, &orig_wpn_label);
     }
     return orig_wpn_label != 0;
 }
@@ -1225,7 +1231,7 @@ static void install_labels(void)
         !bytes_match(0x9B4E5C, c_crits, 6) || !bytes_match(0x11CC29B, c_critsz, 6) ||
         !bytes_match(LP_PLATE_CALL1, c_call1, 5) || !bytes_match(LP_PLATE_CALL2, c_call2, 5) ||
         !bytes_match(LP_PLATE_DRAW, c_plate, 7) ||
-        *(u32 *)(LP_ICON_VT + 8) != LP_ICON_DRAW || *(u32 *)(LP_LABEL_VT + 0x14) != LP_LABEL_UPDATE) {
+        original_u32(LP_ICON_VT + 8) != LP_ICON_DRAW || original_u32(LP_LABEL_VT + 0x14) != LP_LABEL_UPDATE) {
         log_s("dui: label redesign disabled (expected WarGame3.exe build 131544)\n");
         g_label_redesign = 0;
         return;
@@ -1243,32 +1249,32 @@ static void install_labels(void)
     /* Shared plumbing: the plate draw also maps each label's elements (lr_scan), which the tiles and crit line use. */
     patch_call(LP_PLATE_CALL1, (void *)lp_plate_draw);
     patch_call(LP_PLATE_CALL2, (void *)lp_plate_draw);
-    patch_u32(LP_LABEL_VT + 0x14, (u32)lp_update);
-    patch_u32(LP_LABEL_VT, (u32)lr_label_dtor);
-    if (g_label_tiles) patch_u32(LR_FEEDBACK_VT + 8, (u32)lr_feedback_draw);
+    hook_slot(LP_LABEL_VT + 0x14, LP_LABEL_UPDATE, (void *)lp_update, &orig_label_update);
+    hook_slot(LP_LABEL_VT, LR_LABEL_DTOR, (void *)lr_label_dtor, &orig_label_dtor);
+    if (g_label_tiles) hook_slot_replace(LR_FEEDBACK_VT + 8, LR_FEEDBACK_DRAW, (void *)lr_feedback_draw, &orig_feedback_draw);
     if (g_label_lock_tile) {
-        patch_u32(LP_ICON_VT + 8, (u32)lp_icon_draw);
-        patch_u32(LR_AIM_VT + 8, (u32)lr_aim_draw);
+        hook_slot(LP_ICON_VT + 8, LP_ICON_DRAW, (void *)lp_icon_draw, &orig_unit_icon_draw);
+        hook_slot_replace(LR_AIM_VT + 8, LR_AIM_DRAW, (void *)lr_aim_draw, &orig_aim_draw);
         install_label_turrets();
         log_s(orig_wpn_label ? "dui: label redesign: lock tile from the turret on\n"
                              : "dui: label redesign: lock tile from the turret off (game aim, shots from ammo only)\n");
     }
     if (g_label_crit_line) {
-        patch_u32(LR_CRITS_VT + 8, (u32)lr_crits_draw);
-        patch_u32(LR_TEXT_VT + 8, (u32)lr_text_draw);   /* the status slot's text moves to the line */
+        hook_slot_replace(LR_CRITS_VT + 8, LR_CRITS_DRAW, (void *)lr_crits_draw, &orig_crits_draw);
+        hook_slot_replace(LR_TEXT_VT + 8, LR_TEXT_DRAW, (void *)lr_text_draw, &orig_text_draw);   /* the status slot's text moves to the line */
         static const u8 h_crit[5] = {0x83, 0xEC, 0x34, 0x53, 0x55};         /* sub esp,0x34; push ebx; push ebp */
-        orig_crit_build = (lr_fn_2)hook(LR_CRIT_BUILD, h_crit, 5, (void *)lr_crit_build);
+        hook(LR_CRIT_BUILD, h_crit, 5, (void *)lr_crit_build, &orig_crit_build);
         log_s(orig_crit_build ? "dui: label redesign: crit words on\n" : "dui: label redesign: crit words off\n");
     }
     if (g_label_stun_stripes) {
         static const u8 h_unit[7] = {0x8B, 0x4C, 0x24, 0x04, 0x83, 0x39, 0x00};   /* mov ecx,[esp+4]; cmp dword [ecx],0 */
         static const u8 h_lbl[6] = {0x57, 0x8B, 0xF9, 0x8B, 0x4F, 0x10};          /* push edi; mov edi,ecx; mov ecx,[edi+0x10] */
         if (orig_damage_tick) {
-            orig_dmg_unit = (lr_fn_unit)hook(LR_DMG_UNIT, h_unit, 7, (void *)lr_dmg_unit);
-            if (orig_dmg_unit) orig_dmg_label = (lr_fn_2)hook(LR_DMG_LABEL, h_lbl, 6, (void *)lr_dmg_label);
+            hook(LR_DMG_UNIT, h_unit, 7, (void *)lr_dmg_unit, &orig_dmg_unit);
+            if (orig_dmg_unit) hook(LR_DMG_LABEL, h_lbl, 6, (void *)lr_dmg_label, &orig_dmg_label);
         }
         log_s(orig_dmg_label ? "dui: label redesign: stun timer on\n" : "dui: label redesign: stun timer off (full stripes)\n");
-        patch_u32(LR_CRITICON_VT + 8, (u32)lr_criticon_draw);
+        hook_slot_replace(LR_CRITICON_VT + 8, LR_CRITICON_DRAW, (void *)lr_criticon_draw, &orig_criticon_draw);
     }
     sbuf b = SBUF(400);
     sb_s(&b, g_panel_batch ? "dui: label redesign enabled:" : "dui: label redesign enabled (FillRect: no stripes or glyph slants):");

@@ -64,8 +64,8 @@ static int install_panel_damage(void)
         log_s("dui: panel suppression disabled (build/layout fingerprint mismatch)\n");
         return 0;
     }
-    orig_pm_damage_update = (fn_void)hook(0xC95E00, b_update, 5, (void *)hk_pm_damage_update);
-    orig_pm_damage_publish = (fn_void_ptr)hook(0xCA04C0, b_publish, 5, (void *)hk_pm_damage_publish);
+    hook(0xC95E00, b_update, 5, (void *)hk_pm_damage_update, &orig_pm_damage_update);
+    hook(0xCA04C0, b_publish, 5, (void *)hk_pm_damage_publish, &orig_pm_damage_publish);
     return orig_pm_damage_update && orig_pm_damage_publish;
 }
 

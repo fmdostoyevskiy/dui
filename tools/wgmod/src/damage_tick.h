@@ -21,7 +21,7 @@ static void install_damage_tick(void)
 {
     static const u8 b_tick[6] = {0x83, 0xEC, 0x08, 0x56, 0x8B, 0xF1};   /* sub esp,8; push esi; mov esi,ecx */
     if (!g_panel_redraw && !(g_label_redesign && g_label_stun_stripes)) return;
-    orig_damage_tick = (fn_void_ptr)hook(DAMAGE_TICK, b_tick, 6, (void *)hk_damage_tick);
+    hook(DAMAGE_TICK, b_tick, 6, (void *)hk_damage_tick, &orig_damage_tick);
 }
 
 #endif

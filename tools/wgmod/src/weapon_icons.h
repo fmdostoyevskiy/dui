@@ -114,7 +114,7 @@ static void install_weapon_icons(void)
         log_s("dui: instant weapon icons disabled (expected WarGame3.exe build 131544)\n");
         return;
     }
-    orig_panel_update = (fn_void)hook(0x11E0040, b_update, 5, (void *)hk_panel_update);
+    hook(0x11E0040, b_update, 5, (void *)hk_panel_update, &orig_panel_update);
     if (!orig_panel_update) return;
     patch_call(0x11CEB15, (void *)hk_send_all_weapons);
     log_s("dui: instant weapon icons enabled\n");

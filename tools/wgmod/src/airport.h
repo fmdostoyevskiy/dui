@@ -190,15 +190,15 @@ static void install_airport(void)
         !bytes_match(0x120CFB6, c_render, 6) || !bytes_match(0x120CFBC, c_chain, 9) ||
         !bytes_match(0x120CFCC, c_drawer, 3) || !bytes_match(0x10DF610, c_fill, 5) ||
         !bytes_match(0x120C5EF, c_badge, 8) || !bytes_match(0x1203B20, b_dtor, 9) ||
-        *(const u32 *)0x01A028C0 != 0x1203B20) {
+        original_u32(0x01A028C0) != 0x1203B20) {
         log_s("dui: airport countdown disabled (expected WarGame3.exe build 131544)\n");
         return;
     }
     /* Destructor first: without it the slot table would keep dead icons, so no countdown at all. */
-    orig_icon_dtor = (fn_icon_dtor)hook(0x1203B20, b_dtor, 9, (void *)hk_icon_dtor);
+    hook(0x1203B20, b_dtor, 9, (void *)hk_icon_dtor, &orig_icon_dtor);
     if (!orig_icon_dtor) { log_s("dui: airport countdown disabled (icon destructor hook failed)\n"); return; }
-    orig_set_refit_bar = (fn_set_refit_bar)hook(0x120AFC0, b_setbar, 7, (void *)hk_set_refit_bar);
-    orig_icon_draw = (fn_icon_draw)hook(0x120CF90, b_draw, 8, (void *)hk_icon_draw);
+    hook(0x120AFC0, b_setbar, 7, (void *)hk_set_refit_bar, &orig_set_refit_bar);
+    hook(0x120CF90, b_draw, 8, (void *)hk_icon_draw, &orig_icon_draw);
     log_s("dui: airport countdown enabled\n");
 }
 

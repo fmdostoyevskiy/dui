@@ -372,9 +372,9 @@ static void install_los(void)
         g_los_overlay = 0; return;
     }
     static const u8 prologue[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
-    orig_cursor_feedback = (fn_cursor_feedback)hook(0xBDE0D0,prologue,5,(void *)hk_cursor_feedback);
+    hook(0xBDE0D0,prologue,5,(void *)hk_cursor_feedback,&orig_cursor_feedback);
     if (!orig_cursor_feedback) { g_los_overlay = 0; return; }
-    orig_cursor_input = (fn_cursor_input)hook(0xBDFEF0,prologue,5,(void *)hk_cursor_input);
+    hook(0xBDFEF0,prologue,5,(void *)hk_cursor_input,&orig_cursor_input);
     if (!orig_cursor_input) { g_los_overlay = 0; return; }
     if (!install_los_battle()) { g_los_overlay = 0; return; }
     install_los_render_task();

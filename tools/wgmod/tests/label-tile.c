@@ -37,8 +37,7 @@ static int heap_ptr(const void *p) { return p != 0; }
 #define IMAGE_LO 0x00400000u
 #define IMAGE_HI 0x02268000u
 static void log_s(const char *s) { fputs(s, stdout); }
-static int bytes_match(u32 a, const u8 *e, u32 n) { (void)a; (void)e; (void)n; return 1; }
-static void *hook(u32 a, const u8 *e, u32 n, void *to) { (void)a; (void)e; (void)n; (void)to; return 0; }
+#include "patch-stub.h"
 static void QueryPerformanceCounter(long long *t) { *t = 0; }
 static void QueryPerformanceFrequency(long long *t) { *t = 1; }
 #define WINAPI

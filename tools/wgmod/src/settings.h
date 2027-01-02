@@ -35,6 +35,10 @@ static const struct { u32 vt, container, draw, input; } g_st_pages[] = {
 typedef void (THISCALL *st_input_fn)(void *, void *, u8 *);
 typedef void (THISCALL *st_listener_fn)(void *, void *, u32);
 
+/* What each page had before. */
+static struct { fn_panel_draw draw; st_input_fn input; } g_st_native[ST_PAGES];
+static st_listener_fn g_st_native_button;
+
 IMPORT BOOL WINAPI WritePrivateProfileStringA(const char *, const char *, const char *, const char *);
 
 /* UI thread only. page: compared, never followed. */
@@ -149,7 +153,7 @@ static void THISCALL st_page_draw(void *w, void *ctx)
     WG_GUARD(WF_SETTINGS) { st_follow(w); }
     u32 page = st_page_index(w);
     int off = WG_FEATURE_OFF(WF_SETTINGS);
-    if (off || !g_st.open || g_st.page != w) ((fn_panel_draw)g_st_pages[page].draw)(w,ctx);
+    if (off || !g_st.open || g_st.page != w) g_st_native[page].draw(w,ctx);
     if (off) return;
     WG_GUARD(WF_SETTINGS) { st_draw_page(w,ctx); }
     /* Nothing of ours on screen (a check failed, or a fault): the native page is back with the next frame. */
@@ -238,14 +242,14 @@ static void THISCALL st_page_input(void *w, void *input, u8 *event)
      * the guard may resume here with the registers it had at its start. */
     volatile int ours = 0;
     WG_GUARD(WF_SETTINGS) { ours = w == g_st.page && g_st.open; ours |= st_input(w,event); }
-    if (!ours) ((st_input_fn)g_st_pages[st_page_index(w)].input)(w,input,event);
+    if (!ours) g_st_native[st_page_index(w)].input(w,input,event);
 }
 
 /* A native tab pressed while ours is open, even the one underneath: the player wants the native page. */
 static void THISCALL st_menu_button(void *listener, void *button, u32 id)
 {
     if (id < ST_TAB_IDS) st_close();
-    ((st_listener_fn)ST_LISTENER)(listener,button,id);
+    g_st_native_button(listener,button,id);
 }
 
 static void install_settings(void)
@@ -275,10 +279,10 @@ static void install_settings(void)
     }
     st_close();
     for (u32 i = 0; i < ST_PAGES; i++) {
-        patch_u32(g_st_pages[i].vt+8,(u32)st_page_draw);
-        patch_u32(g_st_pages[i].vt+12,(u32)st_page_input);
+        hook_slot_replace(g_st_pages[i].vt+8,g_st_pages[i].draw,(void *)st_page_draw,&g_st_native[i].draw);
+        hook_slot_replace(g_st_pages[i].vt+12,g_st_pages[i].input,(void *)st_page_input,&g_st_native[i].input);
     }
-    patch_u32(ST_LISTENER_VT,(u32)st_menu_button);
+    hook_slot(ST_LISTENER_VT,ST_LISTENER,(void *)st_menu_button,&g_st_native_button);
     log_s("dui: options page on\n");
 }
 

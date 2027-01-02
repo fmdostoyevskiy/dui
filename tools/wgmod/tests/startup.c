@@ -137,7 +137,7 @@ static void fixture(void)
     for (u32 i = 0; i < WG_IMAGE_SIZE/4096; i++) protections[i] = 0x20;
     protect_calls = fail_protect = flush_calls = fail_flush = alloc_calls = 0;
     fail_alloc = 0; mock_base = WG_IMAGE_BASE; unreadable_page = 0;
-    g_tramp_used = 0;
+    g_tramp_used = g_patch_total = g_patch_count = g_link_total = g_link_count = 0;
     orig_pm_damage_update = 0; orig_pm_damage_publish = 0;
     assert(validate_game_image());
 }
@@ -204,7 +204,7 @@ static void patch_checks(void)
     fixture();
     /* Shared vtable pages and a patch crossing a page boundary restore each
      * page's original protection exactly once. */
-    patch_begin("test"); patch_u32(0x700FFC,123); patch_u32(0x700FFE,456); patch_u32(0x701008,789);
+    patch_begin("test"); patch_u32(0x700FF8,123); patch_u32(0x700FFE,456); patch_u32(0x701008,789);
     assert(patch_commit() && protect_calls == 4);
     assert(protections[(0x700000-WG_IMAGE_BASE)/4096] == 0x20);
     assert(protections[(0x701000-WG_IMAGE_BASE)/4096] == 0x20);
@@ -214,9 +214,135 @@ static void patch_checks(void)
     fixture(); patch_begin("test");
     for (u32 i = 0; i <= PATCH_MAX; i++) patch_u32(0x700000+i*4,i);
     assert(!patch_commit()); unchanged();
-    fixture(); g_tramp_used = 4096;
+    fixture(); g_tramp_used = TRAMP_BYTES;
     patch_begin("test"); install_panel_damage(); assert(!patch_commit());
     g_tramp_used = 0; unchanged();
+}
+
+/* The registry, on a small function written into the game's image: handlers that run for real. */
+typedef int (*chain_fn)(void);
+static char chain_trace[32];
+static chain_fn chain_next[4], chain_slot_next[2];
+static void chain_say(char c) { u32 n = strlen(chain_trace); assert(n+1 < sizeof chain_trace); chain_trace[n] = c; chain_trace[n+1] = 0; }
+static int chain_a(void) { chain_say('a'); int v = chain_next[0](); chain_say('A'); return v; }
+static int chain_b(void) { chain_say('b'); int v = chain_next[1](); chain_say('B'); return v; }
+static int chain_r(void) { chain_say('r'); return 1; }                 /* replaces: never calls on */
+static int chain_d(void) { chain_say('d'); return chain_next[3](); }
+static int chain_slot_a(void) { chain_say('s'); return chain_slot_next[0](); }
+static int chain_slot_b(void) { chain_say('t'); return chain_slot_next[1](); }
+#define CHAIN_AT   0x700000u
+#define CHAIN_SLOT 0x702000u
+static const u8 chain_code[] = {0x55,0x8B,0xEC,0x33,0xC0, 0xB8,7,0,0,0, 0x5D,0xC3};   /* push ebp; mov ebp,esp; xor eax,eax; ... 7 */
+static u8 chain_image[2][4096];
+
+static void chain_fixture(void)
+{
+    fixture();
+    assert(!mprotect((void *)CHAIN_AT,3*4096,PROT_READ|PROT_WRITE));
+    memcpy((void *)CHAIN_AT,chain_code,sizeof chain_code);
+    *(u32 *)CHAIN_SLOT = CHAIN_AT;
+    assert(!mprotect((void *)CHAIN_AT,3*4096,PROT_READ|PROT_EXEC));
+    memset(chain_next,0,sizeof chain_next); memset(chain_slot_next,0,sizeof chain_slot_next);
+    memcpy(chain_image[0],(void *)CHAIN_AT,4096); memcpy(chain_image[1],(void *)CHAIN_SLOT,4096);
+}
+static int chain_run(const char *trace)
+{
+    chain_trace[0] = 0;
+    int v = ((chain_fn)CHAIN_AT)();
+    if (strcmp(chain_trace,trace)) { printf("chain: ran %s, not %s\n",chain_trace,trace); abort(); }
+    return v;
+}
+static int chain_add(const char *who, void *to, void *next, int replaces)
+{
+    patch_begin(who);
+    (replaces ? hook_replace : hook)(CHAIN_AT,chain_code,5,to,next);
+    return patch_commit();
+}
+
+static void registry_checks(void)
+{
+    u32 hash = 2166136261u;
+    for (u32 i = 0; i < sizeof chain_code; i++) hash = (hash^chain_code[i])*16777619u;
+    const wg_fingerprint guard = {CHAIN_AT,sizeof chain_code,hash};
+
+    /* Two that call on: the module installed first is the outer one. */
+    chain_fixture();
+    assert(chain_run("") == 7);
+    assert(chain_add("a",chain_a,&chain_next[0],0) && chain_run("aA") == 7);
+    assert(chain_add("b",chain_b,&chain_next[1],0) && chain_run("abBA") == 7);
+    /* The game still looks untouched to the checks of a later module, but not to the eye. */
+    assert(*(u8 *)CHAIN_AT == 0xE9 && image_matches(&guard) && bytes_match(CHAIN_AT,chain_code,5));
+    assert(original_u32(CHAIN_AT) == *(const u32 *)chain_code);
+    /* One that replaces goes last, also when a later module joins. */
+    assert(chain_add("r",chain_r,&chain_next[2],1) && chain_run("abrBA") == 1);
+    assert(chain_add("d",chain_d,&chain_next[3],0) && chain_run("abdrBA") == 1);
+    assert(chain_next[2]() == 7);      /* the replacing handler can still reach the game's own */
+    /* A second replacement: refused, by name, and nothing else changes. */
+    chain_fn spare = chain_a;
+    assert(!chain_add("r2",chain_a,&spare,1) && !spare && chain_run("abdrBA") == 1);
+    for (u32 i = 0; i < WG_IMAGE_SIZE/4096; i++) assert(protections[i] == 0x20);
+
+    /* The replacement first: a later module goes in front of it, which takes a new jump in the game. */
+    chain_fixture();
+    assert(chain_add("r",chain_r,&chain_next[2],1) && chain_run("r") == 1);
+    assert(chain_add("a",chain_a,&chain_next[0],0) && chain_run("arA") == 1);
+    assert(chain_add("b",chain_b,&chain_next[1],0) && chain_run("abrBA") == 1);
+    assert(g_patch_total == 1 && g_link_total == 3 && g_tramp_used == TRAMP_ONE);
+    assert(image_matches(&guard));
+    /* The same with the write refused, and with the flush failing after it: the old chain goes on as it was. */
+    for (u32 failure = 0; failure < 2; failure++) {
+        chain_fixture();
+        assert(chain_add("r",chain_r,&chain_next[2],1));
+        if (failure) fail_flush = flush_calls+1; else fail_protect = protect_calls+1;
+        assert(!chain_add("a",chain_a,&chain_next[0],0) && !chain_next[0]);
+        assert(chain_run("r") == 1 && g_patch_total == 1 && g_link_total == 1);
+        assert(chain_add("b",chain_b,&chain_next[1],0) && chain_run("brB") == 1);
+    }
+
+    /* A module that fails for another reason leaves the chain it had joined, and every other patch of its own. */
+    chain_fixture();
+    assert(chain_add("a",chain_a,&chain_next[0],0));
+    patch_begin("b");
+    assert(hook(CHAIN_AT,chain_code,5,(void *)chain_b,&chain_next[1]) && chain_next[1]);
+    assert(hook_slot(CHAIN_SLOT,CHAIN_AT,(void *)chain_slot_a,&chain_slot_next[0]));
+    patch_u32(0x50000000,1);           /* no such place */
+    assert(!patch_commit() && !chain_next[1] && !chain_slot_next[0]);
+    assert(chain_run("aA") == 7 && *(u32 *)CHAIN_SLOT == CHAIN_AT && g_link_total == 1 && g_patch_total == 1);
+    /* One module may not take a place twice. */
+    patch_begin("c");
+    assert(hook(CHAIN_AT,chain_code,5,(void *)chain_b,&chain_next[1]) && !hook(CHAIN_AT,chain_code,5,(void *)chain_d,&chain_next[3]));
+    assert(!patch_commit() && chain_run("aA") == 7);
+
+    /* Vtable slots chain the same way, and through a function that is hooked as well. */
+    chain_fixture();
+    patch_begin("s"); assert(hook_slot(CHAIN_SLOT,CHAIN_AT,(void *)chain_slot_a,&chain_slot_next[0]) && patch_commit());
+    patch_begin("t"); assert(hook_slot(CHAIN_SLOT,CHAIN_AT,(void *)chain_slot_b,&chain_slot_next[1]) && patch_commit());
+    assert(chain_add("a",chain_a,&chain_next[0],0));
+    chain_trace[0] = 0;
+    assert((*(chain_fn *)CHAIN_SLOT)() == 7 && !strcmp(chain_trace,"staA"));
+    assert(original_u32(CHAIN_SLOT) == CHAIN_AT);
+    patch_begin("wrong native");
+    assert(!hook_slot(CHAIN_SLOT,CHAIN_AT+1,(void *)chain_slot_a,&spare) && !patch_commit());
+
+    /* Anything else on the same bytes is a conflict, whoever comes second. */
+    patch_begin("bytes over a hook"); patch_u32(CHAIN_AT+2,0); assert(!patch_commit());
+    patch_begin("slot over a hook"); assert(!hook_slot(CHAIN_AT,original_u32(CHAIN_AT),(void *)chain_b,&spare) && !patch_commit());
+    patch_begin("call"); patch_call(0x701000,chain_a); assert(patch_commit());
+    patch_begin("the same call"); patch_call(0x701000,chain_b); assert(!patch_commit());
+    assert(0x701005+*(u32 *)0x701001 == (u32)chain_a);
+
+    /* A commit that fails at any step leaves the image byte for byte as it was. */
+    for (u32 failure = 1; failure <= 3; failure++) {
+        chain_fixture();
+        if (failure == 3) fail_flush = 2; else fail_protect = failure;
+        patch_begin("a");
+        hook(CHAIN_AT,chain_code,5,(void *)chain_a,&chain_next[0]);
+        hook_slot(CHAIN_SLOT,CHAIN_AT,(void *)chain_slot_a,&chain_slot_next[0]);
+        assert(!patch_commit() && !chain_next[0] && !chain_slot_next[0] && !g_patch_total && !g_link_total);
+        assert(!memcmp(chain_image[0],(void *)CHAIN_AT,4096) && !memcmp(chain_image[1],(void *)CHAIN_SLOT,4096));
+    }
+    fixture();
+    puts("hook registry: chains, one replacement, conflicts, rollback and checks through other modules' hooks pass");
 }
 
 static void label_checks(void)
@@ -1613,7 +1739,7 @@ static void selection_key_checks(void)
 static void patch_list_commit(void)
 {
     for (u32 i = 0; i < g_patch_count; i++) {
-        const wg_patch *p = &g_patches[i];
+        const wg_patch *p = &g_patches[g_patch_total+i];
         printf("patch|%s|%08X|",g_patch_name,p->at);
         for (u32 j = 0; j < p->n; j++) printf("%02X",p->after[j]);
         puts("");
@@ -1673,7 +1799,7 @@ int main(int argc, char **argv)
     assert(mmap((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_WRITE,
                 MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0) == (void *)WG_IMAGE_BASE);
     if (argc > 1 && !strcmp(argv[1],"patches")) { patch_list(); return 0; }
-    image_checks(); patch_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
+    image_checks(); patch_checks(); registry_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
     panel_destroy_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
     panel_damage_snapshot_checks(); income_checks(); rail_editor_focus_checks(); los_root_input_checks();
     panel_texture_dependency_checks(); options_page_checks(); selection_checks(); selection_view_checks(); selection_key_checks(); zone_name_checks(); feature_off_checks();

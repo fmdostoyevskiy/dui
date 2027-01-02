@@ -23,6 +23,8 @@ typedef void (THISCALL *rh_rect_fn)(void *, const float *);
 static fn_panel_draw rh_main_draw = (fn_panel_draw)0x011FA310;
 static rh_input_fn rh_main_input = (rh_input_fn)0x010D4F00;
 static fn_dtor rh_main_dtor = (fn_dtor)0x011EBA30;
+static rh_input_fn rh_score_input = (rh_input_fn)0x010C5290, rh_flare_input = (rh_input_fn)0x011D0D00,
+                   rh_speed_input = (rh_input_fn)0x010D4F00;
 static u8 *g_rh_root, *g_rh_score, *g_rh_flare, *g_rh_speed, *g_rh_minimap, *g_rh_orders;
 static int g_rh_replacing, g_rh_visible, g_rh_open, g_rh_pressed, g_rh_hover, g_rh_custom_placing, g_rh_timer_view;
 static int g_rh_los_open;   /* the LoS tool was open on the last frame */
@@ -589,12 +591,12 @@ static void THISCALL rh_input_main(void *root, void *input, u8 *event)
 static void THISCALL rh_input_score(void *w, void *input, u8 *event)
 {
     if (g_rh_visible && w == g_rh_score) return;
-    ((rh_input_fn)0x10C5290)(w,input,event);
+    rh_score_input(w,input,event);
 }
 static void THISCALL rh_input_speed(void *w, void *input, u8 *event)
 {
     if (g_rh_visible && w == g_rh_speed) return;
-    ((rh_input_fn)0x10D4F00)(w,input,event);
+    rh_speed_input(w,input,event);
 }
 static void THISCALL rh_input_flare(void *w, void *input, u8 *event)
 {
@@ -603,7 +605,7 @@ static void THISCALL rh_input_flare(void *w, void *input, u8 *event)
         if (edit) ((rh_input_fn)(*(void ***)edit)[3])(edit,input,event);
         return;
     }
-    ((rh_input_fn)0x11D0D00)(w,input,event);
+    rh_flare_input(w,input,event);
 }
 static void *THISCALL rh_destroy_main(void *root, int flags)
 {
@@ -702,15 +704,15 @@ static void install_rail(void)
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: right HUD disabled (build/layout fingerprint mismatch)\n"); return;
     }
-    patch_u32(RH_MAIN_VT+12,(u32)rh_input_main);
+    hook_slot(RH_MAIN_VT+12,0x10D4F00,(void *)rh_input_main,&rh_main_input);
     g_rh_input_ok = 1;
     if (!g_rail_redraw) { log_s("dui: root input enabled for panel hover / LOS tracking\n"); return; }
     install_events();
-    patch_u32(RH_MAIN_VT+8,(u32)rh_draw_main);
-    patch_u32(RH_MAIN_VT,(u32)rh_destroy_main);
-    patch_u32(RH_SCORE_VT+12,(u32)rh_input_score);
-    patch_u32(RH_FLARE_VT+12,(u32)rh_input_flare);
-    patch_u32(RH_SPEED_VT+12,(u32)rh_input_speed);
+    hook_slot(RH_MAIN_VT+8,0x11FA310,(void *)rh_draw_main,&rh_main_draw);
+    hook_slot(RH_MAIN_VT,0x11EBA30,(void *)rh_destroy_main,&rh_main_dtor);
+    hook_slot_replace(RH_SCORE_VT+12,0x10C5290,(void *)rh_input_score,&rh_score_input);
+    hook_slot_replace(RH_FLARE_VT+12,0x11D0D00,(void *)rh_input_flare,&rh_flare_input);
+    hook_slot_replace(RH_SPEED_VT+12,0x10D4F00,(void *)rh_input_speed,&rh_speed_input);
     static const u32 calls[] = {0x11E48F1,0x11E38F4,0x120FD4B};
     for (u32 i = 0; i < 3; i++) patch_call(calls[i],(void *)rh_score_children);
     log_s("dui: right HUD enabled (icon rail, game clock, collapsible roster, LoS controls)\n");
