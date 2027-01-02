@@ -916,6 +916,9 @@ set up when the game starts: such a row says AFTER RESTART while the file and th
 belongs to a feature that is off; the line at the bottom names it. That line also tells when a feature is on in the file
 but was switched off by a failed check or a fault, and when the file can't be written.
 
+The top right corner gives the mod's version and its library's. A module made for another library version stays off: its rows are
+greyed, and the line at the bottom says which version it was made for.
+
 The page keeps a readable size (`[panel] menu_scale`, percent of the HUD size) and scrolls by whole rows, with the wheel or
 the bar on the right. Numbers have a slider between − and +. A dragged value is applied and saved on release.
 A colour has a field of 39 to click and RESET, which is lit while it is not the default; any other goes into `dui.ini` as RRGGBB.

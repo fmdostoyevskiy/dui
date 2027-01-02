@@ -282,6 +282,26 @@ static void words(void)
     u32 keep = g_events_merge_ms; g_events_merge_ms = 0; CHECK(shows(at("events","merge_ms"), "OFF")); g_events_merge_ms = keep;
 }
 
+/* A module made for another library version: its rows and the page itself say so. */
+static void texts(void);
+static void versions(void)
+{
+    static wg_module old = {.library = WG_LIBRARY_AT(WG_LIBRARY_MAJOR+1,2), WG_ROWS(minimap_rows), .on = &g_minimap_compass};
+    u32 compass = at("minimap","compass"), los = at("los","enabled");
+    CHECK(!st_misfit(compass));
+    g_modules[WF_MINIMAP] = &old;
+    CHECK(st_misfit(compass) == WF_MINIMAP && !st_misfit(los) && hint_is(los, 0, "Hold left Alt"));
+    char expect[80]; snprintf(expect, sizeof expect, "MINIMAP stays off: it was made for library version %d.2, this is %d.%d.", WG_LIBRARY_MAJOR+1, WG_LIBRARY_MAJOR, WG_LIBRARY_MINOR);
+    CHECK(hint_is(compass, 0, expect) && hint_is((u32)-1, 0, expect) && hint_is((u32)-1, 1, "could not"));
+    g_st_want[los] ^= 1; CHECK(hint_is((u32)-1, 0, "AFTER RESTART")); g_st_want[los] ^= 1;
+    texts();
+    old.library = 0;
+    CHECK(hint_is(compass, 0, "does not say which library version"));
+    texts();
+    old.library = WG_LIBRARY; CHECK(!st_misfit(compass) && hint_is((u32)-1, 0, "Changes are saved"));
+    g_modules[WF_MINIMAP] = 0;
+}
+
 static void sliders(void)
 {
     float screen[4] = {0, 0, 1920, 1080}, page[4] = {710, 300, 1210, 780};
@@ -393,7 +413,7 @@ static void save(const char *path)
 int main(void)
 {
     configure();
-    steps(); clicks(); colors(); sliders(); texts(); words(); bounds();
+    steps(); clicks(); colors(); sliders(); texts(); words(); versions(); bounds();
     fill(0, 0, W, H, 0x5B6650);
     u32 compass = at("minimap","compass"), los = at("los","enabled"), opacity = at("los","opacity");
     g_st_want[compass] = 0; g_st_want[at("panel","font")] = 0;
@@ -433,6 +453,12 @@ int main(void)
         flush();
         save(k ? "build/settings-colors-end.ppm" : "build/settings-colors.ppm");
     }
+    static const wg_module newer = {.library = WG_LIBRARY_AT(WG_LIBRARY_MAJOR+1,0), WG_ROWS(minimap_rows), .on = &g_minimap_compass};
+    g_modules[WF_MINIMAP] = &newer;
+    fill(0, 0, W, H, 0x5B6650);
+    show((float[4]){20, 30, 620, 700}, 1, 1, ST_HUD, ST_NONE, (int)compass, 0);
+    show((float[4]){650, 30, 1250, 700}, 1, 1, ST_LABELS, ST_NONE, -1, 0);
+    save("build/settings-library.ppm");
     if (!fails) puts("options page: steps, clicks and bounds checked; render in build/settings.ppm");
     return fails ? 1 : 0;
 }

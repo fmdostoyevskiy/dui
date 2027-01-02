@@ -89,6 +89,21 @@ static int st_blocker(u32 i, int now)
     return -1;
 }
 
+/* The module a row belongs to, or WF_NONE, when it stays off because it was made for another library version (version.h). */
+static u32 st_misfit(u32 i)
+{
+    for (u32 m = 1; m < WF_COUNT; m++) {
+        if (!g_modules[m] || library_fits(g_modules[m]->library)) continue;
+        for (u32 k = 0; k < g_modules[m]->row_count; k++) if (g_modules[m]->rows[k].value == g_st_rows[i].value) return m;
+    }
+    return WF_NONE;
+}
+static void st_misfit_text(sbuf *b, u32 m)
+{
+    char name[32];
+    sb_s(b,wd_up(name,sizeof name,g_feature_name[m])); sb_s(b," stays off: "); library_misfit_text(b,g_modules[m]->library); sb_s(b,".");
+}
+
 /* A number's steps in order: how many, the k-th, and which is nearest to v. */
 static u32 st_steps(const st_row *r) { return r->kind == ST_COLOR ? CO_CELLS : r->listed ? r->listed : (r->hi-r->lo)/r->step+1; }
 static u32 st_step(const st_row *r, u32 k)
@@ -332,8 +347,10 @@ static void st_hint(sbuf *b, int row, int unsaved)
         for (u32 i = 0; i < g_st_count; i++) if (st_pending(i)) {
             sb_s(b,"Saved to dui.ini. Changes marked AFTER RESTART apply when the game is next started."); return;
         }
+        for (u32 m = 1; m < WF_COUNT; m++) if (g_modules[m] && !library_fits(g_modules[m]->library)) { st_misfit_text(b,m); return; }
         sb_s(b,"Changes are saved to dui.ini. Event sounds and objective texts are set in that file."); return;
     }
+    if (st_misfit((u32)row)) { st_misfit_text(b,st_misfit((u32)row)); return; }
     const st_row *r = &g_st_rows[row];
     int off = st_blocker((u32)row,r->when == ST_LIVE);
     if (off >= 0) {
@@ -413,6 +430,9 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
         pd_rect(d,b[0],b[1],b[2],b[1]+st_px(l,ST_HEAD),WD_BTN);
         pd_frame(d,b[0],b[1],b[2],b[3],t,WD_EDGE);
         pd_text(d,title,b[0]+pad,wd_base(title,b[1],b[1]+st_px(l,ST_HEAD)),"DOSTOYEVSKY UI",WD_TEXT);
+        sbuf version = SBUF(64);
+        sb_s(&version,WG_VERSION ", LIBRARY "); library_text(&version,WG_LIBRARY);
+        wd_text_fit(d,small,b[2]-pad-wd_text_w(small,version.b),wd_base(small,b[1],b[1]+st_px(l,ST_HEAD)),version.b,(b[2]-b[0])/2,WD_TEXT);
         for (int i = 0; i < ST_SUBS; i++)
             st_button(d,text,l->sub[i],g_st_subs[i],t,l->shown == i,hover == ST_SUB0+i,l->shown == i ? WD_TEXT : WD_MUTE);
         for (u32 i = 0; i < g_st_count; i++) {
@@ -420,7 +440,7 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             const float *q = l->row[i];
             if (r->sub != l->shown || q[2] <= q[0]) continue;
             u32 v = *st_value(i);
-            int off = st_blocker(i,r->when == ST_LIVE) >= 0;
+            int off = st_misfit(i) || st_blocker(i,r->when == ST_LIVE) >= 0;
             if (st_headed(i)) {
                 pd_text(d,small,q[0],wd_base(small,q[1]-st_px(l,ST_GROUP-6),q[1]),r->group,WD_MUTE);
                 pd_rect(d,q[0],q[1]-t,q[2],q[1],WD_LINE);
