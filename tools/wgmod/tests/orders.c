@@ -248,14 +248,14 @@ static void setup(void)
     set_selection(1,(u32)units[0],0);
 }
 
-static void refresh(void) { tick += OD_PERIOD_MS; od_update(cursor,0,0); }
+static void refresh(void) { tick += GM_PERIOD_MS; od_update(cursor,0,0); }
 
-static const od_frame *published(void) { return &g_od_published; }
+static const gm_frame *published(void) { return &g_gm_published; }
 
-static float centre(const od_frame *f, const od_strip *s, u32 i, u32 axis)
+static float centre(const gm_frame *f, const gm_strip *s, u32 i, u32 axis)
 { return (f->p[s->start+i*2].position[axis]+f->p[s->start+i*2+1].position[axis])*.5f; }
 
-static int strip_known(const od_frame *f, const od_strip *s)
+static int strip_known(const gm_frame *f, const gm_strip *s)
 {
     for (u32 i = 0; i < s->pairs*2; i++) if ((f->p[s->start+i].state & 0xFF) != 1) return 0;
     return 1;
@@ -269,7 +269,7 @@ static float off_path(float x, float y, const float (*p)[2], u32 n)
         float dx = p[i+1][0]-p[i][0], dy = p[i+1][1]-p[i][1], t = ((x-p[i][0])*dx+(y-p[i][1])*dy)/(dx*dx+dy*dy);
         if (t < 0) t = 0;
         if (t > 1) t = 1;
-        float ex = p[i][0]+dx*t-x, ey = p[i][1]+dy*t-y, d = od_length(ex,ey);
+        float ex = p[i][0]+dx*t-x, ey = p[i][1]+dy*t-y, d = gm_length(ex,ey);
         if (d < best) best = d;
     }
     return best;
@@ -309,36 +309,36 @@ static int submitted_colour(u32 colour)
     return 0;
 }
 static u32 point_alpha(const world_overlay_point *p) { return (p->state >> 8) & 0xFF; }
-static u32 gaps(const od_frame *f, const od_strip *s)
+static u32 gaps(const gm_frame *f, const gm_strip *s)
 {
     u32 n = 0;
-    for (u32 i = 0; i+1 < s->pairs; i++) n += (f->p[s->start+i*2].state & OD_POINT_GAP) != 0;
+    for (u32 i = 0; i+1 < s->pairs; i++) n += (f->p[s->start+i*2].state & GM_POINT_GAP) != 0;
     return n;
 }
 /* Centre of a ring strip. */
-static float ring_radius(const od_frame *f, const od_strip *s, float x, float y)
-{ return od_length(centre(f,s,0,0)-x,centre(f,s,0,1)-y); }
+static float ring_radius(const gm_frame *f, const gm_strip *s, float x, float y)
+{ return gm_length(centre(f,s,0,0)-x,centre(f,s,0,1)-y); }
 
 /* A camera `metres` away from the origin, looking at it 40 degrees down, on a 1920x1080 screen. */
 static void look_from(float metres)
 {
     const float s = .6428f, c = .7660f, up[3] = {0,-s,c}, on[3] = {0,-c,-s}, o[3] = {0,0,terrain(0,0)};
-    float d = metres*g_od_units, eye[3] = {0,c*d,o[2]+s*d}, m[16] = {0};
+    float d = metres*g_gm_units, eye[3] = {0,c*d,o[2]+s*d}, m[16] = {0};
     for (u32 i = 0; i < 3; i++) { m[i*4] = i ? 0 : 1.5f*1080/1920; m[i*4+1] = up[i]*1.5f; m[i*4+2] = on[i]*.99f; m[i*4+3] = on[i]; }
     for (u32 j = 0; j < 4; j++) m[12+j] = -(eye[0]*m[j]+eye[1]*m[4+j]+eye[2]*m[8+j]);
     view_set_screen(1920,1080); view_set_camera(m,tick);
 }
 /* An ally's salvo at the origin: three captions under the ring, the name over it. Until all ground heights are known. */
-static od_frame ring_frame;
-static const od_frame *ring_marker(void)
+static gm_frame ring_frame;
+static const gm_frame *ring_marker(void)
 {
     static ar_marker m; static ar_layout l;
     memset(&m,0,sizeof m); memset(&l,0,sizeof l);
     m.he = 12; m.aim[2] = terrain(0,0); memcpy(m.tag,"Ally",4); l.total = 24; l.remaining = 9; l.pieces = 1; l.track[0][1] = 360;
     for (u32 i = 0; i < 20; i++) {
-        memset(&ring_frame.h,0,sizeof ring_frame.h); g_od_queries = 0;
-        view_lens_get(&g_od_lens,tick);
-        ar_emit(&ring_frame,&m,&l,120*g_od_units,0);
+        memset(&ring_frame.h,0,sizeof ring_frame.h); g_gm_queries = 0;
+        view_lens_get(&g_gm_lens,tick);
+        ar_emit(&ring_frame,&m,&l,120*g_gm_units,0);
     }
     return &ring_frame;
 }
@@ -359,7 +359,7 @@ static void caption_font_test(void)
         world_overlay_point c[4];
         float width = gd_overlay_label_width("OPT GOOD");
         memset(c,0,sizeof c);
-        for (u32 k = 0; k < 4; k++) { c[k].position[0] = (k >= 2 ? width : 0)*4*g_od_units; c[k].position[1] = (k & 1 ? 26 : 0)*4*g_od_units; c[k].state = 1; }
+        for (u32 k = 0; k < 4; k++) { c[k].position[0] = (k >= 2 ? width : 0)*4*g_gm_units; c[k].position[1] = (k & 1 ? 26 : 0)*4*g_gm_units; c[k].state = 1; }
         px[i] = gd_caption_font(gd_caption_scale(c,width,tick),&data)->px;
     }
     CHECK(px[1] > px[0]);
@@ -371,21 +371,21 @@ static void captions_test(void)
     g_salvo_text_size = g_salvo_text_scaling = 100;
     for (u32 i = 0; i < sizeof from/sizeof from[0]; i++) {
         look_from(from[i]);
-        const od_frame *f = ring_marker();
+        const gm_frame *f = ring_marker();
         CHECK(f->h.texts == 4);
         for (u32 k = 0; k < f->h.texts; k++) {
-            const od_text *t = &f->text[k];
+            const gm_text *t = &f->text[k];
             float wide = caption_px(t->c,t->s), high = view_screen_distance(t->c[0].position,t->c[1].position,tick)/GD_OVERLAY_LABEL_HEIGHT*14;
             for (u32 e = 0; e < 4; e++) CHECK(t->c[e].state == 1);
             /* the name, over the ring, lies further away than the ring's middle */
-            CHECK(wide > AR_TEXT_PX*.9f && high > AR_TEXT_PX*(k == 3 ? .7f : .85f) && (i < 2 || (wide < AR_TEXT_PX*1.35f && high < wide*1.3f)));
+            CHECK(wide > GM_TEXT_PX*.9f && high > GM_TEXT_PX*(k == 3 ? .7f : .85f) && (i < 2 || (wide < GM_TEXT_PX*1.35f && high < wide*1.3f)));
             if (k && k < 3) CHECK(t->c[0].position[1] >= f->text[k-1].c[1].position[1]-1);      /* none covers another */
         }
-        CHECK(f->text[3].c[1].position[1] < -120*g_od_units && f->text[0].c[0].position[1] > 120*g_od_units);
-        const od_strip *band = &f->strip[0];
+        CHECK(f->text[3].c[1].position[1] < -120*g_gm_units && f->text[0].c[0].position[1] > 120*g_gm_units);
+        const gm_strip *band = &f->strip[0];
         const float *in = f->p[band->start].position, *out = f->p[band->start+1].position;
-        float width = od_length(out[0]-in[0],out[1]-in[1]);
-        CHECK(width >= band_before && od_length(in[0],in[1]) >= 120*g_od_units && od_length(in[0],in[1]) < 200*g_od_units);
+        float width = gm_length(out[0]-in[0],out[1]-in[1]);
+        CHECK(width >= band_before && gm_length(in[0],in[1]) >= 120*g_gm_units && gm_length(in[0],in[1]) < 200*g_gm_units);
         band_before = width;
     }
     /* size and scaling: from 3 km, in pixels */
@@ -394,8 +394,8 @@ static void captions_test(void)
     for (u32 i = 0; i < 6; i++) {
         g_salvo_text_size = settings[i][0]; g_salvo_text_scaling = settings[i][1];
         look_from(3000);
-        const od_text *t = &ring_marker()->text[0];
-        world_overlay_point c[4]; ar_refit(t,c,tick);
+        const gm_text *t = &ring_marker()->text[0];
+        world_overlay_point c[4]; gm_caption_refit(t,c,tick);
         seen[i] = caption_px(c,t->s);
     }
     CHECK(seen[1] > seen[0]*1.2f && seen[2] > seen[1]*1.2f && seen[2] > 17);
@@ -410,13 +410,13 @@ static void captions_test(void)
             look_from(metres);
             if (frame%6 == 0) ring_marker();
             for (u32 k = 0; k < 4; k += 3) {
-                od_text t = ring_frame.text[k];
+                gm_text t = ring_frame.text[k];
                 world_overlay_point c[4], gone[4];
-                ar_refit(&t,c,tick);
+                gm_caption_refit(&t,c,tick);
                 CHECK(k ? c[1].position[1] < t.fit.edge : c[0].position[1] > t.fit.edge);
                 if (!k) { float px = caption_px(c,t.s); if (last > 0) CHECK(px > last*.975f && px < last*1.025f); last = px; }
                 for (u32 e = 0; e < 4; e++) t.c[e].position[0] += 50;
-                t.fit.at[0] += 50; ar_refit(&t,gone,tick);
+                t.fit.at[0] += 50; gm_caption_refit(&t,gone,tick);
                 for (u32 e = 0; e < 4; e++) CHECK(world_close(gone[e].position[0]-c[e].position[0],50,1.5f) && world_close(gone[e].position[1],c[e].position[1],1.5f));
             }
         }
@@ -442,15 +442,15 @@ static int orders_test_main(void)
     /* Current move along its planned route, an arrowhead at its end, then the Shift attack as a straight line from
      * where the move ends to the target, ringed. */
     for (u32 i = 0; i < 8; i++) refresh();
-    const od_frame *f = published();
+    const gm_frame *f = published();
     CHECK(f->h.strips == 4);
-    const od_strip *route = &f->strip[0], *arrow = &f->strip[1], *attack = &f->strip[2], *ring = &f->strip[3];
+    const gm_strip *route = &f->strip[0], *arrow = &f->strip[1], *attack = &f->strip[2], *ring = &f->strip[3];
     u32 move = OD_ALPHA_CURRENT << 24 | 0x80BBFF, hit = OD_ALPHA_QUEUED << 24 | 0xF00000;
     u32 hit_ring = (OD_ALPHA_QUEUED*180/160) << 24 | 0xF00000;     /* WARNO: line end 160, attack circle 180 */
     CHECK(route->colour == move && arrow->colour == move && !gaps(f,route));
     CHECK(attack->colour == hit && ring->colour == hit_ring && ring->pairs == OD_RING_SEGMENTS+1);
     /* The line fades in from WARNO's start alpha 50 (of 160) over OD_GRADIENT_M; the attack line has no arrowhead. */
-    CHECK(point_alpha(&f->p[route->start]) == OD_ALPHA_CURRENT*50/160 && (f->p[route->start].state & OD_POINT_ALPHA));
+    CHECK(point_alpha(&f->p[route->start]) == OD_ALPHA_CURRENT*50/160 && (f->p[route->start].state & GM_POINT_ALPHA));
     CHECK(point_alpha(&f->p[route->start+(route->pairs-1)*2]) == OD_ALPHA_CURRENT);
     for (u32 i = 1; i < route->pairs; i++) {
         u32 a0 = point_alpha(&f->p[route->start+(i-1)*2]), a1 = point_alpha(&f->p[route->start+i*2]);
@@ -468,7 +468,7 @@ static int orders_test_main(void)
         CHECK(world_close(centre(f,route,i,2),terrain(x,y),.6f));
         if (world_close(x,300,.01f) && world_close(y,150,.01f)) through = 1;
         if (i) {   /* samples no further apart than the spacing */
-            float d = od_length(x-centre(f,route,i-1,0),y-centre(f,route,i-1,1));
+            float d = gm_length(x-centre(f,route,i-1,0),y-centre(f,route,i-1,1));
             CHECK(d <= OD_SAMPLE_M+.01f && d > .5f);
         }
     }
@@ -477,16 +477,16 @@ static int orders_test_main(void)
     CHECK(arrow->pairs == 2);
     CHECK(world_close(f->p[arrow->start+2].position[0],400,.01f) && world_close(f->p[arrow->start+2].position[1],100,.01f));
     float bx = centre(f,route,route->pairs-1,0), by = centre(f,route,route->pairs-1,1);
-    CHECK(world_close(od_length(400-bx,100-by),OD_ARROW_LENGTH_M,.05f));
+    CHECK(world_close(gm_length(400-bx,100-by),OD_ARROW_LENGTH_M,.05f));
     CHECK(world_close(centre(f,attack,0,0),400,.01f) && world_close(centre(f,attack,0,1),100,.01f));
     CHECK(world_close(centre(f,attack,attack->pairs-1,0),700,.01f) && world_close(centre(f,attack,attack->pairs-1,1),300,.01f));
     CHECK(world_close(centre(f,ring,0,0),700+OD_RING_M,.01f) && world_close(centre(f,ring,0,1),300,.01f));
     /* A circle's stroke is half a line's width. */
-    CHECK(world_close(od_length(f->p[ring->start].position[0]-f->p[ring->start+1].position[0],
+    CHECK(world_close(gm_length(f->p[ring->start].position[0]-f->p[ring->start+1].position[0],
                               f->p[ring->start].position[1]-f->p[ring->start+1].position[1]),2*OD_RING_HALF_M,.01f));
     /* Ribbon width. */
     const world_overlay_point *l = &f->p[route->start+2], *r = &f->p[route->start+3];
-    CHECK(world_close(od_length(l->position[0]-r->position[0],l->position[1]-r->position[1]),2*OD_HALF_WIDTH_M,.01f));
+    CHECK(world_close(gm_length(l->position[0]-r->position[0],l->position[1]-r->position[1]),2*OD_HALF_WIDTH_M,.01f));
 
     /* Unchanged geometry costs no new terrain queries: every height comes from the cache. */
     height_queries = 0;
@@ -535,39 +535,39 @@ static int orders_test_main(void)
 
     /* A leg longer than the samples reach at their spacing ends where it should (over water at the ground's height). */
     {
-        static od_frame big;
+        static gm_frame big;
         static float far_path[2][2];
         far_path[0][0] = 100; far_path[0][1] = 100; far_path[1][0] = 40000; far_path[1][1] = 100;
         memset(&big,0,sizeof big);
         for (u32 i = 0; i < 12; i++) {
-            far_path[1][0] = 40000; g_od_queries = 0; big.h.strips = big.h.next = 0;
+            far_path[1][0] = 40000; g_gm_queries = 0; big.h.strips = big.h.next = 0;
             od_emit_path(&big,far_path,2,1000,0xFFFFFFFF,&g_od_looks[UO_ATTACK],0,0);
         }
-        CHECK(big.h.strips == 1 && big.strip[0].pairs <= OD_MAX_SAMPLES);
+        CHECK(big.h.strips == 1 && big.strip[0].pairs <= GM_MAX_SAMPLES);
         CHECK(world_close(centre(&big,&big.strip[0],big.strip[0].pairs-1,0),40000,.1f));
         /* A circle at the shore: the half over water stays level with the ground beside it. */
-        g_od_queries = 0; big.h.strips = big.h.next = 0;
+        g_gm_queries = 0; big.h.strips = big.h.next = 0;
         od_emit_ring(&big,5000,100,0,OD_RING_M,0xFFFFFFFF);
         for (u32 i = 0; i < big.strip[0].pairs; i++) CHECK(world_close(centre(&big,&big.strip[0],i,2),terrain(5000,100),5));
         /* All water: the height it was given. */
-        g_od_queries = 0; big.h.strips = big.h.next = 0;
+        g_gm_queries = 0; big.h.strips = big.h.next = 0;
         od_emit_ring(&big,9000,100,777,OD_RING_M,0xFFFFFFFF);
         for (u32 i = 0; i < big.strip[0].pairs; i++) CHECK(centre(&big,&big.strip[0],i,2) == 777);
     }
 
     /* Many lines at once share the budget: each is whole from its first refresh, near the ground, and exact later. */
     {
-        static od_frame many;
+        static gm_frame many;
         float line[2][2], worst = 0;
         for (u32 round = 0; round < 60; round++) {
-            g_od_queries = 0; many.h.strips = many.h.next = 0; worst = 0;
+            g_gm_queries = 0; many.h.strips = many.h.next = 0; worst = 0;
             for (u32 i = 0; i < 20; i++) {
                 line[0][0] = 200; line[0][1] = 2000+i*150.0f; line[1][0] = 3200; line[1][1] = 2060+i*150.0f;
                 od_emit_path(&many,line,2,1000,0xFFFFFFFF,&g_od_looks[UO_MOVE],1,0);
             }
-            CHECK(many.h.strips == 40 && g_od_queries <= OD_QUERIES);
+            CHECK(many.h.strips == 40 && g_gm_queries <= GM_QUERIES);
             for (u32 i = 0; i < 40; i++) {
-                const od_strip *l = &many.strip[i];
+                const gm_strip *l = &many.strip[i];
                 if (!strip_known(&many,l)) { CHECK(round < 2); continue; }
                 for (u32 k = 0; k < l->pairs; k++) {
                     float off = centre(&many,l,k,2)-terrain(centre(&many,l,k,0),centre(&many,l,k,1));
@@ -579,7 +579,7 @@ static int orders_test_main(void)
         }
         CHECK(worst < .5f);
         /* A line much shorter than the ramp still reaches its full colour. */
-        g_od_queries = 0; many.h.strips = many.h.next = 0;
+        g_gm_queries = 0; many.h.strips = many.h.next = 0;
         line[0][0] = 200; line[0][1] = 2000; line[1][0] = 280; line[1][1] = 2000;
         od_emit_path(&many,line,2,1000,0xC0FFFFFF,&g_od_looks[UO_MOVE],1,0);
         CHECK(point_alpha(&many.p[many.strip[0].start+(many.strip[0].pairs-1)*2]) == 0xC0);
@@ -588,29 +588,29 @@ static int orders_test_main(void)
     /* From afar: 10 m to a pixel. The line is three pixels wide, its arrowhead and circle grow with it, the circle still
      * where the line stops; near the camera nothing changes. */
     {
-        static od_frame away;
+        static gm_frame away;
         float line[2][2] = {{200,2000},{3200,2000}};
         const float widths[] = {.5f,2,10,1000};
         for (u32 z = 0; z < 4; z++) {
             float pixel = widths[z];
-            memset(&g_od_lens,0,sizeof g_od_lens); g_od_lens.ok = 1; g_od_lens.k = 1; g_od_lens.w[3] = pixel;
+            memset(&g_gm_lens,0,sizeof g_gm_lens); g_gm_lens.ok = 1; g_gm_lens.k = 1; g_gm_lens.w[3] = pixel;
             float zoom = od_zoom(3200,2000,1000), half = pixel*OD_MIN_HALF_PX;
             if (half < OD_HALF_WIDTH_M) half = OD_HALF_WIDTH_M;
-            if (half > OD_HALF_WIDTH_M*OD_MAX_ZOOM) half = OD_HALF_WIDTH_M*OD_MAX_ZOOM;
-            CHECK(zoom*OD_HALF_WIDTH_M >= half-.01f && (z || zoom == 1) && zoom <= OD_MAX_ZOOM);
+            if (half > OD_HALF_WIDTH_M*GM_MAX_ZOOM) half = OD_HALF_WIDTH_M*GM_MAX_ZOOM;
+            CHECK(zoom*OD_HALF_WIDTH_M >= half-.01f && (z || zoom == 1) && zoom <= GM_MAX_ZOOM);
             for (int kind = 0; kind < 3; kind++) {     /* arrow, reverse, circle */
-                g_od_queries = 0; away.h.strips = away.h.next = 0;
+                g_gm_queries = 0; away.h.strips = away.h.next = 0;
                 line[0][0] = 200; line[0][1] = line[1][1] = 2000; line[1][0] = 3200;
                 od_emit_path(&away,line,2,1000,0xFFFFFFFF,&g_od_looks[UO_MOVE],kind == 2 ? 0 : kind+1,kind == 2 ? OD_RING_M : 0);
-                const od_strip *l = &away.strip[0];
+                const gm_strip *l = &away.strip[0];
                 const world_overlay_point *p = &away.p[l->start+l->pairs];
                 p = &away.p[l->start+(l->pairs/2)*2];
-                CHECK(world_close(od_length(p[0].position[0]-p[1].position[0],p[0].position[1]-p[1].position[1]),2*half,.05f));
+                CHECK(world_close(gm_length(p[0].position[0]-p[1].position[0],p[0].position[1]-p[1].position[1]),2*half,.05f));
                 float stop = centre(&away,l,l->pairs-1,0);
                 CHECK(world_close(3200-stop,(kind == 0 ? OD_ARROW_LENGTH_M : kind == 1 ? OD_ARROW_LENGTH_M*OD_REVERSE_HEADS : OD_RING_M)*zoom,.1f));
                 if (kind == 0) {
                     const world_overlay_point *a = &away.p[away.strip[1].start];
-                    CHECK(world_close(od_length(a[0].position[0]-a[1].position[0],a[0].position[1]-a[1].position[1]),2*OD_ARROW_HALF_M*zoom,.05f));
+                    CHECK(world_close(gm_length(a[0].position[0]-a[1].position[0],a[0].position[1]-a[1].position[1]),2*OD_ARROW_HALF_M*zoom,.05f));
                     CHECK(world_close(a[2].position[0],3200,.01f));
                 }
                 if (kind == 2) {
@@ -619,25 +619,25 @@ static int orders_test_main(void)
                 }
             }
             /* A leg shorter than the grown arrowhead keeps an arrowhead that fits. */
-            g_od_queries = 0; away.h.strips = away.h.next = 0;
+            g_gm_queries = 0; away.h.strips = away.h.next = 0;
             line[0][0] = 200; line[1][0] = 260;
             od_emit_path(&away,line,2,1000,0xFFFFFFFF,&g_od_looks[UO_MOVE],1,0);
             CHECK(away.h.strips == 2 && centre(&away,&away.strip[0],0,0) == 200);
         }
         /* An unload's circle grows a third less, a queued one's line still stopping at it; others as before. */
         for (u32 z = 0; z < 4; z++) {
-            g_od_lens.w[3] = widths[z];
+            g_gm_lens.w[3] = widths[z];
             float zoom = od_zoom(3200,2000,1000), share = od_circle_share(UO_UNLOAD,3200,2000,1000), want = OD_RING_M*(1+(zoom-1)*.67f);
             CHECK(od_circle_share(UO_EVACUATE,3200,2000,1000) == 1 && (zoom > 1 || share == 1));
-            g_od_queries = 0; away.h.strips = away.h.next = 0;
+            g_gm_queries = 0; away.h.strips = away.h.next = 0;
             line[0][0] = 200; line[0][1] = line[1][1] = 2000; line[1][0] = 3200;
             od_emit_path(&away,line,2,1000,0xFFFFFFFF,&g_od_looks[UO_MOVE],0,OD_RING_M*share);
             od_emit_ring(&away,3200,2000,1000,OD_RING_M*share,0xFFFFFFFF);
             CHECK(world_close(ring_radius(&away,&away.strip[1],3200,2000),want,.1f));
             CHECK(world_close(3200-centre(&away,&away.strip[0],away.strip[0].pairs-1,0),want,.1f));
         }
-        g_od_lens.w[3] = -5; CHECK(od_zoom(3200,2000,1000) == 1);     /* behind the camera */
-        g_od_lens.ok = 0; CHECK(od_zoom(3200,2000,1000) == 1);
+        g_gm_lens.w[3] = -5; CHECK(od_zoom(3200,2000,1000) == 1);     /* behind the camera */
+        g_gm_lens.ok = 0; CHECK(od_zoom(3200,2000,1000) == 1);
     }
 
     /* A route of more points than a line can have: still along the road to its end, not straight from somewhere. */
@@ -658,7 +658,7 @@ static int orders_test_main(void)
             CHECK(k > 2 && k < OD_MAX_PATH && path[0][0] == 100 && path[k-1][0] == way[n-1][0] && path[k-1][1] == way[n-1][1]);
             for (u32 i = 0; i < n; i++) CHECK(off_path(way[i][0],way[i][1],(const float (*)[2])path,k) < 17);
             for (u32 r = 0; r < 12; r++) refresh();
-            const od_frame *g = published();
+            const gm_frame *g = published();
             for (u32 i = 0; i < g->strip[0].pairs; i++)
                 CHECK(off_path(centre(g,&g->strip[0],i,0),centre(g,&g->strip[0],i,1),(const float (*)[2])path,k) < 1);
         }
@@ -684,10 +684,10 @@ static int orders_test_main(void)
     *(u32 *)(state[0]+0x10) = tokens[0x4C/4];
     refresh();
     f = published();
-    const od_strip *hunt = &f->strip[0];
+    const gm_strip *hunt = &f->strip[0];
     CHECK(hunt->colour == (OD_ALPHA_CURRENT << 24 | 0xFF9933) && !gaps(f,&f->strip[1]));
     u32 hunt_gaps = gaps(f,hunt);
-    CHECK(hunt_gaps > 1 && hunt_gaps < hunt->pairs/2 && !(f->p[hunt->start+(hunt->pairs-2)*2].state & OD_POINT_GAP));
+    CHECK(hunt_gaps > 1 && hunt_gaps < hunt->pairs/2 && !(f->p[hunt->start+(hunt->pairs-2)*2].state & GM_POINT_GAP));
     render();
     expected = hunt->pairs-1-hunt_gaps;
     for (u32 i = 1; i < f->h.strips; i++) expected += f->strip[i].pairs-1;
@@ -759,12 +759,12 @@ static int orders_test_main(void)
     f = published();
     CHECK(f->h.strips == 5 && f->strip[0].colour == (OD_ALPHA_CURRENT << 24 | 0xCCE4FF));
     for (u32 k = 0; k < 2; k++) {
-        const od_strip *h = &f->strip[2-k];
+        const gm_strip *h = &f->strip[2-k];
         float wx = centre(f,h,0,0), wy = centre(f,h,0,1), px = centre(f,h,1,0), py = centre(f,h,1,1);
         CHECK(h->pairs == 2 && h->colour == f->strip[0].colour && strip_known(f,h));
-        CHECK(world_close(od_length(wx-400,wy-100),OD_ARROW_LENGTH_M*(float)k,.05f));
-        CHECK(world_close(od_length(px-400,py-100),OD_ARROW_LENGTH_M*(float)(k+1),.05f));
-        CHECK(world_close(od_length(f->p[h->start].position[0]-wx,f->p[h->start].position[1]-wy),OD_REVERSE_HALF_M,.01f));
+        CHECK(world_close(gm_length(wx-400,wy-100),OD_ARROW_LENGTH_M*(float)k,.05f));
+        CHECK(world_close(gm_length(px-400,py-100),OD_ARROW_LENGTH_M*(float)(k+1),.05f));
+        CHECK(world_close(gm_length(f->p[h->start].position[0]-wx,f->p[h->start].position[1]-wy),OD_REVERSE_HALF_M,.01f));
     }
     CHECK(world_close(centre(f,&f->strip[1],1,0),centre(f,&f->strip[0],f->strip[0].pairs-1,0),.05f));
     /* A last leg with room for one head only (30 m) keeps that one. */
@@ -835,7 +835,7 @@ static int orders_test_main(void)
     f = published();
     CHECK(f->h.strips == 2 && f->strip[1].pairs == OD_RING_SEGMENTS+1 && f->strip[0].colour == move);
     CHECK(f->strip[1].colour == (OD_ALPHA_QUEUED << 24 | 0x96D14F) && world_close(ring_radius(f,&f->strip[1],400,100),OD_RING_M,.01f));
-    CHECK(world_close(od_length(centre(f,&f->strip[0],f->strip[0].pairs-1,0)-400,centre(f,&f->strip[0],f->strip[0].pairs-1,1)-100),
+    CHECK(world_close(gm_length(centre(f,&f->strip[0],f->strip[0].pairs-1,0)-400,centre(f,&f->strip[0],f->strip[0].pairs-1,1)-100),
                     OD_RING_M,.05f));
     /* The game's own queued unload: its group holds the None token and only the order id (+8C) names the unload. */
     *(u32 *)(group1+0x88) = tokens[0x10/4];
@@ -934,8 +934,8 @@ static int orders_test_main(void)
         float nearest = 1e9f, start = 1e9f;
         for (u32 s = 2; s < f->h.strips; s++)
             for (u32 i = 0; i < f->strip[s].pairs; i++) {
-                float d = od_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
-                float e = od_length(centre(f,&f->strip[s],i,0)-400,centre(f,&f->strip[s],i,1)-100);
+                float d = gm_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
+                float e = gm_length(centre(f,&f->strip[s],i,0)-400,centre(f,&f->strip[s],i,1)-100);
                 if (d < nearest) nearest = d;
                 if (e < start) start = e;
             }
@@ -952,8 +952,8 @@ static int orders_test_main(void)
         f = published();
         for (u32 s = 2; s < f->h.strips; s++)
             for (u32 i = 0; i < f->strip[s].pairs; i++) {
-                float d = od_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)+200);
-                float e = od_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
+                float d = gm_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)+200);
+                float e = gm_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
                 if (d < nearest) nearest = d;
                 if (e < click) click = e;
             }
@@ -965,7 +965,7 @@ static int orders_test_main(void)
         nearest = 1e9f;
         for (u32 s = 2; s < f->h.strips; s++)
             for (u32 i = 0; i < f->strip[s].pairs; i++) {
-                float d = od_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
+                float d = gm_length(centre(f,&f->strip[s],i,0)-600,centre(f,&f->strip[s],i,1)-300);
                 if (d < nearest) nearest = d;
             }
         CHECK(nearest < 1.0f);
@@ -989,11 +989,11 @@ static int orders_test_main(void)
     refresh();
     u32 left = tick;
     set_selection(0,0,0);
-    tick = left+OD_HOLD_MS-OD_PERIOD_MS; refresh();
+    tick = left+OD_HOLD_MS-GM_PERIOD_MS; refresh();
     CHECK(published()->strip[0].colour == move);
-    tick = left+OD_HOLD_MS+OD_FADE_MS/2-OD_PERIOD_MS; refresh();
+    tick = left+OD_HOLD_MS+OD_FADE_MS/2-GM_PERIOD_MS; refresh();
     CHECK(published()->strip[0].colour >> 24 == (OD_ALPHA_CURRENT*128/255));
-    tick = left+OD_HOLD_MS+OD_FADE_MS-OD_PERIOD_MS; refresh();
+    tick = left+OD_HOLD_MS+OD_FADE_MS-GM_PERIOD_MS; refresh();
     CHECK(!published()->h.strips && !g_od_tracked);
 
     /* always=1: the own unit's orders without any selection, at full strength for as long as it is on; the enemy's
@@ -1003,7 +1003,7 @@ static int orders_test_main(void)
     for (u32 i = 0; i < 200; i++) {
         refresh();
         CHECK(published()->h.strips == 4 && published()->strip[0].colour == move);
-        CHECK(g_od_tracked == 1 && g_od_track[0].id == OWN && !g_od_track[0].picked && !g_od_unpicked);
+        CHECK(g_od_tracked == 1 && g_od_track[0].id == OWN && !g_od_track[0].picked && !g_gm_spare);
     }
     set_selection(1,(u32)units[0],0);   /* selected as well: once, and as a selected one */
     refresh();
@@ -1017,9 +1017,9 @@ static int orders_test_main(void)
     CHECK(published()->h.strips == 4);
     g_orders_always = 0;
     left = g_od_track[0].seen;
-    tick = left+OD_HOLD_MS+OD_FADE_MS/2-OD_PERIOD_MS; refresh();
+    tick = left+OD_HOLD_MS+OD_FADE_MS/2-GM_PERIOD_MS; refresh();
     CHECK(published()->strip[0].colour >> 24 == (OD_ALPHA_CURRENT*128/255));
-    tick = left+OD_HOLD_MS+OD_FADE_MS-OD_PERIOD_MS; refresh();
+    tick = left+OD_HOLD_MS+OD_FADE_MS-GM_PERIOD_MS; refresh();
     CHECK(!published()->h.strips && !g_od_tracked);
     /* [orders] always_opacity: a deselected unit fades to it and no further, a selected one is at full strength. */
     g_orders_always = 1; g_orders_always_opacity = 40;
@@ -1039,7 +1039,7 @@ static int orders_test_main(void)
         render();   /* leave nothing of the lines above */
         put_ghost();
         for (u32 i = 0; i < 4; i++) refresh();
-        const od_frame *p = published();
+        const gm_frame *p = published();
         CHECK(p->h.strips == 2 && p->h.orders == 2);
         CHECK(p->strip[0].colour == co_argb(OD_ALPHA_CURRENT,CO_BOUGHT_BLUE) && gaps(p,&p->strip[0]) > 3 && strip_known(p,&p->strip[0]));
         CHECK(world_close(centre(p,&p->strip[0],0,0),-300,.01f) && world_close(p->p[p->strip[1].start+2].position[0],200,.01f));
@@ -1058,7 +1058,7 @@ static int orders_test_main(void)
               in_last.amphibious == 1 && !in_last.direct && in_last.from.ground == 0xFF && in_last.from.road == 3 && in_last.from.node == 0xFFFF);
         {
             const float way[4][2] = {{-300,50},{-300,-200},{200,-200},{200,50}};
-            const od_strip *s = &p->strip[0];
+            const gm_strip *s = &p->strip[0];
             (void)way;
             CHECK(p->h.strips == 2 && world_close(centre(p,s,0,0),-300,.01f) && world_close(centre(p,s,0,1),50,.01f));
             int corner = 0;
@@ -1096,27 +1096,27 @@ static int orders_test_main(void)
 
     /* Units that are not selected leave room and terrain heights for the selected ones and the artillery. */
     {
-        static od_frame full;
+        static gm_frame full;
         float z;
-        full.h.next = OD_MAX_POINTS-OD_SPARE_POINTS; full.h.strips = 0;
-        g_od_unpicked = 1; CHECK(!od_room(&full,1));
-        g_od_unpicked = 0; CHECK(od_room(&full,OD_SPARE_POINTS/2) && !od_room(&full,OD_SPARE_POINTS/2+1));
-        g_od_markers_due = 1;
-        CHECK(od_room(&full,OD_SPARE_POINTS/4) && !od_room(&full,OD_SPARE_POINTS/4+1));
-        g_od_markers_due = 0;
-        full.h.next = 0; full.h.strips = OD_MAX_STRIPS-OD_SPARE_STRIPS;
-        g_od_unpicked = 1; CHECK(!od_room(&full,1));
-        g_od_unpicked = 0; CHECK(od_room(&full,1));
-        g_od_queries = OD_QUERIES-OD_SPARE_QUERIES;
-        g_od_unpicked = 1; CHECK(od_height(-3000,-3000,&z) == 0);
-        g_od_unpicked = 0; CHECK(od_height(-3000,-3000,&z) == 1);
-        g_od_queries = 0;
+        full.h.next = GM_MAX_POINTS-GM_SPARE_POINTS; full.h.strips = 0;
+        g_gm_spare = 1; CHECK(!gm_room(&full,1));
+        g_gm_spare = 0; CHECK(gm_room(&full,GM_SPARE_POINTS/2) && !gm_room(&full,GM_SPARE_POINTS/2+1));
+        g_gm_more_due = 1;
+        CHECK(gm_room(&full,GM_SPARE_POINTS/4) && !gm_room(&full,GM_SPARE_POINTS/4+1));
+        g_gm_more_due = 0;
+        full.h.next = 0; full.h.strips = GM_MAX_STRIPS-GM_SPARE_STRIPS;
+        g_gm_spare = 1; CHECK(!gm_room(&full,1));
+        g_gm_spare = 0; CHECK(gm_room(&full,1));
+        g_gm_queries = GM_QUERIES-GM_SPARE_QUERIES;
+        g_gm_spare = 1; CHECK(gm_height(-3000,-3000,&z) == 0);
+        g_gm_spare = 0; CHECK(gm_height(-3000,-3000,&z) == 1);
+        g_gm_queries = 0;
     }
     /* The renderer drops a stale frame. */
     set_selection(1,(u32)units[0],0);
     refresh();
     render(); CHECK(quads_submitted);
-    /* With a camera eye every vertex moves OD_PULL of the way toward it (same pixel, nearer depth); an eye older than
+    /* With a camera eye every vertex moves GM_PULL of the way toward it (same pixel, nearer depth); an eye older than
      * a second, or a singular matrix, draws without the pull. */
     {
         static gd_mesh_vertex plain[4096];
@@ -1138,10 +1138,10 @@ static int orders_test_main(void)
         CHECK(submitted_vertices == count);
         for (u32 i = 0; i < count; i++)
             for (u32 k = 0; k < 3; k++)
-                CHECK(world_close(submitted[i].position[k],plain[i].position[k]+(eye[k]-plain[i].position[k])*2*OD_PULL,
+                CHECK(world_close(submitted[i].position[k],plain[i].position[k]+(eye[k]-plain[i].position[k])*2*GM_PULL,
                                 .05f));     /* 90 km away: twice the share */
-        CHECK(world_close(od_pull((const float [3]){eye[0],eye[1],eye[2]-1000*g_od_units}),OD_PULL,1e-6f));
-        CHECK(world_close(od_pull((const float [3]){eye[0],eye[1],eye[2]-2250*g_od_units}),1.5f*OD_PULL,1e-5f));
+        CHECK(world_close(gm_pull((const float [3]){eye[0],eye[1],eye[2]-1000*g_gm_units}),GM_PULL,1e-6f));
+        CHECK(world_close(gm_pull((const float [3]){eye[0],eye[1],eye[2]-2250*g_gm_units}),1.5f*GM_PULL,1e-5f));
         CHECK(!world_close(submitted[0].position[2],plain[0].position[2],1));
         float flat[16] = {0};
         flat[0] = flat[5] = flat[10] = flat[15] = 1;   /* orthographic: no eye */
@@ -1154,7 +1154,7 @@ static int orders_test_main(void)
             for (u32 k = 0; k < 3; k++) CHECK(world_close(submitted[i].position[k],plain[i].position[k],.05f));
         g_view_eye_set = 0;
     }
-    tick += OD_EXPIRY_MS+1;
+    tick += GM_EXPIRY_MS+1;
     render(); CHECK(!quads_submitted);
 
     /* Soft edges, a pixel wide, and what is drawn of a unit on the move: counter is the time in microseconds here. */
@@ -1175,13 +1175,13 @@ static int orders_test_main(void)
         for (u32 i = 0; i < submitted_vertices; i++) clear += !(submitted[i].colour >> 24);
         CHECK(clear*2 >= submitted_vertices);              /* the outer two of each four, and the ends */
         /* across the line's start: clear, full, full, clear, one pixel from the first to the second */
-        g_od_pull = 0;
+        g_gm_pull = 0;
         {
-            const od_strip *line = &g_od_render.strip[0];
+            const gm_strip *line = &g_gm_render.strip[0];
             gd_ribbon_begin(batch,1); submitted_vertices = 0;
-            CHECK(od_draw_strip(&g_od_render,line) && gd_soft_flush());
+            CHECK(gm_draw_strip(&g_gm_render,line) && gd_soft_flush());
             float y[4], scale;
-            for (u32 i = 0; i < 4; i++) y[i] = od_length(submitted[i].position[0]-submitted[3].position[0],submitted[i].position[1]-submitted[3].position[1]);
+            for (u32 i = 0; i < 4; i++) y[i] = gm_length(submitted[i].position[0]-submitted[3].position[0],submitted[i].position[1]-submitted[3].position[1]);
             scale = y[0]-y[1];
             CHECK(!(submitted[0].colour >> 24) && submitted[1].colour >> 24 && submitted[2].colour == submitted[1].colour && !(submitted[3].colour >> 24));
             CHECK(scale > .7f && scale < 1.3f && world_close(y[2]-y[3],scale,.05f) && world_close(y[0],2*OD_HALF_WIDTH_M+scale,.1f));
@@ -1197,22 +1197,22 @@ static int orders_test_main(void)
             if (ms%7 == 0) od_update(cursor,0,0);
             if (ms%5) continue;
             render();
-            const od_frame *shown = &g_od_render;
-            submitted_vertices = 0; g_od_pull = 0; gd_ribbon_begin(batch,1);
-            CHECK(od_draw_strip(shown,&shown->strip[0]) && gd_soft_flush());
+            const gm_frame *shown = &g_gm_render;
+            submitted_vertices = 0; g_gm_pull = 0; gd_ribbon_begin(batch,1);
+            CHECK(gm_draw_strip(shown,&shown->strip[0]) && gd_soft_flush());
             float x = (submitted[0].position[0]+submitted[1].position[0])*.5f;
             if (ms > 400 && ms < 1000) { float d = x-last_x; if (d < least) least = d; if (d > most) most = d; }
             last_x = x;
             /* the attack: its line and its circle */
             submitted_vertices = 0; gd_ribbon_begin(batch,1);
-            CHECK(shown->h.strips == 4 && od_draw_strip(shown,&shown->strip[2]) && gd_soft_flush());
+            CHECK(shown->h.strips == 4 && gm_draw_strip(shown,&shown->strip[2]) && gd_soft_flush());
             float ex = (submitted[submitted_vertices-1].position[0]+submitted[submitted_vertices-2].position[0])*.5f;
             float ey = (submitted[submitted_vertices-1].position[1]+submitted[submitted_vertices-2].position[1])*.5f;
             submitted_vertices = 0; gd_ribbon_begin(batch,1);
-            CHECK(od_draw_strip(shown,&shown->strip[3]) && gd_soft_flush());
+            CHECK(gm_draw_strip(shown,&shown->strip[3]) && gd_soft_flush());
             float cx = 0, cy = 0;
             for (u32 i = 0; i < OD_RING_SEGMENTS*2; i++) { cx += submitted[i].position[0]; cy += submitted[i].position[1]; }
-            float apart = od_length(cx/(OD_RING_SEGMENTS*2)-ex,cy/(OD_RING_SEGMENTS*2)-ey);
+            float apart = gm_length(cx/(OD_RING_SEGMENTS*2)-ex,cy/(OD_RING_SEGMENTS*2)-ey);
             if (apart > worst) worst = apart;
             if (ms > 1300) CHECK(world_close(x,at[0],.01f) && world_close(ey,enemy[1],.05f));      /* at rest: exactly there */
         }
@@ -1223,8 +1223,8 @@ static int orders_test_main(void)
         *(u32 *)(spatial[0]+0xE4) = 4;
         memcpy(at,keep,8); at[2] = terrain(at[0],at[1])+40;
         for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; od_update(cursor,0,0); }
-        render(); submitted_vertices = 0; g_od_pull = 0; gd_ribbon_begin(batch,1);
-        CHECK(g_od_render.strip[0].air && !g_od_render.strip[2].air && od_draw_strip(&g_od_render,&g_od_render.strip[0]) && gd_soft_flush());
+        render(); submitted_vertices = 0; g_gm_pull = 0; gd_ribbon_begin(batch,1);
+        CHECK(g_gm_render.strip[0].air && !g_gm_render.strip[2].air && gm_draw_strip(&g_gm_render,&g_gm_render.strip[0]) && gd_soft_flush());
         CHECK(world_close(submitted[0].position[2],at[2]+26,.01f) && world_close((submitted[0].position[0]+submitted[1].position[0])*.5f,at[0],.01f));
         float above = 1e9f;
         for (u32 i = 0; i < submitted_vertices; i += 2) {
@@ -1236,7 +1236,7 @@ static int orders_test_main(void)
         memcpy(at,keep,12); memcpy(enemy,keep_enemy,12);
         *(u32 *)(handler+0x260) = 3;
         g_view_eye_set = 0; g_view_screen[0] = g_view_screen[1] = 0;
-        tick += OD_EXPIRY_MS; counter += 1000000; refresh(); tick += OD_EXPIRY_MS+1;
+        tick += GM_EXPIRY_MS; counter += 1000000; refresh(); tick += GM_EXPIRY_MS+1;
     }
 
     /* A long route over unseen ground fills in over several refreshes (bounded queries), then stays cached. Past
@@ -1249,7 +1249,7 @@ static int orders_test_main(void)
     refresh();
     f = published();
     CHECK(f->h.strips >= 2 && strip_known(f,&f->strip[0]) && height_queries >= OD_FINE_QUERIES);   /* no holes while heights come in */
-    CHECK(f->strip[0].pairs > OD_QUERIES);
+    CHECK(f->strip[0].pairs > GM_QUERIES);
     u32 rounds = 1;
     for (;;) {
         for (u32 i = 0; i < published()->h.strips; i++) CHECK(strip_known(published(),&published()->strip[i]));
@@ -1260,7 +1260,7 @@ static int orders_test_main(void)
     }
     CHECK(rounds > 1 && rounds < 40);
     f = published();
-    const od_strip *s = &f->strip[0];
+    const gm_strip *s = &f->strip[0];
     for (u32 i = 0; i < s->pairs; i++)
         if (centre(f,s,i,0) > 5000) CHECK(world_close(centre(f,s,i,2),f->p[s->start+(i-1)*2].position[2],.01f));
     /* Very long routes keep their end. */
@@ -1271,14 +1271,14 @@ static int orders_test_main(void)
 
     /* Orders off, artillery on: the terrain budget still renews every refresh, and artillery's strips still draw
      * (and only they: with artillery off instead, only the orders' part does). */
-    g_orders = 0; g_artillery = 1; g_od_queries = OD_QUERIES;
+    g_orders = 0; g_artillery = 1; g_gm_queries = GM_QUERIES;
     g_ar_test_clock = 0;
-    refresh(); CHECK(!g_od_queries && !published()->h.orders);
-    od_frame *marks = &g_od_published;
+    refresh(); CHECK(!g_gm_queries && !published()->h.orders);
+    gm_frame *marks = &g_gm_published;
     marks->h.strips = 2; marks->h.orders = 1; marks->h.next = 8; marks->h.texts = 0;
     for (u32 i = 0; i < 2; i++) {
         marks->strip[i].start = i*4; marks->strip[i].pairs = 2; marks->strip[i].colour = i ? 0xFF112233u : 0xFF445566u;
-        for (u32 k = 0; k < 4; k++) od_point(&marks->p[i*4+k],100+k*10.0f,100,1000,1);
+        for (u32 k = 0; k < 4; k++) gm_point(&marks->p[i*4+k],100+k*10.0f,100,1000,1);
     }
     marks->h.sequence++; render();
     CHECK(quads_submitted == 1 && submitted_colour(0xFF112233u));
@@ -1294,10 +1294,10 @@ static int orders_test_main(void)
         *(int *)(clock+0xD0) = 5000;
         refresh();
         g_od_track[0].seen = tick; g_od_track[0].id = 0x1234; g_od_tracked = 1; g_ar_world = world;
-        g_od_heights[7].key = 99;
+        g_gm_heights[7].key = 99;
         *(int *)(clock+0xD0) = 3;
         g_od_round.player = 0; od_round_begin();
-        CHECK(g_od_round.player && !g_od_tracked && !g_ar_world && !g_od_heights[7].key && g_od_world == world);
+        CHECK(g_od_round.player && !g_od_tracked && !g_ar_world && !g_gm_heights[7].key && g_gm_world == world);
         g_ar_test_clock = 0;
         /* A full marker table: the player's order takes an ally's place, a smoke countdown's first, never an own one's. */
         for (u32 i = 0; i < AR_MAX_MARKERS; i++) { g_ar_markers[i].used = 1; g_ar_markers[i].mine = 1; }

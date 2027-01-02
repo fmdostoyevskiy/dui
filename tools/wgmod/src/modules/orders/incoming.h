@@ -222,7 +222,7 @@ static const in_route *in_route_of(u32 i, const u8 *p, const float *from, const 
     return r->n ? r : 0;
 }
 
-static void in_draw(od_frame *f, const u8 *player)
+static void in_draw(gm_frame *f, const u8 *player)
 {
     static u32 logged, last;
     static const od_look look = {0,1,1,0,1,110,0,0,2};
@@ -235,21 +235,21 @@ static void in_draw(od_frame *f, const u8 *player)
         u32 n = 2;
         memcpy(from,p+0xA4,12); memcpy(to,p+0x48,12);
         if (!is_finite(from[0]) || !is_finite(from[1]) || !is_finite(to[0]) || !is_finite(to[1])) continue;
-        if (!(od_length(to[0]-from[0],to[1]-from[1]) > g_od_units*OD_ARROW_LENGTH_M)) continue;
+        if (!(gm_length(to[0]-from[0],to[1]-from[1]) > g_gm_units*OD_ARROW_LENGTH_M)) continue;
         path[0][0] = from[0]; path[0][1] = from[1]; path[1][0] = to[0]; path[1][1] = to[1];
         const in_route *r = in_route_of(i,p,from,to);
         if (r) {   /* from the entry, through the route's corners, to the very point */
             n = r->n+1;
             memcpy(path[1],r->p,r->n*sizeof r->p[0]);
-            if (od_length(to[0]-path[n-1][0],to[1]-path[n-1][1]) > g_od_units) { path[n][0] = to[0]; path[n++][1] = to[1]; }
+            if (gm_length(to[0]-path[n-1][0],to[1]-path[n-1][1]) > g_gm_units) { path[n][0] = to[0]; path[n++][1] = to[1]; }
         }
         od_emit_path(f,path,n,is_finite(to[2]) ? to[2] : 0,co_argb(OD_ALPHA_CURRENT,g_player_side == 1 ? CO_BOUGHT_RED : CO_BOUGHT_BLUE),&look,1,0);
         if (logged < 12 && g_in[i].stack[0] > last) {   /* each purchase once: stacks are numbered upwards */
             logged++; last = g_in[i].stack[0];
             sbuf b = SBUF(200);
             sb_s(&b,"dui: orders: bought units' way in, stack "); sb_x(&b,g_in[i].stack[0]);
-            sb_s(&b,", from "); sb_f(&b,from[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,from[1]/g_od_units,0);
-            sb_s(&b," to "); sb_f(&b,to[0]/g_od_units,0); sb_s(&b,","); sb_f(&b,to[1]/g_od_units,0); sb_s(&b," m");
+            sb_s(&b,", from "); sb_f(&b,from[0]/g_gm_units,0); sb_s(&b,","); sb_f(&b,from[1]/g_gm_units,0);
+            sb_s(&b," to "); sb_f(&b,to[0]/g_gm_units,0); sb_s(&b,","); sb_f(&b,to[1]/g_gm_units,0); sb_s(&b," m");
             sb_log(&b);
         }
     }

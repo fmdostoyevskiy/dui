@@ -519,6 +519,7 @@ one folder:
 | `widgets.h` | The mod's own buttons, bars, hover and click tests, in the game's palette (`game_palette.h`) |
 | `world.h` | Reading the battlefield: terrain height, map edges, units per metre |
 | `world_draw.h` / `ground_font.h` | Lines, ribbons, meshes and captions on the ground |
+| `ground_marks.h` | The frame of strips and captions on the ground that orders and artillery share: room, ground heights, what moves with a unit, drawing |
 | `glide.h` / `timing.h` / `game_clock.h` | Even movement between the simulation's steps; the performance counter; the match clock |
 | `pointers.h` / `ui_input.h` / `hud_config.h` | Probed reads; the mouse over the HUD; settings that several modules share |
 | `fault_guard.h` | Runs a step so that a fault in it switches off its module, not the game |

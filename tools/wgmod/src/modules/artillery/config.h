@@ -4,7 +4,7 @@
 
 static int g_artillery = 1;      /* [artillery] enabled: salvo markers for own and allied stacks (artillery.h) */
 /* The salvo markers' text, percent: its size, and how much of what it takes to stay readable from afar it grows
- * (ar_caption_fit). [artillery] text_size, text_scaling */
+ * (gm_caption_fit). [artillery] text_size, text_scaling */
 static u32 g_salvo_text_size = 120, g_salvo_text_scaling = 50;
 
 static void artillery_config(const char *path)

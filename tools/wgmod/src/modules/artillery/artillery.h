@@ -604,7 +604,7 @@ static void ar_refresh_marker(ar_marker *m, u32 team, int ticks, u32 ms)
             g->radius_predicted = ar_predicted_radius(w.ammo,ar_sqrt(dx*dx+dy*dy+dz*dz),m->corrected == 1);
         }
         float reach = *(const float *)(w.ammo+0x6C);   /* PorteeMaximale, native units; /units = the card's metres */
-        if (g_od_units > 0 && is_finite(reach) && reach >= AR_LONG_RANGE_M*g_od_units) m->long_range = 1;
+        if (g_gm_units > 0 && is_finite(reach) && reach >= AR_LONG_RANGE_M*g_gm_units) m->long_range = 1;
         int state = *(const int *)(w.T+0x84);
         float start = *(const float *)(w.T+0x2C), end = *(const float *)(w.T+0x28);
         if (state == 2 && is_finite(start) && is_finite(end) && end > start) {
@@ -741,16 +741,13 @@ typedef struct {
     float x, y, z, r;
     float prog, track, outline, notch_long, notch_short, notch_half, notch_floor, lift;
     float tall;      /* captions: stretched this much down the screen (ar_caption_size) */
-    const ar_caption *caption;     /* how the text goes on growing between refreshes */
+    const gm_caption *caption;     /* how the text goes on growing between refreshes */
 } ar_ring_geo;
 
 /* Seen from afar the markers keep a size on screen (from DUI-karolcha-edition). */
 #define AR_LEAST_BAND_PX    1.6f     /* half the ring's band, */
 #define AR_LEAST_OUTLINE_PX 1.5f     /* and its outline */
 #define AR_LEAST_ZOOM       16.0f    /* never more than this many times the size on the ground */
-#define AR_TALL_MAX         2.0f
-#define AR_TEXT_PX          18       /* the captions' least height at 100 % size and scaling */
-#define AR_TEXT_STEPS       20       /* 1.15^20 = AR_LEAST_ZOOM */
 #define AR_PLATE            (0xE0000000u | GP_BLOCK_4 >> 8)    /* the captions' plate: the HUD's, but denser */
 
 /* size, or the first of its steps that reaches `need`: in steps, so that a slow zoom does not lay everything out anew (and ask
@@ -763,37 +760,16 @@ static float ar_at_least(float size, float need)
     return size;
 }
 
-/* As the camera stands: world units per layout unit, and in *tall how much taller the text is drawn, which makes up for the
- * ground tilting away. Without jumps, so that zooming changes it smoothly. 0 without a recent camera. */
-static float ar_caption_fit(const ar_caption *c, u32 now, float *tall)
-{
-    const float *at = c->at, *axes = c->axes;
-    float reach = g_od_units*20, x[3] = {at[0]+axes[0]*reach,at[1]+axes[1]*reach,at[2]}, y[3] = {at[0]+axes[2]*reach,at[1]+axes[3]*reach,at[2]};
-    float across = view_screen_distance(at,x,now)/reach, down = view_screen_distance(at,y,now)/reach, px = c->base;
-    if (!(across > 0) || !(down > 0) || !(px > 0)) return 0;
-    float want = (float)(AR_TEXT_PX*c->size)/1400/across, room = 2-px/want;     /* text twice as large as asked for lies flat */
-    /* the growth it takes, as a power of 1.15 (straight between whole ones), and the share of that power it gets */
-    float power = 0, full = px;
-    while (power < AR_TEXT_STEPS && full*1.15f <= want) { full *= 1.15f; power += 1; }
-    if (power < AR_TEXT_STEPS && want > full) power += (want/full-1)/.15f;
-    power *= (float)c->scaling/100;
-    for (; power >= 1; power -= 1) px *= 1.15f;
-    px *= 1+.15f*power;
-    room = room < 0 ? 0 : room > 1 ? 1 : room;
-    float t = 1+(across/down-1)*room;
-    *tall = t < 1 ? 1 : t > AR_TALL_MAX ? AR_TALL_MAX : t;
-    return px;
-}
 
 /* The same for the producer, *px being the base before `size`: rounded up to steps, so that the ground is not asked for new
- * heights all the time. ar_refit takes the rest up in every frame. */
-static void ar_caption_size(ar_ring_geo *g, const float *axes, float *px, u32 size, u32 scaling, ar_caption *c)
+ * heights all the time. gm_caption_refit takes the rest up in every frame. */
+static void ar_caption_size(ar_ring_geo *g, const float *axes, float *px, u32 size, u32 scaling, gm_caption *c)
 {
     float tall = 1;
     c->at[0] = g->x; c->at[1] = g->y; c->at[2] = g->z;
     for (u32 i = 0; i < 4; i++) c->axes[i] = axes[i];
     c->base = *px = *px*(float)size/100; c->size = size; c->scaling = scaling; c->edge = 0;
-    float fit = ar_caption_fit(c,GetTickCount(),&tall);
+    float fit = gm_caption_fit(c,GetTickCount(),&tall);
     *px = ar_at_least(*px,fit);
     g->tall = (float)(int)(tall*4+.5f)/4; g->caption = c;
 }
@@ -801,53 +777,53 @@ static void ar_caption_size(ar_ring_geo *g, const float *axes, float *px, u32 si
 static float ar_ground(float x, float y, float fallback, int *known)
 {
     float z = fallback;
-    u32 st = od_height(x,y,&z);
+    u32 st = gm_height(x,y,&z);
     *known = st != 0;
     return st == 1 ? z : fallback;
 }
 
 /* A ribbon along the ring from a0 to a1 (degrees clockwise from the top), half width hw. World +x is right and
  * world -y up on screen, the same frame as the captions' text (los_labels_draw.h). */
-static void ar_ribbon(od_frame *f, const ar_ring_geo *g, float a0, float a1, float hw, u32 colour, float lift)
+static void ar_ribbon(gm_frame *f, const ar_ring_geo *g, float a0, float a1, float hw, u32 colour, float lift)
 {
     u32 steps = (u32)((a1-a0)/AR_SEGMENT_DEG)+1;
-    if (!od_room(f,steps+1)) return;
-    od_strip_new(f,steps+1,colour);
+    if (!gm_room(f,steps+1)) return;
+    gm_strip_new(f,steps+1,colour);
     for (u32 i = 0; i <= steps; i++) {
         float a = a0+(a1-a0)*(float)i/(float)steps, sn, cs;
         ar_sincos(a,&sn,&cs);
         float dx = sn, dy = -cs;
         int known;
         float z = ar_ground(g->x+dx*g->r,g->y+dy*g->r,g->z,&known)+lift;
-        od_point(&f->p[f->h.next++],g->x+dx*(g->r-hw),g->y+dy*(g->r-hw),z,known);
-        od_point(&f->p[f->h.next++],g->x+dx*(g->r+hw),g->y+dy*(g->r+hw),z,known);
+        gm_point(&f->p[f->h.next++],g->x+dx*(g->r-hw),g->y+dy*(g->r-hw),z,known);
+        gm_point(&f->p[f->h.next++],g->x+dx*(g->r+hw),g->y+dy*(g->r+hw),z,known);
     }
 }
 
-static void ar_emit_notch(od_frame *f, const ar_ring_geo *g, float angle, float length, u32 colour, float lift)
+static void ar_emit_notch(gm_frame *f, const ar_ring_geo *g, float angle, float length, u32 colour, float lift)
 {
-    if (!od_room(f,2)) return;
+    if (!gm_room(f,2)) return;
     float sn, cs;
     ar_sincos(angle,&sn,&cs);
     float dx = sn, dy = -cs, tx = cs*g->notch_half, ty = sn*g->notch_half;
     int known;
     float z = ar_ground(g->x+dx*g->r,g->y+dy*g->r,g->z,&known)+lift;
-    od_strip_new(f,2,colour)->caps = GD_RIBBON_START | GD_RIBBON_END;
+    gm_strip_new(f,2,colour)->caps = GD_RIBBON_START | GD_RIBBON_END;
     float r0 = g->r-length/2, r1 = g->r+length/2;
     if (r0 < g->notch_floor) r0 = g->notch_floor;
-    od_point(&f->p[f->h.next++],g->x+dx*r0+tx,g->y+dy*r0+ty,z,known);
-    od_point(&f->p[f->h.next++],g->x+dx*r0-tx,g->y+dy*r0-ty,z,known);
-    od_point(&f->p[f->h.next++],g->x+dx*r1+tx,g->y+dy*r1+ty,z,known);
-    od_point(&f->p[f->h.next++],g->x+dx*r1-tx,g->y+dy*r1-ty,z,known);
+    gm_point(&f->p[f->h.next++],g->x+dx*r0+tx,g->y+dy*r0+ty,z,known);
+    gm_point(&f->p[f->h.next++],g->x+dx*r0-tx,g->y+dy*r0-ty,z,known);
+    gm_point(&f->p[f->h.next++],g->x+dx*r1+tx,g->y+dy*r1+ty,z,known);
+    gm_point(&f->p[f->h.next++],g->x+dx*r1-tx,g->y+dy*r1-ty,z,known);
 }
 
 /* One caption centred a distance down (negative: up) the screen from the ring's centre, with pixel size px (world
  * units per font pixel), upright on screen in the view axes (view.h). colour[i] picks rgb[] per char. */
-static void ar_text(od_frame *f, const ar_ring_geo *g, float down_screen, float px, const float *axes,
+static void ar_text(gm_frame *f, const ar_ring_geo *g, float down_screen, float px, const float *axes,
                     const char *text, const u8 *colour, const u32 *rgb, u32 plate)
 {
-    if (f->h.texts >= OD_MAX_TEXTS || !*text) return;
-    od_text *t = &f->text[f->h.texts];
+    if (f->h.texts >= GM_MAX_TEXTS || !*text) return;
+    gm_text *t = &f->text[f->h.texts];
     u32 n = 0;
     for (; text[n] && n+1 < sizeof t->s; n++) { t->s[n] = text[n]; t->colour[n] = colour[n] < 3 ? colour[n] : 0; }
     t->s[n] = 0;
@@ -862,7 +838,7 @@ static void ar_text(od_frame *f, const ar_ring_geo *g, float down_screen, float 
         float cx = x+along*axes[0]+down*axes[2], cy = y+along*axes[1]+down*axes[3];
         int known;
         float z = ar_ground(cx,cy,g->z,&known);
-        od_point(&t->c[i],cx,cy,z,known);
+        gm_point(&t->c[i],cx,cy,z,known);
     }
     f->h.texts++;
 }
@@ -887,9 +863,9 @@ static ar_shades ar_ring_shades(int mine)
 }
 
 /* smoke_left: whole seconds of a landed smoke salvo's countdown, 0 while its rounds are still to land. */
-static void ar_emit(od_frame *f, const ar_marker *m, const ar_layout *l, float radius, u32 smoke_left)
+static void ar_emit(gm_frame *f, const ar_marker *m, const ar_layout *l, float radius, u32 smoke_left)
 {
-    float u = g_od_units;
+    float u = g_gm_units;
     ar_ring_geo g;
     g.x = m->aim[0]; g.y = m->aim[1]; g.z = m->aim[2];
     float r = radius > u*15 ? radius : u*15;
@@ -901,7 +877,7 @@ static void ar_emit(od_frame *f, const ar_marker *m, const ar_layout *l, float r
     g.prog = prog0*AR_BAND_THICK*(m->long_range ? AR_LONG_THICK : 1.0f);
     g.track = g.prog;
     g.outline = s*1.5f > u*.6f ? s*1.5f : u*.6f;
-    float pixel = view_pixel(&g_od_lens,g.x,g.y,g.z);
+    float pixel = view_pixel(&g_gm_lens,g.x,g.y,g.z);
     g.track = g.prog = ar_at_least(g.prog,pixel*AR_LEAST_BAND_PX);
     g.outline = ar_at_least(g.outline,pixel*AR_LEAST_OUTLINE_PX);
     float inner = r+(r*.04f > u*4 ? r*.04f : u*4);   /* the outline's inner edge */
@@ -944,7 +920,7 @@ static void ar_emit(od_frame *f, const ar_marker *m, const ar_layout *l, float r
     float px = AR_TEXT_SCALE*r*.17f/GD_OVERLAY_LABEL_HEIGHT;
     if (px < u*.8f*AR_TEXT_SCALE) px = u*.8f*AR_TEXT_SCALE;
     if (px > u*4*AR_TEXT_SCALE) px = u*4*AR_TEXT_SCALE;
-    ar_caption fit;
+    gm_caption fit;
     ar_caption_size(&g,axes,&px,g_salvo_text_size,g_salvo_text_scaling,&fit);
     fit.edge = g.r+g.prog+g.outline;
     float line = GD_OVERLAY_LABEL_HEIGHT*px*g.tall, edge = fit.edge+line*.3f;
@@ -1004,7 +980,7 @@ static void ar_emit(od_frame *f, const ar_marker *m, const ar_layout *l, float r
 
 /* A landed smoke salvo's marker: the countdown of its first cloud, at the ring it had; gone with that cloud. Its
  * guns are no longer followed (their order is over) and a unit target's aim stays where the rounds went. */
-static void ar_countdown(od_frame *f, ar_marker *m, int ticks, ar_layout *layout)
+static void ar_countdown(gm_frame *f, ar_marker *m, int ticks, ar_layout *layout)
 {
     int left = m->first_puff+AR_SMOKE_TICKS-ticks;
     if (left <= 0) {
@@ -1017,7 +993,7 @@ static void ar_countdown(od_frame *f, ar_marker *m, int ticks, ar_layout *layout
 }
 
 /* IA thread, from od_update: find, follow and draw the markers. */
-static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, u32 ms)
+static void ar_update(gm_frame *f, const u8 *world, const u8 *player, u32 team, u32 ms)
 {
     if (!g_artillery) return;
     if (ar_once(AR_DIAG_SCAN)) log_s("dui: artillery: producer reached\n");
@@ -1064,7 +1040,7 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
         }
         memset(pieces,0,sizeof pieces);
         ar_pieces(m,ticks,smooth,pieces);
-        ar_layout_ring(pieces,m->guns,ar_ring_room(radius > g_od_units*15 ? radius : g_od_units*15,g_od_units),&layout);
+        ar_layout_ring(pieces,m->guns,ar_ring_room(radius > g_gm_units*15 ? radius : g_gm_units*15,g_gm_units),&layout);
         if (layout.remaining != m->last_remaining || layout.aiming) { m->last_remaining = layout.remaining; m->changed_tick = ticks; }
         m->radius = radius;
         if (layout.done || ticks-m->changed_tick > AR_STALE_TICKS) {
@@ -1085,41 +1061,16 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
         if (m->hidden && !layout.in_air) continue;   /* nothing of ours is on its way to where it was last seen */
         u32 strips = f->h.strips, texts = f->h.texts;
         ar_emit(f,m,&layout,radius,0);
-        const wg_glide *way = m->unit_target && !m->hidden ? od_aim_way(m->target,m->aim) : 0;
+        const wg_glide *way = m->unit_target && !m->hidden ? gm_aim_way(m->target,m->aim) : 0;
         if (way) {      /* the ring goes with its target */
-            u32 to = od_follow_add(f,way,m->aim);
-            od_bind(f,strips,0,to,0);
+            u32 to = gm_follow_add(f,way,m->aim);
+            gm_bind(f,strips,0,to,0);
             for (u32 k = texts; k < f->h.texts; k++) f->text[k].to = to;
         }
         if (ar_once(AR_DIAG_DRAWN)) log_s("dui: artillery: marker drawn\n");
     }
 }
 
-/* The caption's corners c for this very frame. The producer lays it out some 30 times a second and in steps; here it takes the
- * size the camera asks for now, growing from the marker's edge, over the ground as its corners have it. */
-static void ar_refit(const od_text *t, world_overlay_point *c, u32 now)
-{
-    float tall = 1, px = ar_caption_fit(&t->fit,now,&tall);
-    memcpy(c,t->c,sizeof t->c);
-    if (!(px > 0) || !(t->px > 0)) return;
-    const float *a = t->fit.axes, *p0 = t->c[0].position, *p1 = t->c[1].position, *p2 = t->c[2].position;
-    float grow = px/t->px, down = grow*tall/t->tall, wide = od_length(p2[0]-p0[0],p2[1]-p0[1]), high = od_length(p1[0]-p0[0],p1[1]-p0[1]);
-    if (!(grow > .25f && grow < 4 && down > .25f && down < 4 && wide > 0 && high > 0)) return;     /* a jump of the camera: wait for the producer */
-    for (u32 i = 0; i < 4; i++) {
-        float *p = c[i].position, x = p[0]-t->fit.at[0]-a[2]*t->fit.edge, y = p[1]-t->fit.at[1]-a[3]*t->fit.edge;
-        float u = (x*a[0]+y*a[1])*(grow-1), v = (x*a[2]+y*a[3])*(down-1);
-        p[0] += a[0]*u+a[2]*v; p[1] += a[1]*u+a[3]*v; p[2] += (p2[2]-p0[2])/wide*u+(p1[2]-p0[2])/high*v;
-    }
-}
 
-/* Render thread, from od_render: the captions (the ring itself is ordinary strips). */
-static int ar_draw_text(void *batch, const od_text *t, u32 *quads)
-{
-    for (u32 i = 0; i < 4; i++) if (t->c[i].state != 1) return 1;
-    u32 now = GetTickCount();
-    world_overlay_point c[4];
-    ar_refit(t,c,now);
-    return gd_caption(batch,c,t->s,t->colour,t->rgb,t->plate,AR_LIFT*7,now,quads);
-}
 
 #endif
