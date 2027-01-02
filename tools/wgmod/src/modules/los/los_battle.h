@@ -34,14 +34,13 @@ static void *THISCALL hk_los_armory_ctor(void *root, void *resource)
 }
 
 /* Part of the LOS patch transaction: a failed hook turns the whole tool off. */
-static int install_los_battle(void)
+static void install_los_battle(void)
 {
     static const u8 ctor[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
     static const u8 dtor[9] = {0x56,0x8B,0xF1,0xC7,0x06,0xD8,0x24,0xA0,0x01};
     hook(0x11E8A60,ctor,5,(void *)hk_los_battle_ctor,&orig_los_battle_ctor);
     hook(0x11EA500,dtor,9,(void *)hk_los_battle_dtor,&orig_los_battle_dtor);
     hook(0x12C9600,ctor,5,(void *)hk_los_armory_ctor,&orig_los_armory_ctor);
-    return orig_los_battle_ctor && orig_los_battle_dtor && orig_los_armory_ctor;
 }
 
 #endif

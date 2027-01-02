@@ -565,12 +565,11 @@ static void feature_dependency_checks(void)
             *(u8 *)at ^= 1;
             assert(!mprotect((void *)page,4096,PROT_READ|PROT_EXEC));
         }
-        patch_begin("feature dependency rejection");
-        if (feature == 0) install_los();
+        if (feature == 0) assert(!module_install(WF_LOS) && !g_los_overlay);
         else if (feature == 1) assert(!module_install(WF_RAIL) && !g_rail_redraw);
         else assert(!module_install(WF_EVENTS) && !g_events_enabled);
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
-        assert(!g_events_active && patch_commit());
+        assert(!g_events_active);
     }
     fixture();
 }

@@ -800,7 +800,7 @@ Alt-only implementation omitted this: its task could run once before Alt was pre
 as query frames were published. The lifecycle regression now covers delayed Alt presses, repeated
 release/press cycles and cancellation of queued callbacks on proxy destruction.
 
-When the overlay stays invisible, check `dui.log` from the game folder. `LOS enabled` confirms only
+When the overlay stays invisible, check `dui.log` from the game folder. `los on` confirms only
 installation. Runtime diagnostics v1 logs each milestone or waiting reason once per launch: shared cursor
 input, feedback callback, Alt detection, cursor observer or single-unit selection, terrain sampling,
 frame publication, tactical proxy update, render-task registration/callback and mesh submission. Missing milestones locate the stalled

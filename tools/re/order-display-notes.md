@@ -313,7 +313,7 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
 
 ### To confirm in game
 
-- that orders appear for selected own units, and that `wgmod.log` shows `orders: producer reached`,
+- that orders appear for selected own units, and that `wgmod.log` shows `ground marks: first refresh`,
   `own unit selected`, `order line drawn`, `following a unit's planned route` and, with Shift orders,
   `drawing queued (Shift) orders` (a `queued order's group was not found` line means the group lookup is wrong);
 - **queued orders were not drawn in the 2026-12-12 test**, and the log had neither queued-order line. The static path
@@ -374,7 +374,7 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
   1% of its camera distance toward the eye (`OD_PULL`), which keeps it on the same pixel. The eye is solved from the
   camera's world-to-clip matrix (camera +0x10, the events.h chain: clip x, y and w are 0 at the eye), read on the
   UI thread from the rail, panel and minimap Draw hooks and stored as values (view.h). Confirm that lines stay whole
-  at full zoom-out, and `orders: lines pulled toward the camera eye` in `wgmod.log`; `no camera eye yet` means none
+  at full zoom-out, and `ground marks: lines pulled toward the camera eye` in `wgmod.log`; `no camera eye yet` means none
   of those hooks ran or the chain failed. If gaps remain, raise `OD_PULL`; if lines draw over hills in front, lower it.
 
 Ported from DUI-karolcha-edition (1edc8c9, eab9495, 6f86e28). The problems below were reported by that fork's author

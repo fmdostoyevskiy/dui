@@ -888,7 +888,7 @@ static void ar_emit(gm_frame *f, const ar_marker *m, const ar_layout *l, float r
     u32 c_base = m->lingering ? GP_ARGB(GP_BLOCK_22) : c.base, c_aim = c.aim;
     u32 c_light = c.light, c_air = c_light, c_dark = GP_ARGB(GP_BLOCK_22);
     u32 c_outline = GP_ARGB(GP_BLOCK_6);
-    /* od_render draws strips last first, so the top layer goes in first. */
+    /* gm_draw draws strips last first, so the top layer goes in first. */
     for (u32 i = 0; i < l->notches; i++)
         ar_emit_notch(f,&g,l->notch[i].angle,l->notch[i].major ? g.notch_long : g.notch_short,c_outline,AR_LIFT*6);
     for (u32 kind = 3; kind-- > 0;)
