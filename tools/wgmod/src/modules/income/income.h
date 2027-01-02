@@ -1,4 +1,4 @@
-/* Purchase-button points and per-tick income, build 131544. Requires config.h, game_api.h and patch.h.
+/* Purchase-button points and per-tick income, build 131544.
  * Only the three integer-format calls in ProdMenu::Update are redirected. The
  * original update retains its queued-spend calculation, mode-specific additions,
  * localisation, revision checks and no-income / team visibility rules.
@@ -163,11 +163,7 @@ static const wg_fingerprint g_income_split_guards[] = {
 
 static void install_income(void)
 {
-    if (!g_income_decimals) return;
-    if (!images_match(g_income_guards,sizeof g_income_guards/sizeof g_income_guards[0])) {
-        log_s("dui: decimal points/income disabled (build/layout fingerprint mismatch)\n");
-        return;
-    }
+    /* The exact share is an extra: without it the buttons show the game's whole share. */
     int split = images_match(g_income_split_guards,sizeof g_income_split_guards/sizeof g_income_split_guards[0]);
     if (!split) log_s("dui: exact shared income disabled (build/layout fingerprint mismatch)\n");
     patch_call(g_income_calls[0], (void *)income_format);

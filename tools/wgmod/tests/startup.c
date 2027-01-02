@@ -1043,25 +1043,22 @@ static void income_split_checks(void)
 static void income_checks(void)
 {
     fixture(); g_income_decimals = 0;
-    patch_begin("income off"); install_income();
-    assert(!g_patch_count && patch_commit()); income_unchanged();
-    g_income_decimals = 1;
+    assert(!module_install(WF_INCOME) && !g_patch_count); income_unchanged();
     for (u32 i = 0; i < sizeof g_income_guards/sizeof g_income_guards[0]; i++) {
         fixture();
         u32 at = g_income_guards[i].at, page = at&~4095u;
         assert(!mprotect((void *)page,4096,PROT_READ|PROT_WRITE));
         *(u8 *)at ^= 1;
         assert(!mprotect((void *)page,4096,PROT_READ|PROT_EXEC));
-        patch_begin("income dependency"); install_income();
-        assert(!g_patch_count && patch_commit());
+        g_income_decimals = 1;
+        assert(!module_install(WF_INCOME) && !g_income_decimals && !g_patch_count);
         income_unchanged();
     }
-    fixture(); fail_protect = 1; /* every redirect must install, or none */
-    patch_begin("income protection failure"); install_income();
-    assert(!patch_commit()); income_unchanged();
-    fixture(); fail_flush = 1;
-    patch_begin("income flush failure"); install_income();
-    assert(!patch_commit()); income_unchanged();
+    fixture(); fail_protect = 1; g_income_decimals = 1; /* every redirect must install, or none */
+    assert(!module_install(WF_INCOME) && !g_income_decimals); income_unchanged();
+    fixture(); fail_flush = 1; g_income_decimals = 1;
+    assert(!module_install(WF_INCOME) && !g_income_decimals); income_unchanged();
+    g_income_decimals = 1;
 
     fixture();
     for (u32 i = 0; i < sizeof g_income_split_guards/sizeof g_income_split_guards[0]; i++) {
