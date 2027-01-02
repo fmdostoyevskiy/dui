@@ -23,7 +23,34 @@ static char log_output[8192];
 static void log_s(const char *s) { assert(strlen(log_output)+strlen(s) < sizeof log_output); strcat(log_output,s); }
 static char g_dir[260] = "C:\\Games\\Wargame\\";
 static u32 GetSystemDirectoryA(char *, u32);
-static u32 g_attr; static u32 GetFileAttributesA(const char *p) { (void)p; return g_attr; }
+/* The one file whose name has letters beyond ASCII, as the disk has it; any plain name exists unless g_attr says not. */
+static u32 g_attr;
+static const unsigned short *wide_file;
+static int same_wide(const unsigned short *a, const unsigned short *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+static u32 GetFileAttributesW(const unsigned short *p)
+{
+    for (const unsigned short *c = p; *c; c++) if (*c > 126) return wide_file && same_wide(p,wide_file) ? 0x20 : 0xFFFFFFFFu;
+    return g_attr;
+}
+/* UTF-8 up to three bytes, refused when malformed, or an ANSI code page with Cyrillic from C0 up (1251). */
+static int MultiByteToWideChar(u32 page, u32 flags, const char *text, int n, unsigned short *out, int cap)
+{
+    const u8 *s = (const u8 *)text, *end = s+(n < 0 ? strlen(text)+1 : (u32)n);
+    int count = 0;
+    assert(page == 65001 ? flags == 8 : !page && !flags);
+    while (s < end) {
+        u32 c = *s++;
+        if (page && c >= 0x80) {
+            u32 more = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : 0;
+            if (!more) return 0;
+            c &= more == 1 ? 31 : 15;
+            while (more--) { if (s == end || (*s & 0xC0) != 0x80) return 0; c = c << 6 | (*s++ & 63); }
+        } else if (c >= 0xC0) c += 0x410-0xC0;
+        if (count == cap) return 0;
+        out[count++] = (unsigned short)c;
+    }
+    return count;
+}
 static void *LoadLibraryA(const char *);
 static void *GetProcAddress(void *, const char *);
 static u8 *g_tramp_mem;
@@ -132,14 +159,16 @@ static void *LoadLibraryA(const char *path)
     assert(!g_events_lock && !strcmp(path,"C:\\Windows\\System32\\winmm.dll"));
     library_calls++; return library_fail ? 0 : (void *)1;
 }
-static int WINAPI play_wav(const char *path, void *module, u32 flags)
+static int WINAPI play_wav(const unsigned short *path, void *module, u32 flags)
 {
     assert(!g_events_lock && !module && flags == 0x00020003);
-    eq_copy(last_wav,path,sizeof last_wav); wav_calls++; return !wav_fail;
+    u32 n = 0;
+    do last_wav[n] = path[n] > 126 ? '~' : (char)path[n]; while (path[n++]);
+    wav_calls++; return !wav_fail;
 }
 static void *GetProcAddress(void *module, const char *name)
 {
-    assert(module == (void *)1 && !strcmp(name,"PlaySoundA"));
+    assert(module == (void *)1 && !strcmp(name,"PlaySoundW"));
     proc_calls++; return proc_fail ? 0 : play_wav;
 }
 static void string_ref(u8 *node, const char *s)
@@ -667,6 +696,19 @@ static void sound_checks(void)
     system_dir_fail = library_fail = proc_fail = 0;
     g_events_wav_loaded = 0; g_events_play_wav = 0;
     assert(es_play_wav(g_events_sound[EQ_BEACON].path));
+    /* A Russian name ("Дa.wav" with a Cyrillic D) in a Russian folder, dui.ini saved as UTF-8 and as ANSI. */
+    {
+        static const unsigned short disk[] = {'D',':','\\',0x418,'\\',0x414,'a','.','w','a','v',0};
+        char folder[sizeof g_dir];
+        es_sound s;
+        strcpy(folder,g_dir); strcpy(g_dir,"D:\\\xC8\\");
+        wide_file = disk;
+        assert(es_parse(&s,EQ_BEACON,"\xD0\x94" "a.wav",g_dir) && es_play_wav(s.path) && !strcmp(last_wav,"D:\\~\\~a.wav"));
+        assert(es_parse(&s,EQ_BEACON,"\xC4" "a.wav",g_dir) && es_play_wav(s.path));
+        assert(es_parse(&s,EQ_BEACON,"D:\\\xD0\x98\\\xD0\x94" "a.wav",g_dir) && es_play_wav(s.path));
+        assert(es_parse(&s,EQ_BEACON,"\xC5" "a.wav",g_dir) && !es_play_wav(s.path));   /* another name: not there */
+        strcpy(g_dir,folder); wide_file = 0;
+    }
     clear();
     before = audio_calls; int waves = wav_calls;
     events_message(EQ_BEACON,"silent",0); events_audio();

@@ -1083,8 +1083,9 @@ continues to own notifications and scheduling, and death/time HQ speech stays su
 
 Custom files resolve relative to the folder containing `dui.dll`; fully qualified drive paths
 and UNC paths also work. Spaces and optional surrounding quotes are supported. Use short PCM WAV
-files for compatibility, with each resolved path at most 255 characters in the Windows ANSI character
-set. MP3/OGG files are not supported. Custom files are external assets: copy them beside the DLL or
+files for compatibility, with each resolved path at most 255 bytes; names in any
+language work, whether `dui.ini` is saved as UTF-8 (a letter outside English then takes 2 or 3 bytes) or in the
+system's ANSI code page. MP3/OGG files are not supported. Custom files are external assets: copy them beside the DLL or
 into a subfolder yourself; the build/package scripts do not collect them. Playback uses Windows
 [`PlaySound`](https://learn.microsoft.com/en-us/previous-versions/dd743680(v=vs.85)) asynchronously,
 so custom cues use Windows application volume independently of the game's sound-effects setting.

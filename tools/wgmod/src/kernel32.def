@@ -35,7 +35,7 @@ EXPORTS
     TlsSetValue@8
     ReadFile@20
     DeleteFileA@4
-    GetFileAttributesA@4
+    MultiByteToWideChar@24
     GetFileAttributesW@4
     LoadLibraryW@4
     GetModuleFileNameW@12

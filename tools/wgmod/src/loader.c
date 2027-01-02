@@ -6,7 +6,6 @@
 #include "log_file.h"
 #include "system_log.h"
 
-IMPORT u32 WINAPI GetFileAttributesW(const unsigned short *);
 IMPORT HANDLE WINAPI LoadLibraryW(const unsigned short *);
 IMPORT void WINAPI FatalAppExitA(u32, const char *);
 IMPORT u32 WINAPI GetLastError(void);

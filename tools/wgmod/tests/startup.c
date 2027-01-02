@@ -72,7 +72,9 @@ int WINAPI WideCharToMultiByte(u32 cp, u32 flags, const unsigned short *s, int n
 { (void)cp; (void)flags; (void)s; (void)n; (void)out; (void)cap; (void)def; (void)used; return 0; }
 static u32 test_ms = 1000;
 u32 WINAPI GetTickCount(void) { return test_ms; }
-u32 WINAPI GetFileAttributesA(const char *path) { (void)path; return 0x20; }
+u32 WINAPI GetFileAttributesW(const unsigned short *path) { (void)path; return 0x20; }
+int WINAPI MultiByteToWideChar(u32 cp, u32 flags, const char *s, int n, unsigned short *out, int cap)
+{ (void)cp; (void)flags; (void)s; (void)n; (void)out; (void)cap; return 0; }
 static char saved[3][64];
 static int save_works = 1;
 BOOL WINAPI WritePrivateProfileStringA(const char *section, const char *key, const char *value, const char *path)

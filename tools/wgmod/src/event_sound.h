@@ -146,10 +146,25 @@ static u32 es_choose(eq_mask pending)
 }
 
 /* Loaded lazily outside DllMain. Use the system directory, not a DLL beside the game. */
-typedef int (WINAPI *es_play_wav_fn)(const char *, void *, u32);
+typedef int (WINAPI *es_play_wav_fn)(const unsigned short *, void *, u32);
 static es_play_wav_fn g_events_play_wav;
 static int g_events_wav_loaded;
 static eq_mask g_events_sound_warned;
+static unsigned short g_es_wide[ES_PATH];   /* stays while the file plays */
+/* path's file name in g_es_wide, if that file exists. The setting comes in the encoding dui.ini was saved in: UTF-8, as
+ * Notepad does now, or the system's ANSI code page. The folder before a relative one (g_dir) is always ANSI. */
+static int es_find(const char *path)
+{
+    static const struct { u32 page, flags; } as[] = {{65001 /* CP_UTF8 */,8 /* MB_ERR_INVALID_CHARS */},{0 /* CP_ACP */,0}};
+    u32 dir = slen(g_dir);
+    if (slen(path) < dir || memcmp(path,g_dir,dir)) dir = 0;
+    int n = dir ? MultiByteToWideChar(0,0,path,(int)dir,g_es_wide,ES_PATH) : 0;
+    if (dir && n <= 0) return 0;
+    for (u32 i = 0; i < 2; i++)
+        if (MultiByteToWideChar(as[i].page,as[i].flags,path+dir,-1,g_es_wide+n,ES_PATH-n) > 0 &&
+            GetFileAttributesW(g_es_wide) != 0xFFFFFFFFu) return 1;
+    return 0;
+}
 static int es_play_wav(const char *path)
 {
     if (!g_events_wav_loaded) {
@@ -159,14 +174,14 @@ static int es_play_wav(const char *path)
         if (n && n < sizeof library-sizeof "\\winmm.dll") {
             eq_copy(library+n,"\\winmm.dll",sizeof library-n);
             void *module = LoadLibraryA(library);
-            if (module) g_events_play_wav = (es_play_wav_fn)GetProcAddress(module,"PlaySoundA");
+            if (module) g_events_play_wav = (es_play_wav_fn)GetProcAddress(module,"PlaySoundW");
         }
     }
     /* PlaySound with SND_ASYNC can report success for a file it then fails to open (Wine does). */
-    if (GetFileAttributesA(path) == 0xFFFFFFFFu) return 0;
+    if (!es_find(path)) return 0;
     /* SND_FILENAME | SND_ASYNC | SND_NODEFAULT: one shot, no system beep on failure.
-     * A new custom cue replaces an unfinished custom cue. Filename storage is static. */
-    return g_events_play_wav && g_events_play_wav(path,0,0x00020003);
+     * A new custom cue replaces an unfinished custom cue. */
+    return g_events_play_wav && g_events_play_wav(g_es_wide,0,0x00020003);
 }
 
 #endif
