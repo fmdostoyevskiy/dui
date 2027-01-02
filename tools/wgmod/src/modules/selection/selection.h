@@ -11,6 +11,9 @@
 #define WGMOD_SELECTION_H
 
 #include "lib/keys.h"
+#include "lib/game_text.h"
+#include "lib/hud_root.h"
+#include "lib/native_widgets.h"
 #include "selection_layout.h"
 #include "selection_track.h"
 #include "selection_sim.h"
@@ -981,42 +984,38 @@ static void THISCALL sl_key_event(void *handler, void *event, u8 *consumed)
     SL_KEY_BASE(handler,event,consumed);
 }
 
+static const wg_fingerprint g_selection_guards[] = {
+    /* generated from the shipped build; see tests/check-selection.py */
+    /* The left block: vtable, constructor offsets of its parts, draw, update, input, airport open / toggle / availability. */
+    {0x19FFE84,0x18,0x4F458B3Bu}, {0x11D0A30,0x24,0xDFE704B5u}, {0x11CFD90,0x200,0x68BB49A8u}, {0x11D0D00,0x44,0xAF60C026u},
+    {0x11C5550,0x80,0x02CA730Au}, {0x11C4F50,0xA1,0xE03447BEu}, {0x11CB0C0,0xC0,0x054ABA74u}, {0x11CC850,0xD,0x9AD2DD66u},
+    {0x1169490,0x16,0x275F312Au}, {0x10D0480,0x27,0x9FC12EE0u}, {0x10C4250,0x60,0x31D9389Eu}, {0x10C5290,0xC8,0x4DA4FCEDu},
+    {0x10C4B90,0x100,0x51AB6AA0u}, {0x10C3D20,0x32,0x544093D1u}, {0x10C11A0,0x58,0x80D3281Au},
+    /* A list wraps each item in a cell; the column's items in the order its constructors add them. */
+    {0x10CB2E0,0xE8,0x27685D97u}, {0x10C70A0,0x9D,0xBAD23E1Fu}, {0x19EA854,0x3C,0x01E5204Bu},
+    {0x11C9C46,0xC,0xEDDEF534u}, {0x11C9CFC,0x11,0x1CC5DE3Au}, {0x11C9DB7,0x11,0x97D548C9u}, {0x11C6744,0xE,0x9B534DADu}, {0x11C7044,0xC,0x86B2B9A2u},
+    /* A list's vtable, its answer to a child that wants laying out, and its layout (sl_move_list). */
+    {0x19EA3B0,0x3C,0x60C46627u}, {0x10D4730,0x16,0x2DBC3B94u}, {0x10D5400,0x7B,0xA980BA01u}, {0x10C1120,0x7A,0xBA9BDE56u}, {0x10C4E60,0x54,0x5C0917DBu},
+    /* Where a stack's symbols are, and its label from the UI's side. */
+    {0x11EC9B0,0x53,0xAF254492u}, {0xB11010,0x12,0x4563F16Eu}, {0x9B5064,0x31,0xFE7A8523u}, {0xB17290,0x12,0x8F0B2712u},
+    /* The holder of the selected-unit panel and the multi-selection strip: vtable, draw, update; the parent lookup. */
+    {0x1A0185C,0x3C,0xEEEA0E00u}, {0x11F9E90,0x17,0xDBDE3EB3u}, {0x11F8CE0,0x414,0x10818EA7u}, {0x10C1EC0,0x4,0x15B675A2u},
+    /* Selection handler: vtable (selectable test in slot 16), select (and its use in the recall), commit, Tab and what it forwards to. */
+    {0x1987E84,0x4C,0x59E7FEF2u}, {0x993030,0x2F3,0xC0DA3966u}, {0x98CB50,0x130,0x9D811E76u}, {0x975FC0,0x91,0xAB329D9Au}, {0x9A5BEF,0xE,0x02234981u}, {0x996EC0,0x60,0xAF1AE1F6u},
+    {0x99E4B0,0x31,0x0905A4D4u}, {0x9AB920,0x68,0x949E8FA6u}, {0x586670,0x4,0x6148CE64u}, {0x99A090,0x20,0xDACBAFA0u},
+    /* Control groups: vtable, key handler (digit -> group, ids at +2C + 16n), recall. */
+    {0x19B4608,0xC,0xAC1C1B54u}, {0xAC9C80,0x1F0,0x1D9393B8u}, {0xACA6C0,0x33,0x13214B78u},
+    /* Module keys: link team, company, label; the helicopter handler's vtable and IsMoving. */
+    {0x1317CC0,0x45,0xF1923037u}, {0xB172D0,0x12,0xCAC9B90Bu}, {0x19BA3FC,0x70,0x77971CDDu}, {0xCE1E60,0x20,0xF5D52B1Fu},
+    /* The label's per-unit loop, which runs the two turret hooks. */
+    {0xC02C20,0x100,0x1A5F390Du},
+    /* The state engine's bridge and the UI's unit id in what it carries. */
+    {0x19A2764,0x34,0xEDE427FAu}, {0xB6CD60,0x130,0xC979EF13u}, {0x131A680,0x77,0x31659298u}, {0xAF87F0,0x69,0x9A9D0B91u}, {0x1A12268,0x4,0xF6AFAB25u}
+};
+
 static void install_selection(void)
 {
-    if (!g_selection) { if (!WG_FEATURE_OFF(WF_SELECTION)) log_s("dui: selection panel off in dui.ini\n"); return; }
     static const u8 b_key[7] = {0x53,0x8B,0x5C,0x24,0x08,0x56,0x57};   /* push ebx; mov ebx,[esp+8]; push esi; push edi */
-    static const wg_fingerprint guards[] = {
-        /* generated from the shipped build; see tests/check-selection.py */
-        /* The left block: vtable, constructor offsets of its parts, draw, update, input, airport open / toggle / availability. */
-        {0x19FFE84,0x18,0x4F458B3Bu}, {0x11D0A30,0x24,0xDFE704B5u}, {0x11CFD90,0x200,0x68BB49A8u}, {0x11D0D00,0x44,0xAF60C026u},
-        {0x11C5550,0x80,0x02CA730Au}, {0x11C4F50,0xA1,0xE03447BEu}, {0x11CB0C0,0xC0,0x054ABA74u}, {0x11CC850,0xD,0x9AD2DD66u},
-        {0x1169490,0x16,0x275F312Au}, {0x10D0480,0x27,0x9FC12EE0u}, {0x10C4250,0x60,0x31D9389Eu}, {0x10C5290,0xC8,0x4DA4FCEDu},
-        {0x10C4B90,0x100,0x51AB6AA0u}, {0x10C3D20,0x32,0x544093D1u}, {0x10C11A0,0x58,0x80D3281Au},
-        /* A list wraps each item in a cell; the column's items in the order its constructors add them. */
-        {0x10CB2E0,0xE8,0x27685D97u}, {0x10C70A0,0x9D,0xBAD23E1Fu}, {0x19EA854,0x3C,0x01E5204Bu},
-        {0x11C9C46,0xC,0xEDDEF534u}, {0x11C9CFC,0x11,0x1CC5DE3Au}, {0x11C9DB7,0x11,0x97D548C9u}, {0x11C6744,0xE,0x9B534DADu}, {0x11C7044,0xC,0x86B2B9A2u},
-        /* A list's vtable, its answer to a child that wants laying out, and its layout (sl_move_list). */
-        {0x19EA3B0,0x3C,0x60C46627u}, {0x10D4730,0x16,0x2DBC3B94u}, {0x10D5400,0x7B,0xA980BA01u}, {0x10C1120,0x7A,0xBA9BDE56u}, {0x10C4E60,0x54,0x5C0917DBu},
-        /* Where a stack's symbols are, and its label from the UI's side. */
-        {0x11EC9B0,0x53,0xAF254492u}, {0xB11010,0x12,0x4563F16Eu}, {0x9B5064,0x31,0xFE7A8523u}, {0xB17290,0x12,0x8F0B2712u},
-        /* The holder of the selected-unit panel and the multi-selection strip: vtable, draw, update; the parent lookup. */
-        {0x1A0185C,0x3C,0xEEEA0E00u}, {0x11F9E90,0x17,0xDBDE3EB3u}, {0x11F8CE0,0x414,0x10818EA7u}, {0x10C1EC0,0x4,0x15B675A2u},
-        /* Selection handler: vtable (selectable test in slot 16), select (and its use in the recall), commit, Tab and what it forwards to. */
-        {0x1987E84,0x4C,0x59E7FEF2u}, {0x993030,0x2F3,0xC0DA3966u}, {0x98CB50,0x130,0x9D811E76u}, {0x975FC0,0x91,0xAB329D9Au}, {0x9A5BEF,0xE,0x02234981u}, {0x996EC0,0x60,0xAF1AE1F6u},
-        {0x99E4B0,0x31,0x0905A4D4u}, {0x9AB920,0x68,0x949E8FA6u}, {0x586670,0x4,0x6148CE64u}, {0x99A090,0x20,0xDACBAFA0u},
-        /* Control groups: vtable, key handler (digit -> group, ids at +2C + 16n), recall. */
-        {0x19B4608,0xC,0xAC1C1B54u}, {0xAC9C80,0x1F0,0x1D9393B8u}, {0xACA6C0,0x33,0x13214B78u},
-        /* Module keys: link team, company, label; the helicopter handler's vtable and IsMoving. */
-        {0x1317CC0,0x45,0xF1923037u}, {0xB172D0,0x12,0xCAC9B90Bu}, {0x19BA3FC,0x70,0x77971CDDu}, {0xCE1E60,0x20,0xF5D52B1Fu},
-        /* The label's per-unit loop, which runs the two turret hooks. */
-        {0xC02C20,0x100,0x1A5F390Du},
-        /* The state engine's bridge and the UI's unit id in what it carries. */
-        {0x19A2764,0x34,0xEDE427FAu}, {0xB6CD60,0x130,0xC979EF13u}, {0x131A680,0x77,0x31659298u}, {0xAF87F0,0x69,0x9A9D0B91u}, {0x1A12268,0x4,0xF6AFAB25u}
-    };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: selection panel disabled (expected WarGame3.exe build 131544)\n");
-        g_selection = 0; return;
-    }
     if (g_unit_labels_ok) {
         handler_add(WH_LABEL_UNIT,WF_SELECTION,0,(void *)sl_sim_unit);
         handler_add(WH_LABEL_TICK,WF_SELECTION,0,(void *)sl_sim_label);
@@ -1028,7 +1027,6 @@ static void install_selection(void)
     hook_replace(SL_TAB_KEY,b_key,7,(void *)sl_key_event,&orig_sl_key);
     if (g_battlefield_ok && images_match(g_unit_orders_guards,sizeof g_unit_orders_guards/sizeof g_unit_orders_guards[0])) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
     else log_s("dui: selection panel: no movement states\n");
-    log_s("dui: selection panel on\n");
 }
 
 #endif

@@ -12,9 +12,12 @@
  *   AIRPORT  the game's own airport panel, in its own place right above the bar.
  * Colours are the game's olive HUD palette, as the unit panel's and the rail's (panel_layout.h); the status tiles are
  * the battlefield labels' (unit_tiles.h): the lock-on tile while a target is engaged, the fuel, repair and ammunition
- * tiles, yellow while being refilled. Requires panel.h and unit_tiles.h. */
+ * tiles, yellow while being refilled. */
 #ifndef WGMOD_SELECTION_LAYOUT_H
 #define WGMOD_SELECTION_LAYOUT_H
+
+#include "lib/widgets.h"
+#include "lib/unit_tiles.h"
 
 #define SL_WIDTH     373
 #define SL_TAB_H     42      /* the game's own buttons, in the interface's units (373 of ours are 426 of them): height, */
