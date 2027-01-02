@@ -345,6 +345,27 @@ static const od_frame *ring_marker(void)
     return &ring_frame;
 }
 static float caption_px(const world_overlay_point *c, const char *s) { return view_screen_distance(c[0].position,c[2].position,tick)/gd_overlay_label_width(s)*14; }
+/* The font size nearest to what the caption covers on screen, for artillery's captions and the LoS rings' alike. */
+static void caption_font_test(void)
+{
+    const u8 *data;
+    CHECK(gd_caption_font(0,&data)->px == 14 && data == pf_data);      /* no camera known */
+    CHECK(gd_caption_font(.1f,&data)->px == PF_MIN_PX && gd_caption_font(1.5f,&data)->px == 21 && data == pf_data);
+    CHECK(gd_caption_font(3,&data)->px > PF_MAX_PX && data == gf_data);
+    CHECK(gd_caption_font(50,&data) == &gf_sizes[GF_SIZES-1]);
+    /* a 14 px layout unit to the pixel, then the same caption from half as far */
+    static const float from[] = {3000,1000};
+    float px[2];
+    for (u32 i = 0; i < 2; i++) {
+        look_from(from[i]);
+        world_overlay_point c[4];
+        float width = gd_overlay_label_width("OPT GOOD");
+        memset(c,0,sizeof c);
+        for (u32 k = 0; k < 4; k++) { c[k].position[0] = (k >= 2 ? width : 0)*4*g_od_units; c[k].position[1] = (k & 1 ? 26 : 0)*4*g_od_units; c[k].state = 1; }
+        px[i] = gd_caption_font(gd_caption_scale(c,width,tick),&data)->px;
+    }
+    CHECK(px[1] > px[0]);
+}
 static void captions_test(void)
 {
     static const float from[] = {300,1000,3000,6000,10000};
@@ -1266,7 +1287,7 @@ static int orders_test_main(void)
     g_orders = 1; g_artillery = 0; render();
     CHECK(quads_submitted == 1 && submitted_colour(0xFF445566u));
 
-    captions_test();
+    caption_font_test(); captions_test();
     if (failed) { printf("orders regression tests FAILED at line %d\n",failed); return 1; }
     /* The next match can have its world at the same address: a sim clock that went back forgets the old one. */
     {

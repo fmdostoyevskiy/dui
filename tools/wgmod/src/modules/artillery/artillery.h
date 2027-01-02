@@ -38,9 +38,6 @@
 #ifndef PF_FIRST
 #include "lib/panel_font.h"
 #endif
-#ifndef GF_SIZES
-#include "lib/ground_font.h"   /* the caption font past 28 px (ar_caption_font) */
-#endif
 
 #define AR_MAX_MARKERS   16
 #define AR_TICK_S        0.2f      /* seconds per sim tick (clock +D0) */
@@ -1098,42 +1095,6 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
     }
 }
 
-/* The font size a caption is drawn at, for a caption that shows `scale` screen pixels per layout unit (the layout
- * is the 14 px font's, gd_overlay_label_width): the baked size nearest 14*scale, so one glyph pixel covers about
- * one screen pixel instead of a 14 px glyph magnified into soft blocks. Below 8 px the 8 px font, past the largest
- * baked size that one (magnified, as before). No scale known (0): the 14 px font, as before. */
-static const pf_size *ar_caption_font(float scale, const u8 **data)
-{
-    float want = 14*scale;
-    *data = pf_data;
-    if (!(want > 0 && want < 1e6f)) return &pf_sizes[14-PF_MIN_PX];
-    if (want < PF_MAX_PX+.5f) {
-        int px = want < PF_MIN_PX ? PF_MIN_PX : (int)(want+.5f);
-        return &pf_sizes[px-PF_MIN_PX];
-    }
-    /* Nearest by ratio: from 28 px up the baked sizes run about 1.15x apart (ground_font.h). */
-    const pf_size *best = &pf_sizes[PF_MAX_PX-PF_MIN_PX];
-    float best_off = want/PF_MAX_PX;
-    for (u32 i = 0; i < GF_SIZES; i++) {
-        float off = want > gf_sizes[i].px ? want/gf_sizes[i].px : gf_sizes[i].px/want;
-        if (off < best_off) { best_off = off; best = &gf_sizes[i]; *data = gf_data; }
-    }
-    return best;
-}
-
-/* Screen pixels per layout unit of a caption on its four corners (ar_text: 0/1 left, 2/3 right, odd at the
- * bottom): the geometric mean of its width's and its height's scales, which part as the ground tilts away from the
- * camera. 0 without a recent camera snapshot (view.h). */
-static float ar_caption_scale(const world_overlay_point *c, float width, u32 now)
-{
-    float across = view_screen_distance(c[0].position,c[2].position,now)+
-                   view_screen_distance(c[1].position,c[3].position,now);
-    float down = view_screen_distance(c[0].position,c[1].position,now)+
-                 view_screen_distance(c[2].position,c[3].position,now);
-    if (!(across > 0 && down > 0)) return 0;
-    return wg_sqrt(across/(2*width)*(down/(2*GD_OVERLAY_LABEL_HEIGHT)));
-}
-
 /* The caption's corners c for this very frame. The producer lays it out some 30 times a second and in steps; here it takes the
  * size the camera asks for now, growing from the marker's edge, over the ground as its corners have it. */
 static void ar_refit(const od_text *t, world_overlay_point *c, u32 now)
@@ -1151,34 +1112,14 @@ static void ar_refit(const od_text *t, world_overlay_point *c, u32 now)
     }
 }
 
-/* Render thread, from od_render: the captions (the ring itself is ordinary strips). The plate and the text's place
- * keep the 14 px layout; the glyphs come from the size the caption shows at (ar_caption_font), scaled into that
- * layout and centred on it, so the plate fits whichever size is drawn. */
+/* Render thread, from od_render: the captions (the ring itself is ordinary strips). */
 static int ar_draw_text(void *batch, const od_text *t, u32 *quads)
 {
     for (u32 i = 0; i < 4; i++) if (t->c[i].state != 1) return 1;
     u32 now = GetTickCount();
     world_overlay_point c[4];
     ar_refit(t,c,now);
-    float width = gd_overlay_label_width(t->s);
-    if (!gd_overlay_label_rect(batch,c,width,0,0,width,GD_OVERLAY_LABEL_HEIGHT,t->plate,AR_LIFT*7,quads)) return 0;
-    const u8 *data;
-    const pf_size *font = ar_caption_font(ar_caption_scale(c,width,now),&data);
-    float k = 14.0f/font->px, advance = 0;
-    for (u32 i = 0; t->s[i]; i++) {
-        u8 ch = (u8)t->s[i];
-        if (ch >= PF_FIRST && ch <= PF_LAST) advance += font->g[ch-PF_FIRST].adv16/16.0f;
-    }
-    float pen = 3+(width-6-advance*k)/2, baseline = 3+pf_sizes[14-PF_MIN_PX].ascent;
-    for (u32 i = 0; t->s[i]; i++) {
-        u8 ch = (u8)t->s[i];
-        if (ch < PF_FIRST || ch > PF_LAST) continue;
-        const pf_glyph *glyph = &font->g[ch-PF_FIRST];
-        if (!gd_overlay_label_glyph(batch,c,width,glyph,data,pen,baseline,k,
-                t->rgb[t->colour[i] < 3 ? t->colour[i] : 0],AR_LIFT*7+26,quads)) return 0;
-        pen += glyph->adv16/16.0f*k;
-    }
-    return 1;
+    return gd_caption(batch,c,t->s,t->colour,t->rgb,t->plate,AR_LIFT*7,now,quads);
 }
 
 #endif

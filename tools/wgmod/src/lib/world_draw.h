@@ -9,7 +9,12 @@
 #include "lib/view.h"
 #include "lib/game_palette.h"
 #include "lib/hud_config.h"
-#include "lib/panel_font.h"
+#ifndef PF_FIRST
+#include "lib/panel_font.h"     /* the HUD's font data, without any UI drawing */
+#endif
+#ifndef GF_SIZES
+#include "lib/ground_font.h"    /* its sizes past PF_MAX_PX */
+#endif
 #include "lib/text.h"
 
 /* What was sent, while on (the LoS profile). */
@@ -198,15 +203,11 @@ static void gd_pulled(float *p, const float *eye, float pull)
 #define GD_OVERLAY_LABEL_HEIGHT 26
 static int gd_overlay_surface(const world_overlay_point *point)
 { return point->state == 1 || point->state == 2; }
-/* Reuse the panel's font data without pulling in any UI drawing or resources. */
-#ifndef PF_FIRST
-#include "lib/panel_font.h"
-#endif
-
 static float gd_overlay_label_width(const char *text)
 {
     float width = 6;
-    for (; *text; text++) width += pf_sizes[14-PF_MIN_PX].g[(u8)*text-PF_FIRST].adv16/16.0f;
+    for (; *text; text++)
+        if ((u8)*text >= PF_FIRST && (u8)*text <= PF_LAST) width += pf_sizes[14-PF_MIN_PX].g[(u8)*text-PF_FIRST].adv16/16.0f;
     return width;
 }
 
@@ -249,21 +250,73 @@ static int gd_overlay_label_glyph(void *batch, const world_overlay_point *corner
     return drawn;
 }
 
-/* One caption on its four ground corners: the dark plate, then the text in rgb. */
-static int gd_overlay_draw_label(void *batch, const world_overlay_point *corners, const char *text,
-                                  u32 rgb, u32 *quads)
+/* The font size a caption is drawn at, for a caption that shows `scale` screen pixels per layout unit (the layout
+ * is the 14 px font's, gd_overlay_label_width): the baked size nearest 14*scale, so one glyph pixel covers about
+ * one screen pixel instead of a 14 px glyph magnified into soft blocks. Below 8 px the 8 px font, past the largest
+ * baked size that one (magnified, as before). No scale known (0): the 14 px font, as before. */
+static const pf_size *gd_caption_font(float scale, const u8 **data)
 {
-    const pf_size *font = &pf_sizes[14-PF_MIN_PX];
-    for (u32 i = 0; i < 4; i++) if (!gd_overlay_surface(&corners[i])) return 1;
-    float width = gd_overlay_label_width(text), pen = 3;
-    if (!gd_overlay_label_rect(batch,corners,width,0,0,width,GD_OVERLAY_LABEL_HEIGHT,GP_ARGB(GP_BLOCK_4),0,quads)) return 0;
-    rgb &= 0xFFFFFF;
-    for (; *text; text++) {
-        const pf_glyph *glyph = &font->g[(u8)*text-PF_FIRST];
-        if (!gd_overlay_label_glyph(batch,corners,width,glyph,pf_data,pen,3+font->ascent,1,rgb,26,quads)) return 0;
-        pen += glyph->adv16/16.0f;
+    float want = 14*scale;
+    *data = pf_data;
+    if (!(want > 0 && want < 1e6f)) return &pf_sizes[14-PF_MIN_PX];
+    if (want < PF_MAX_PX+.5f) {
+        int px = want < PF_MIN_PX ? PF_MIN_PX : (int)(want+.5f);
+        return &pf_sizes[px-PF_MIN_PX];
+    }
+    /* Nearest by ratio: from 28 px up the baked sizes run about 1.15x apart (ground_font.h). */
+    const pf_size *best = &pf_sizes[PF_MAX_PX-PF_MIN_PX];
+    float best_off = want/PF_MAX_PX;
+    for (u32 i = 0; i < GF_SIZES; i++) {
+        float off = want > gf_sizes[i].px ? want/gf_sizes[i].px : gf_sizes[i].px/want;
+        if (off < best_off) { best_off = off; best = &gf_sizes[i]; *data = gf_data; }
+    }
+    return best;
+}
+
+/* Screen pixels per layout unit of a caption on its four corners (0/1 left, 2/3 right, odd at the bottom): the geometric mean of its width's and its height's scales, which part as the ground tilts away from the
+ * camera. 0 without a recent camera snapshot (view.h). */
+static float gd_caption_scale(const world_overlay_point *c, float width, u32 now)
+{
+    float across = view_screen_distance(c[0].position,c[2].position,now)+
+                   view_screen_distance(c[1].position,c[3].position,now);
+    float down = view_screen_distance(c[0].position,c[1].position,now)+
+                 view_screen_distance(c[2].position,c[3].position,now);
+    if (!(across > 0 && down > 0)) return 0;
+    return wg_sqrt(across/(2*width)*(down/(2*GD_OVERLAY_LABEL_HEIGHT)));
+}
+
+/* One caption on its four ground corners: the plate (ARGB), then the text; colour[i] picks rgb[] per character, or 0 for rgb[0]
+ * throughout. The plate and the text's place keep the 14 px layout; the glyphs come from the size the caption shows at, scaled
+ * into that layout and centred on it, so the plate fits whichever size is drawn. lift raises it over what it lies on. */
+static int gd_caption(void *batch, const world_overlay_point *corners, const char *text, const u8 *colour, const u32 *rgb,
+                      u32 plate, float lift, u32 now, u32 *quads)
+{
+    float width = gd_overlay_label_width(text);
+    if (!gd_overlay_label_rect(batch,corners,width,0,0,width,GD_OVERLAY_LABEL_HEIGHT,plate,lift,quads)) return 0;
+    const u8 *data;
+    const pf_size *font = gd_caption_font(gd_caption_scale(corners,width,now),&data);
+    float k = 14.0f/font->px, advance = 0;
+    for (u32 i = 0; text[i]; i++) {
+        u8 ch = (u8)text[i];
+        if (ch >= PF_FIRST && ch <= PF_LAST) advance += font->g[ch-PF_FIRST].adv16/16.0f;
+    }
+    float pen = 3+(width-6-advance*k)/2, baseline = 3+pf_sizes[14-PF_MIN_PX].ascent;
+    for (u32 i = 0; text[i]; i++) {
+        u8 ch = (u8)text[i];
+        if (ch < PF_FIRST || ch > PF_LAST) continue;
+        const pf_glyph *glyph = &font->g[ch-PF_FIRST];
+        if (!gd_overlay_label_glyph(batch,corners,width,glyph,data,pen,baseline,k,
+                rgb[colour && colour[i] < 3 ? colour[i] : 0] & 0xFFFFFF,lift+26,quads)) return 0;
+        pen += glyph->adv16/16.0f*k;
     }
     return 1;
+}
+
+/* A caption in one colour on the dark plate, once all its corners are known. */
+static int gd_overlay_draw_label(void *batch, const world_overlay_point *corners, const char *text, u32 rgb, u32 *quads)
+{
+    for (u32 i = 0; i < 4; i++) if (!gd_overlay_surface(&corners[i])) return 1;
+    return gd_caption(batch,corners,text,0,&rgb,GP_ARGB(GP_BLOCK_4),0,GetTickCount(),quads);
 }
 
 /* ---- soft edges ---- */
