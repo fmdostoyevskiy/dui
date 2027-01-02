@@ -14,8 +14,6 @@
 #define PM_NWCOMPS 0x128
 #define PANEL_VTABLE 0x01A01210
 #include "patch-stub.h"
-static u32 input_tick = 1000;
-static u32 GetTickCount(void) { return input_tick; }
 static int enabled, locked, pressed, toggles, layouts, after_input, deferred, fallback;
 static void WbEnable(void *button, int on)
 {

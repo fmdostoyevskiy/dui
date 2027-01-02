@@ -78,116 +78,26 @@
  */
 
 #ifndef PANEL_MODEL_TIMING_ONLY
-static int readable(const void *p, u32 n) { return obj_ptr(p) && probe_readable(p, n); }
-
 #include "panel_damage.h"
 
-#define PM_KEYS          0x02026170
 #define PM_SEL_IDS       0xE8
 #define PM_SEL_COUNT     0xEC
-#define PM_KEY_DAMAGE    0x03C
-#define PM_KEY_XP        0x060
-#define PM_KEY_HPDESC    0x080
-#define PM_KEY_NAME      0x0E4
-#define PM_KEY_WEAPONS   0x0F4
-#define PM_KEY_FUEL      0x164
-#define PM_KEY_SUPPLY    0x188
-#define PM_KEY_TRANSPORT 0x1A0
 #define PM_IDENTIFIED    0xDE     /* panel: the player's team has identified the selection */
 #define PM_OWN           0xDF     /* panel: the selection is the player's own */
 #define PM_ALLIED        0xE0     /* panel: the selection is the player's own or an ally's */
 #define PM_UNKN_DICT     0x02013568
 #define PM_UNKN_TOKEN    0x01A0086C   /* "HUD_UNKN" */
 #define PM_XP_TABLE      0x02026C0C
-#define PM_LOC_DICT      0x02013400
-
-typedef void *(THISCALL *fn_desc_find)(void *map, const u32 *key);
-typedef void(THISCALL *fn_text_loc)(void *text, u32 dict_lo, u32 dict_hi, u32 tok_lo, u32 tok_hi);
-typedef void *(THISCALL *fn_text_resolve)(void *text, u32 *handle);
-typedef void *(THISCALL *fn_token)(void *token, const char *s);
-#define DescFind        ((fn_desc_find)0x00AFC450)
-#define TextLocalised   ((fn_text_loc)0x00731110)
-#define TextResolve     ((fn_text_resolve)0x0073D470)
-#define TokenFromString ((fn_token)0x004F7420)          /* 8-byte localisation token from its ASCII name */
-#define TextDtor2       ((fn_void)0x00732230)
-#define StrRelease      ((fn_void)0x00504300)
 
 #define VT_SIM_WEAPONS 0x019BF3A8
 #define VT_IATO3D_WPN  0x019BF87C
-
-/* Sim time in seconds: 0xBB04D0 = ticks [[0x201D318]+0xD0] * 0.2 (0xAAEDF0). -1 outside a match.
- * Between ticks it runs on with the wall clock, by at most one tick (so a paused game stops within 0.2 s), which
- * keeps the bars and countdowns smooth instead of stepping 5 times a second. */
-#define SIM_CLOCK 0x0201D318
-static int sim_ticks(void)
-{
-    const u8 *c = *(const u8 *const *)SIM_CLOCK;
-    return readable(c, 0xD4) ? *(const int *)(c + 0xD0) : -1;
-}
-static float sim_now(void)
-{
-    static int last_tick = -1;
-    static u32 last_ms;
-    int tick = sim_ticks();
-    if (tick < 0) return -1;
-    u32 ms = GetTickCount();
-    if (tick != last_tick) { last_tick = tick; last_ms = ms; }
-    u32 dt = ms - last_ms;
-    if (dt > 200) dt = 200;
-    return (float)tick * 0.2f + (float)dt * 0.001f;
-}
 
 /* ---- text ---- */
 
 #include "lib/text_ascii.h"
 
-static void pm_wstr(u32 handle, char *out, u32 cap)
-{
-    const u8 *node = (const u8 *)(__SIZE_TYPE__)handle;
-    u32 n = 0;
-    if (readable(node, 0x24)) {
-        u32 len = *(const u32 *)(node + 0x1C), wcap = *(const u32 *)(node + 0x20);
-        const unsigned short *s = wcap >= 8 ? *(const unsigned short *const *)(node + 0xC)
-                                            : (const unsigned short *)(node + 0xC);
-        if (len > 200) len = 200;
-        if (readable(s, 2 * len)) n = wg_text(s, len, out, cap);
-    }
-    out[n] = 0;
-}
-
-/* A unit name's token -> text, cached per use (resolving goes through the game's localisation dictionary):
- * cache 0 is the selection's type, 1..4 the passengers of the selected units. */
-typedef struct { u32 tok[2]; char s[96]; } pm_name_cache;
 static pm_name_cache g_pm_names[5] = {{{~0u, ~0u}, ""}, {{~0u, ~0u}, ""}, {{~0u, ~0u}, ""}, {{~0u, ~0u}, ""},
                                       {{~0u, ~0u}, ""}};
-
-/* Localised text of token lo:hi from the dictionary at dict, cached in nc. */
-static void pm_loc(u32 dict, u32 lo, u32 hi, char *out, u32 cap, pm_name_cache *nc)
-{
-    if (lo != nc->tok[0] || hi != nc->tok[1]) {
-        nc->tok[0] = lo; nc->tok[1] = hi;
-        nc->s[0] = 0;
-        u32 text[4] = {0, 0, 0, 0}, handle = 0;
-        TextLocalised(text, *(const u32 *)dict, *(const u32 *)(dict + 4), lo, hi);
-        TextResolve(text, &handle);
-        pm_wstr(handle, nc->s, sizeof nc->s);
-        if (handle) StrRelease(&handle);
-        TextDtor2(text);
-    }
-    u32 i = 0;
-    for (; nc->s[i] && i + 1 < cap; i++) out[i] = nc->s[i];
-    out[i] = 0;
-}
-
-static void pm_name(void *map, const u8 *keys, char *out, u32 cap, pm_name_cache *nc)
-{
-    u32 key = *(const u32 *)(keys + PM_KEY_NAME);
-    const u8 *e = DescFind(map, &key);
-    out[0] = 0;
-    if (!readable(e, 0x30)) return;
-    u32 lo = *(const u32 *)(e + 0x28), hi = *(const u32 *)(e + 0x2C);
-    pm_loc(PM_LOC_DICT, lo, hi, out, cap, nc);
-}
 
 /* The game's text for "unknown unit", as its panel shows for an unidentified selection. */
 static void pm_unknown_name(char *out, u32 cap)

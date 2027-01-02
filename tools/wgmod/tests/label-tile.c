@@ -39,16 +39,15 @@ static int heap_ptr(const void *p) { return p != 0; }
 static void log_s(const char *s) { fputs(s, stdout); }
 #include "patch-stub.h"
 static void QueryPerformanceCounter(long long *t) { *t = 0; }
+static u32 GetTickCount(void) { return 0; }
 static void QueryPerformanceFrequency(long long *t) { *t = 1; }
 #define WINAPI
 typedef void *HANDLE;
 static HANDLE GetModuleHandleA(const char *n) { (void)n; return 0; }
 static void *GetProcAddress(HANDLE h, const char *n) { (void)h; (void)n; return 0; }
 static int g_panel_redraw = 1;
-static int g_panel_batch = 1;
 #define PANEL_NO_GAME
 static int g_panel_detail_always;
-static u32 g_panel_scale = 100;
 #define PB_SPILL(d) 0
 
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */

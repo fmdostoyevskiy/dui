@@ -2,12 +2,10 @@
 #ifndef WGMOD_PANEL_CONFIG_H
 #define WGMOD_PANEL_CONFIG_H
 
+#include "lib/hud_config.h"
+
 static int g_panel_redraw;      /* [panel] redraw: selected-unit panel replacement */
-static int g_panel_batch = 1;   /* one vertex batch per frame; 0 (one FillRect per rectangle) only as the fallback when the batch path does not match the exe */
 static int g_panel_detail_always;   /* [panel] fire_detail=1: fire detail above every weapon, not only engaged ones */
-static u32 g_panel_scale = 125;     /* [panel] scale: percentage of the redesigned panel's original size */
-static char g_panel_font[64];   /* [panel] font: TTF next to dui.dll for the panel text ("" = built-in) */
-static char g_panel_font_face[64]; /* [panel] font_face: its family name, checked against what GDI picks */
 static u32 g_panel_font_choice;     /* the font setting as the options page shows it: 0 built-in, 1 the file */
 static char g_panel_font_file[64] = "BOMBARD_.ttf";
 static const char *const g_panel_font_names[] = {"BUILT-IN","BOMBARDIER"}, *const g_panel_font_ini[] = {"",g_panel_font_file};

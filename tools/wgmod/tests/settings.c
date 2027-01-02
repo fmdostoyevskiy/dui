@@ -36,6 +36,7 @@ static int heap_ptr(const void *p) { return p != 0; }
 static void log_s(const char *s) { fputs(s, stdout); }
 #include "patch-stub.h"
 static void QueryPerformanceCounter(long long *t) { *t = 0; }
+static u32 GetTickCount(void) { return 0; }
 static void QueryPerformanceFrequency(long long *t) { *t = 1; }
 #define WINAPI
 typedef void *HANDLE;

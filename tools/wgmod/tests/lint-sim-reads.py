@@ -36,8 +36,8 @@ CHECKS = {'mapped_ptr': (0, 1), 'readable': (0, 1), 'probe_readable': (0, 1)}   
 # Files whose objects are the game's own UI or label objects: each is handed to our hook by the game on the thread
 # that owns it, for the length of that call, so there is no other thread to free it. (The sim chains they do read
 # sit behind readable()/mapped_ptr and are covered by the guards.) The sim-facing readers stay in scope.
-UI_OWNED = {'labels.h', 'rail.h', 'panel.h', 'airport.h', 'income.h', 'weapon_icons.h', 'selection.h', 'settings.h'}
-SKIP_FILES = UI_OWNED | {'panel_font.h', 'fault_guard.h', 'crash_log.h', 'runtime.h', 'game_api.h', 'patch.h',
+UI_OWNED = {'draw.h', 'labels.h', 'rail.h', 'panel.h', 'airport.h', 'income.h', 'weapon_icons.h', 'selection.h', 'settings.h'}
+SKIP_FILES = UI_OWNED | {'panel_font.h', 'pointers.h', 'fault_guard.h', 'crash_log.h', 'runtime.h', 'game_api.h', 'patch.h',
               'version_proxy.h', 'kernel32.def', 'version.def',
               'dui.rc', 'loader.rc', 'loader.c'}
 

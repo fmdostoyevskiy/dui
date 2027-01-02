@@ -63,12 +63,7 @@ static u32 g_wb_press_ids[4], g_wb_press_n;
 static int g_wb_input_logged, g_wb_action_logged;
 static int g_wb_actions_enabled;
 
-/* Mouse events the HUD's root has received (rail.h counts them). */
-static u32 g_ui_events, g_wb_events;
-/* Whether what was drawn at tick, when the count was events, may still take the mouse. By the clock a hidden HUD lets
- * go after a quarter of a second; by the count one that merely had a slow frame keeps the click queued behind it. */
-static int ui_fresh(u32 tick, u32 events)
-{ return GetTickCount() - tick <= 250 || g_ui_events - events <= 16; }
+static u32 g_wb_events;   /* g_ui_events at the last drawn frame */
 
 static void wb_controls_clear(void)
 {
