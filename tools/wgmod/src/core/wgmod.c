@@ -66,23 +66,26 @@ static void install_game_features(void)
 {
     QueryPerformanceFrequency(&g_los_frequency);
     handler_add(WH_HUD_DRAW,WF_HUD,0,(void *)screen_size_log);
-    u32 wanted = modules_wanted(), failed = 0;
+    u32 wanted = modules_wanted(), in = 0;
     for (u32 i = 1; i < WF_COUNT; i++) {
         const wg_module *m = g_modules[i];
-        u32 missing = m->needs & failed;
-        if (missing) {          /* switched off with it */
-            failed |= 1u << i;
-            if (!(wanted >> i & 1)) continue;
+        int want = wanted >> i & 1;
+        u32 missing = m->needs & ~in;
+        if (want && missing) {
             log_s("dui: "); log_s(g_feature_name[i]); log_s(" stays off: it needs the ");
             log_s(g_feature_name[__builtin_ctz(missing)]); log_s("\n");
             continue;
         }
-        if (!m->install || (m->service && !(wanted >> i & 1))) continue;
-        patch_begin(g_feature_name[i]);
-        m->install();
-        int ok = patch_commit();
-        if (!ok) { failed |= 1u << i; handlers_drop(i); feature_disable(i); }
+        if (m->service && !want) continue;
+        int ok = 1;
+        if (m->install) {       /* one that is switched off stages nothing, and says so in the log */
+            patch_begin(g_feature_name[i]);
+            m->install();
+            ok = patch_commit();
+        }
+        if (!ok) { handlers_drop(i); feature_disable(i); }
         if (m->installed) m->installed(ok);
+        if (ok && want && (!m->on || *m->on)) in |= 1u << i;    /* its installer may have switched it off */
     }
 }
 

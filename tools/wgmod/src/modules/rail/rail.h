@@ -669,7 +669,6 @@ static void install_rail(void)
         log_s("dui: right HUD disabled (build/layout fingerprint mismatch)\n"); g_rail_redraw = 0; return;
     }
     handler_add(WH_HUD_INPUT,WF_RAIL,HUD_INPUT_RAIL,(void *)rh_hud_input);
-    install_events();
     hook_slot(HUD_ROOT_VT+8,0x11FA310,(void *)rh_draw_main,&rh_main_draw);
     hook_slot(HUD_ROOT_VT,0x11EBA30,(void *)rh_destroy_main,&rh_main_dtor);
     hook_slot_replace(RH_SCORE_VT+12,0x10C5290,(void *)rh_input_score,&rh_score_input);

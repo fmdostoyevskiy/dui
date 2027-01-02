@@ -781,9 +781,9 @@ static void THISCALL events_screen(void *world, int winner, int reason)
     events_screen_original(world,winner,reason);
 }
 
-static int install_events(void)
+static void install_events(void)
 {
-    if (!g_events_enabled) { if (!WG_FEATURE_OFF(WF_EVENTS)) log_s("dui: event log off in dui.ini\n"); return 0; }
+    if (!g_events_enabled) { if (!WG_FEATURE_OFF(WF_EVENTS)) log_s("dui: event log off in dui.ini\n"); return; }
     /* EVENTS_GUARDS: generated from the unmodified executable; checked by check-events.py. */
     static const wg_fingerprint guards[] = {
         {0xC3E6D0,0x530,0x7EE4E959u}, /* capture frame +10 and both notification call sites */
@@ -839,11 +839,11 @@ static int install_events(void)
         {0xBDB367,0xA,0x79DA2D63u}, /* its one call */
     };
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: event log disabled (build/layout fingerprint mismatch)\n"); return 0;
+        log_s("dui: event log disabled (build/layout fingerprint mismatch)\n"); return;
     }
     /* Allocate trampoline storage BEFORE mutating anything. All hook prefixes below are
      * whole position-independent instructions, including the unusual aligned flare prologue. */
-    if (!hook_room(12)) return 0;
+    if (!hook_room(12)) return;
     static const u8 popup[] = {0x83,0xEC,0x08,0x56,0x57};
     static const u8 callback[] = {0x55,0x8B,0xEC,0x6A,0xFF};
     static const u8 batch[] = {0x55,0x8D,0x6C,0x24,0x9C};
@@ -875,7 +875,6 @@ static int install_events(void)
     patch_call(0xA94F0A,events_no_hq);
     g_events_active = 1;
     log_s("dui: event log enabled (20 rows, 36 event types, configurable alarms)\n");
-    return 1;
 }
 
 #endif

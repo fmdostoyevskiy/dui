@@ -28,26 +28,6 @@ panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
 panel: 011E3EE0 hook 8 -> hk_panel_draw
 panel: 01A0121C slot -> hk_panel_input
 objective names: 00BC77DD call -> zn_name
-rail: 00BFC930 hook 5 -> events_popup
-rail: 00A95120 hook 5 -> events_damage
-rail: 00A951A0 hook 5 -> events_death
-rail: 00BFEDE0 hook 5 -> events_objective
-rail: 00C95040 hook 5 -> events_batch
-rail: 00C3EBBF call -> events_capture
-rail: 00C3EBF0 call -> events_capture
-rail: 00BDB36D call -> events_contest
-rail: 00AA6650 hook 6 -> events_flare
-rail: 00AD4C30 hook 5 -> events_hint
-rail: 00BAE920 hook 7 -> events_end
-rail: 00BB6980 hook 5 -> events_screen
-rail: 019FF310 slot -> events_phase
-rail: 00A953F0 hook 5 -> events_silent_key
-rail: 00BAE530 hook 6 -> events_no_position
-rail: 0099E5B0 hook 8 -> events_space
-rail: 00AA68A1 call -> events_silent_flare
-rail: 00A9530E call -> events_no_hq
-rail: 00A94C6B call -> events_no_hq
-rail: 00A94F0B call -> events_no_hq
 rail: 01A024D8 slot -> rh_destroy_main
 rail: 01A00D7C slot -> rh_input_score
 rail: 01A00520 slot -> rh_input_flare
@@ -55,6 +35,26 @@ rail: 01A02BCC slot -> rh_input_speed
 rail: 011E48F2 call -> rh_score_children
 rail: 011E38F5 call -> rh_score_children
 rail: 0120FD4C call -> rh_score_children
+events: 00BFC930 hook 5 -> events_popup
+events: 00A95120 hook 5 -> events_damage
+events: 00A951A0 hook 5 -> events_death
+events: 00BFEDE0 hook 5 -> events_objective
+events: 00C95040 hook 5 -> events_batch
+events: 00C3EBBF call -> events_capture
+events: 00C3EBF0 call -> events_capture
+events: 00BDB36D call -> events_contest
+events: 00AA6650 hook 6 -> events_flare
+events: 00AD4C30 hook 5 -> events_hint
+events: 00BAE920 hook 7 -> events_end
+events: 00BB6980 hook 5 -> events_screen
+events: 019FF310 slot -> events_phase
+events: 00A953F0 hook 5 -> events_silent_key
+events: 00BAE530 hook 6 -> events_no_position
+events: 0099E5B0 hook 8 -> events_space
+events: 00AA68A1 call -> events_silent_flare
+events: 00A9530E call -> events_no_hq
+events: 00A94C6B call -> events_no_hq
+events: 00A94F0B call -> events_no_hq
 labels: 011BE4C9 call -> lp_plate_draw
 labels: 011BE7C7 call -> lp_plate_draw
 labels: 01987B5C slot -> lp_update
@@ -129,26 +129,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 == objective names off
 - objective names: 00BC77DD call -> zn_name
 == rail off
-- rail: 00BFC930 hook 5 -> events_popup
-- rail: 00A95120 hook 5 -> events_damage
-- rail: 00A951A0 hook 5 -> events_death
-- rail: 00BFEDE0 hook 5 -> events_objective
-- rail: 00C95040 hook 5 -> events_batch
-- rail: 00C3EBBF call -> events_capture
-- rail: 00C3EBF0 call -> events_capture
-- rail: 00BDB36D call -> events_contest
-- rail: 00AA6650 hook 6 -> events_flare
-- rail: 00AD4C30 hook 5 -> events_hint
-- rail: 00BAE920 hook 7 -> events_end
-- rail: 00BB6980 hook 5 -> events_screen
-- rail: 019FF310 slot -> events_phase
-- rail: 00A953F0 hook 5 -> events_silent_key
-- rail: 00BAE530 hook 6 -> events_no_position
-- rail: 0099E5B0 hook 8 -> events_space
-- rail: 00AA68A1 call -> events_silent_flare
-- rail: 00A9530E call -> events_no_hq
-- rail: 00A94C6B call -> events_no_hq
-- rail: 00A94F0B call -> events_no_hq
 - rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
@@ -156,29 +136,49 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - rail: 011E48F2 call -> rh_score_children
 - rail: 011E38F5 call -> rh_score_children
 - rail: 0120FD4C call -> rh_score_children
+- events: 00BFC930 hook 5 -> events_popup
+- events: 00A95120 hook 5 -> events_damage
+- events: 00A951A0 hook 5 -> events_death
+- events: 00BFEDE0 hook 5 -> events_objective
+- events: 00C95040 hook 5 -> events_batch
+- events: 00C3EBBF call -> events_capture
+- events: 00C3EBF0 call -> events_capture
+- events: 00BDB36D call -> events_contest
+- events: 00AA6650 hook 6 -> events_flare
+- events: 00AD4C30 hook 5 -> events_hint
+- events: 00BAE920 hook 7 -> events_end
+- events: 00BB6980 hook 5 -> events_screen
+- events: 019FF310 slot -> events_phase
+- events: 00A953F0 hook 5 -> events_silent_key
+- events: 00BAE530 hook 6 -> events_no_position
+- events: 0099E5B0 hook 8 -> events_space
+- events: 00AA68A1 call -> events_silent_flare
+- events: 00A9530E call -> events_no_hq
+- events: 00A94C6B call -> events_no_hq
+- events: 00A94F0B call -> events_no_hq
 - rail: 01A024E0 also -> rh_draw_main
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=0 events=0 root_input=1 labels=1 selection=1
 == events off
-- rail: 00BFC930 hook 5 -> events_popup
-- rail: 00A95120 hook 5 -> events_damage
-- rail: 00A951A0 hook 5 -> events_death
-- rail: 00BFEDE0 hook 5 -> events_objective
-- rail: 00C95040 hook 5 -> events_batch
-- rail: 00C3EBBF call -> events_capture
-- rail: 00C3EBF0 call -> events_capture
-- rail: 00BDB36D call -> events_contest
-- rail: 00AA6650 hook 6 -> events_flare
-- rail: 00AD4C30 hook 5 -> events_hint
-- rail: 00BAE920 hook 7 -> events_end
-- rail: 00BB6980 hook 5 -> events_screen
-- rail: 019FF310 slot -> events_phase
-- rail: 00A953F0 hook 5 -> events_silent_key
-- rail: 00BAE530 hook 6 -> events_no_position
-- rail: 0099E5B0 hook 8 -> events_space
-- rail: 00AA68A1 call -> events_silent_flare
-- rail: 00A9530E call -> events_no_hq
-- rail: 00A94C6B call -> events_no_hq
-- rail: 00A94F0B call -> events_no_hq
+- events: 00BFC930 hook 5 -> events_popup
+- events: 00A95120 hook 5 -> events_damage
+- events: 00A951A0 hook 5 -> events_death
+- events: 00BFEDE0 hook 5 -> events_objective
+- events: 00C95040 hook 5 -> events_batch
+- events: 00C3EBBF call -> events_capture
+- events: 00C3EBF0 call -> events_capture
+- events: 00BDB36D call -> events_contest
+- events: 00AA6650 hook 6 -> events_flare
+- events: 00AD4C30 hook 5 -> events_hint
+- events: 00BAE920 hook 7 -> events_end
+- events: 00BB6980 hook 5 -> events_screen
+- events: 019FF310 slot -> events_phase
+- events: 00A953F0 hook 5 -> events_silent_key
+- events: 00BAE530 hook 6 -> events_no_position
+- events: 0099E5B0 hook 8 -> events_space
+- events: 00AA68A1 call -> events_silent_flare
+- events: 00A9530E call -> events_no_hq
+- events: 00A94C6B call -> events_no_hq
+- events: 00A94F0B call -> events_no_hq
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=0 root_input=1 labels=1 selection=1
 == labels off
 - labels: 011BE4C9 call -> lp_plate_draw
@@ -211,26 +211,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - HUD root: 01A024E4 slot -> hk_hud_input
 - camera: 01A02B00 slot -> hk_camera_minimap
 + minimap: 01A02B00 slot -> mm_draw_minimap
-- rail: 00BFC930 hook 5 -> events_popup
-- rail: 00A95120 hook 5 -> events_damage
-- rail: 00A951A0 hook 5 -> events_death
-- rail: 00BFEDE0 hook 5 -> events_objective
-- rail: 00C95040 hook 5 -> events_batch
-- rail: 00C3EBBF call -> events_capture
-- rail: 00C3EBF0 call -> events_capture
-- rail: 00BDB36D call -> events_contest
-- rail: 00AA6650 hook 6 -> events_flare
-- rail: 00AD4C30 hook 5 -> events_hint
-- rail: 00BAE920 hook 7 -> events_end
-- rail: 00BB6980 hook 5 -> events_screen
-- rail: 019FF310 slot -> events_phase
-- rail: 00A953F0 hook 5 -> events_silent_key
-- rail: 00BAE530 hook 6 -> events_no_position
-- rail: 0099E5B0 hook 8 -> events_space
-- rail: 00AA68A1 call -> events_silent_flare
-- rail: 00A9530E call -> events_no_hq
-- rail: 00A94C6B call -> events_no_hq
-- rail: 00A94F0B call -> events_no_hq
 - rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
@@ -238,6 +218,26 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - rail: 011E48F2 call -> rh_score_children
 - rail: 011E38F5 call -> rh_score_children
 - rail: 0120FD4C call -> rh_score_children
+- events: 00BFC930 hook 5 -> events_popup
+- events: 00A95120 hook 5 -> events_damage
+- events: 00A951A0 hook 5 -> events_death
+- events: 00BFEDE0 hook 5 -> events_objective
+- events: 00C95040 hook 5 -> events_batch
+- events: 00C3EBBF call -> events_capture
+- events: 00C3EBF0 call -> events_capture
+- events: 00BDB36D call -> events_contest
+- events: 00AA6650 hook 6 -> events_flare
+- events: 00AD4C30 hook 5 -> events_hint
+- events: 00BAE920 hook 7 -> events_end
+- events: 00BB6980 hook 5 -> events_screen
+- events: 019FF310 slot -> events_phase
+- events: 00A953F0 hook 5 -> events_silent_key
+- events: 00BAE530 hook 6 -> events_no_position
+- events: 0099E5B0 hook 8 -> events_space
+- events: 00AA68A1 call -> events_silent_flare
+- events: 00A9530E call -> events_no_hq
+- events: 00A94C6B call -> events_no_hq
+- events: 00A94F0B call -> events_no_hq
 - minimap: 01A02B00 also -> mm_draw_minimap
 - rail: 01A024E0 also -> rh_draw_main
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=0 panel=1 panel_clicks=0 panel_dtor=1 minimap=1 rail=0 events=0 root_input=0 labels=1 selection=1
@@ -266,26 +266,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 + selection: 00DAF8F0 hook 10 -> hk_wpn_publish
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == rail broken
-- rail: 00BFC930 hook 5 -> events_popup
-- rail: 00A95120 hook 5 -> events_damage
-- rail: 00A951A0 hook 5 -> events_death
-- rail: 00BFEDE0 hook 5 -> events_objective
-- rail: 00C95040 hook 5 -> events_batch
-- rail: 00C3EBBF call -> events_capture
-- rail: 00C3EBF0 call -> events_capture
-- rail: 00BDB36D call -> events_contest
-- rail: 00AA6650 hook 6 -> events_flare
-- rail: 00AD4C30 hook 5 -> events_hint
-- rail: 00BAE920 hook 7 -> events_end
-- rail: 00BB6980 hook 5 -> events_screen
-- rail: 019FF310 slot -> events_phase
-- rail: 00A953F0 hook 5 -> events_silent_key
-- rail: 00BAE530 hook 6 -> events_no_position
-- rail: 0099E5B0 hook 8 -> events_space
-- rail: 00AA68A1 call -> events_silent_flare
-- rail: 00A9530E call -> events_no_hq
-- rail: 00A94C6B call -> events_no_hq
-- rail: 00A94F0B call -> events_no_hq
 - rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
@@ -293,8 +273,50 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - rail: 011E48F2 call -> rh_score_children
 - rail: 011E38F5 call -> rh_score_children
 - rail: 0120FD4C call -> rh_score_children
+- events: 00BFC930 hook 5 -> events_popup
+- events: 00A95120 hook 5 -> events_damage
+- events: 00A951A0 hook 5 -> events_death
+- events: 00BFEDE0 hook 5 -> events_objective
+- events: 00C95040 hook 5 -> events_batch
+- events: 00C3EBBF call -> events_capture
+- events: 00C3EBF0 call -> events_capture
+- events: 00BDB36D call -> events_contest
+- events: 00AA6650 hook 6 -> events_flare
+- events: 00AD4C30 hook 5 -> events_hint
+- events: 00BAE920 hook 7 -> events_end
+- events: 00BB6980 hook 5 -> events_screen
+- events: 019FF310 slot -> events_phase
+- events: 00A953F0 hook 5 -> events_silent_key
+- events: 00BAE530 hook 6 -> events_no_position
+- events: 0099E5B0 hook 8 -> events_space
+- events: 00AA68A1 call -> events_silent_flare
+- events: 00A9530E call -> events_no_hq
+- events: 00A94C6B call -> events_no_hq
+- events: 00A94F0B call -> events_no_hq
 - rail: 01A024E0 also -> rh_draw_main
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=0 events=0 root_input=1 labels=1 selection=1
+== events broken
+- events: 00BFC930 hook 5 -> events_popup
+- events: 00A95120 hook 5 -> events_damage
+- events: 00A951A0 hook 5 -> events_death
+- events: 00BFEDE0 hook 5 -> events_objective
+- events: 00C95040 hook 5 -> events_batch
+- events: 00C3EBBF call -> events_capture
+- events: 00C3EBF0 call -> events_capture
+- events: 00BDB36D call -> events_contest
+- events: 00AA6650 hook 6 -> events_flare
+- events: 00AD4C30 hook 5 -> events_hint
+- events: 00BAE920 hook 7 -> events_end
+- events: 00BB6980 hook 5 -> events_screen
+- events: 019FF310 slot -> events_phase
+- events: 00A953F0 hook 5 -> events_silent_key
+- events: 00BAE530 hook 6 -> events_no_position
+- events: 0099E5B0 hook 8 -> events_space
+- events: 00AA68A1 call -> events_silent_flare
+- events: 00A9530E call -> events_no_hq
+- events: 00A94C6B call -> events_no_hq
+- events: 00A94F0B call -> events_no_hq
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=0 root_input=1 labels=1 selection=1
 == labels broken
 - labels: 011BE4C9 call -> lp_plate_draw
 - labels: 011BE7C7 call -> lp_plate_draw

@@ -579,7 +579,7 @@ static void feature_dependency_checks(void)
         patch_begin("feature dependency rejection");
         if (feature == 0) install_los();
         else if (feature == 1) install_rail();
-        else assert(!install_events());
+        else install_events();
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
         assert(!g_events_active && patch_commit());
     }
@@ -716,7 +716,7 @@ static void root_input_dependency_checks(void)
         assert(*(u32 *)(HUD_ROOT_VT+12) == (i ? (u32)hk_hud_input : 0x10D4F00));
         assert((g_hud_root_ok != 0) == (i == 1) && (g_wb_actions_enabled != 0) == (i == 1));
         assert(g_handlers[WH_HUD_INPUT].count == i);
-        if (!i) assert(strstr(logged,"rail stays off: it needs the HUD root"));
+        if (!i) assert(strstr(logged,"rail stays off: it needs the HUD root") && strstr(logged,"events stays off: it needs the rail"));
     }
     fixture();
 }
@@ -1808,6 +1808,7 @@ static void patch_list(void)
         {"objective names off",&g_zone_names,-1,0}, {"rail off",&g_rail_redraw,0,0},
         {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
         {"HUD root broken",0,0,0x10D4F00}, {"battlefield broken",0,0,0xBDE0D0}, {"los broken",0,0,0xB3B860}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
+        {"events broken",0,0,0xBFEDE0},
         {"labels broken",0,0,0x11B5B8E}, {"minimap broken",0,0,0x1210100}, {"objective names broken",0,0,0xCBBA30},
         {"panel destructor broken",0,0,0x11D6C50},
     };
