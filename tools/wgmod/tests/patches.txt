@@ -1,4 +1,5 @@
 == everything on
+HUD root: 01A024D8 slot -> hk_hud_destroy
 HUD root: 01A024E0 slot -> hk_hud_draw
 HUD root: 01A024E4 slot -> hk_hud_input
 camera: 01A02B00 slot -> hk_camera_minimap
@@ -30,7 +31,6 @@ panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
 panel: 011E3EE0 hook 8 -> hk_panel_draw
 panel: 01A0121C slot -> hk_panel_input
 objective names: 00BC77DD call -> zn_name
-rail: 01A024D8 slot -> rh_destroy_main
 rail: 01A00D7C slot -> rh_input_score
 rail: 01A00520 slot -> rh_input_flare
 rail: 01A02BCC slot -> rh_input_speed
@@ -128,7 +128,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 == objective names off
 - objective names: 00BC77DD call -> zn_name
 == rail off
-- rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
 - rail: 01A02BCC slot -> rh_input_speed
@@ -202,11 +201,11 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - selection: 009AB920 hook 7 -> sl_key_event
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=0
 == HUD root broken
+- HUD root: 01A024D8 slot -> hk_hud_destroy
 - HUD root: 01A024E0 slot -> hk_hud_draw
 - HUD root: 01A024E4 slot -> hk_hud_input
 - camera: 01A02B00 slot -> hk_camera_minimap
 + minimap: 01A02B00 slot -> mm_draw_minimap
-- rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
 - rail: 01A02BCC slot -> rh_input_speed
@@ -260,7 +259,6 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 - panel: 01A0121C slot -> hk_panel_input
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
 == rail broken
-- rail: 01A024D8 slot -> rh_destroy_main
 - rail: 01A00D7C slot -> rh_input_score
 - rail: 01A00520 slot -> rh_input_flare
 - rail: 01A02BCC slot -> rh_input_speed

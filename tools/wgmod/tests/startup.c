@@ -1343,13 +1343,29 @@ static void feature_off_checks(void)
     puts("features off mid-match: stun icon, sounds, HQ, Space, native HUD and panel input pass");
 }
 
+static int gone_calls;
+static void gone_heard(void) { gone_calls++; }
+static void THISCALL gone_draw(void *root, void *ctx) { (void)root; (void)ctx; }
+static void *THISCALL gone_destroy(void *root, int flags) { (void)flags; return root; }
+
 static void los_root_input_checks(void)
 {
     /* Click tracking must work with both replacement HUDs disabled. */
+    g_hud_root = 0;
     fixture();
     patch_begin("HUD root"); install_hud_root();
-    assert(g_patch_count == 2 && patch_commit() && g_hud_root_ok);
+    assert(g_patch_count == 3 && patch_commit() && g_hud_root_ok);
     assert(*(u32 *)(HUD_ROOT_VT+12) == (u32)hk_hud_input && *(u32 *)(HUD_ROOT_VT+8) == (u32)hk_hud_draw);
+    /* A new HUD in the old one's place, and the end of one: told once each. Another's end is no news. */
+    ui_draw_fn saved_draw = orig_hud_draw; hud_destroy_fn saved_destroy = orig_hud_destroy;
+    orig_hud_draw = gone_draw; orig_hud_destroy = gone_destroy;
+    handler_add(WH_HUD_GONE,WF_LOS,0,(void *)gone_heard);
+    int first, second;
+    hk_hud_draw(&first,0); hk_hud_draw(&first,0); assert(gone_calls == 1);
+    hk_hud_draw(&second,0); assert(gone_calls == 2);
+    assert(hk_hud_destroy(&first,1) == &first && gone_calls == 2);
+    assert(hk_hud_destroy(&second,1) == &second && gone_calls == 3 && !g_hud_root);
+    orig_hud_draw = saved_draw; orig_hud_destroy = saved_destroy;
     g_los_overlay = 1; g_panel_redraw = g_rail_redraw = 0;
     handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);
     ui_input_fn saved_input = orig_hud_input;

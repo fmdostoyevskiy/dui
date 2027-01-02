@@ -2214,7 +2214,7 @@ static void check_alt_double_tap(void)
     /* Triple tap toggles once: the flipping press cannot start the next double tap. */
     tick += 1000; alt_tap(100,200); alt_tap(100,200); alt_tap(100,0); CHECK(los_input_active());
     tick += 1000; alt_tap(100,200); alt_tap(100,0); CHECK(!los_input_active());
-    /* Match teardown (rail.h rh_reset) drops a latch along with the session. */
+    /* Match teardown (WH_HUD_GONE) drops a latch along with the session. */
     tick += 1000; alt_tap(100,200); alt_tap(100,0); CHECK(los_input_active());
     __sync_fetch_and_and(&g_los_controls,LOS_CONTROL_SAVED); CHECK(!los_input_active());
     /* Switched off, quick taps are only brief sessions. */

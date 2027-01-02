@@ -22,7 +22,6 @@ typedef void (THISCALL *rh_speed_fn)(void *, void *, int, void *);
 #define RH_FLARE_STATE ((fn_void_int)0x011DE2A0) /* SetState(flare, 0..3 marker / 4 none) */
 #define RH_RELEASE_FOCUS ((fn_void)0x010C1D00) /* Release(node): clear request, ask its owner to drop it */
 static fn_panel_draw rh_main_draw = (fn_panel_draw)0x011FA310;
-static fn_dtor rh_main_dtor = (fn_dtor)0x011EBA30;
 static ui_input_fn rh_score_input = (ui_input_fn)0x010C5290, rh_flare_input = (ui_input_fn)0x011D0D00,
                    rh_speed_input = (ui_input_fn)0x010D4F00;
 static u8 *g_rh_root, *g_rh_score, *g_rh_flare, *g_rh_speed, *g_rh_minimap, *g_rh_orders;
@@ -353,7 +352,6 @@ static void THISCALL rh_score_children(void *w, void *ctx)
 
 static void rh_reset(void)
 {
-    events_reset();
     g_rh_event_press = 0;
     g_rh_visible = g_rh_replacing = g_rh_open = g_rh_pressed = g_rh_hover = g_rh_custom_placing = 0;
     g_rh_los_open = 0;
@@ -365,7 +363,6 @@ static void rh_reset(void)
     for (int i = 0; i < 20; i++) g_rh_team_seen[i] = -2;
     g_rh_team_unlinked = 0;
     g_rh_root = g_rh_score = g_rh_flare = g_rh_speed = g_rh_minimap = g_rh_orders = 0;
-    los_controls_end();   /* keeps the choice */
 }
 
 /* What one frame's steps hand each other, around the native draw between them. In memory, as a guarded step can be
@@ -376,7 +373,7 @@ static struct { void *drawer; const float *screen; float top, bottom, scale; rh_
 /* Before the native draw: find the widgets and decide whether the rail replaces them this frame. */
 static void rh_draw_before(void *root, void *ctx)
 {
-    if (g_rh_root != root) { rh_reset(); g_rh_root = root; }
+    g_rh_root = root;
     g_rh_visible = 0; g_rh_nodes = 0;
     g_rh_score = g_rh_flare = g_rh_speed = g_rh_minimap = g_rh_orders = 0;
     rh_find(root,0,1);
@@ -570,11 +567,6 @@ static void THISCALL rh_input_flare(void *w, void *input, u8 *event)
     }
     rh_flare_input(w,input,event);
 }
-static void *THISCALL rh_destroy_main(void *root, int flags)
-{
-    WG_GUARD(WF_RAIL) { if (root == g_rh_root) rh_reset(); }
-    return rh_main_dtor(root,flags);
-}
 
 static void install_rail(void)
 {
@@ -625,7 +617,6 @@ static void install_rail(void)
         {0x96DDF0,0x20,0x127275CAu},
         {0x10D4F00,0x60,0x4A2E6DA0u},
         {0x11D0D00,0x44,0xAF60C026u},
-        {0x11EBA30,0x20,0xBD7E4EA6u},
         {0x10E5B40,0x2C0,0x56558627u},
         {0x10C3D20,0x32,0x544093D1u},
         {0x10C11A0,0x58,0x80D3281Au},
@@ -668,7 +659,7 @@ static void install_rail(void)
     }
     handler_add(WH_HUD_INPUT,WF_RAIL,HUD_INPUT_RAIL,(void *)rh_hud_input);
     hook_slot(HUD_ROOT_VT+8,0x11FA310,(void *)rh_draw_main,&rh_main_draw);
-    hook_slot(HUD_ROOT_VT,0x11EBA30,(void *)rh_destroy_main,&rh_main_dtor);
+    handler_add(WH_HUD_GONE,WF_RAIL,0,(void *)rh_reset);
     hook_slot_replace(RH_SCORE_VT+12,0x10C5290,(void *)rh_input_score,&rh_score_input);
     hook_slot_replace(RH_FLARE_VT+12,0x11D0D00,(void *)rh_input_flare,&rh_flare_input);
     hook_slot_replace(RH_SPEED_VT+12,0x10D4F00,(void *)rh_input_speed,&rh_speed_input);

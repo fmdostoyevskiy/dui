@@ -291,6 +291,7 @@ static void install_los(void)
     if (!install_los_battle()) { g_los_overlay = 0; return; }
     los_listen();
     handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);
+    handler_add(WH_HUD_GONE,WF_LOS,0,(void *)los_controls_end);   /* keeps the choice */
     if (g_los_overlay) {
         log_s("dui: LOS enabled; hold left Alt or double-tap it to latch (rail SLT/OPT/WPN/FA/MESH); cursor or selected unit\n");
         log_s("dui: LOS reads left Alt from the game's key table (no Windows key polling)\n");

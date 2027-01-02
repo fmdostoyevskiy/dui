@@ -857,6 +857,7 @@ static void install_events(void)
     patch_call(0xA9530D,events_no_hq);
     patch_call(0xA94C6A,events_no_hq);
     patch_call(0xA94F0A,events_no_hq);
+    handler_add(WH_HUD_GONE,WF_EVENTS,0,(void *)events_reset);
     g_events_active = 1;
     log_s("dui: event log enabled (20 rows, 36 event types, configurable alarms)\n");
 }

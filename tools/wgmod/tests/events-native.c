@@ -68,6 +68,8 @@ static int hook(u32 at, const u8 *b, u32 n, void *to, void *next) { (void)at; (v
 static int hook_replace(u32 at, const u8 *b, u32 n, void *to, void *next) { return hook(at,b,n,to,next); }
 static int hook_slot(u32 at, u32 native, void *to, void *next) { memcpy((void *)at,&to,4); memcpy(next,&native,4); return 1; }
 static int hook_room(u32 n) { (void)n; return 1; }
+enum { WH_HUD_GONE };
+static void handler_add(u32 list, u32 feature, int place, void *call) { (void)list; (void)feature; (void)place; (void)call; }
 static int config_mode;
 static const char *sound_values[EQ_KINDS], *red_values[EQ_KINDS];
 static struct { const char *section, *key, *value; } objective_values[256];

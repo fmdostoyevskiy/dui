@@ -31,7 +31,6 @@ rail -> events: EQ_TEAM_WINNING_LOST
 rail -> events: eq_event
 rail -> events: eq_queue
 rail -> events: events_navigate
-rail -> events: events_reset
 rail -> events: events_score
 rail -> events: events_snapshot
 rail -> events: events_update_view
@@ -41,7 +40,6 @@ rail -> los: LOS_CONTROL_TOGGLES
 rail -> los: g_los_key_state
 rail -> los: g_los_overlay
 rail -> los: los_control_toggle
-rail -> los: los_controls_end
 rail -> los: los_controls_state
 rail -> los: los_input_active
 rail -> los: los_toggle_mesh

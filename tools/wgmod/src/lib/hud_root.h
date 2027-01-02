@@ -13,14 +13,31 @@ typedef void (THISCALL *ui_draw_fn)(void *widget, void *ctx);
 typedef void (THISCALL *ui_input_fn)(void *widget, void *input, u8 *event);
 typedef void (*hud_draw_fn)(void *root, void *ctx);
 typedef void (*hud_input_fn)(void *root, void *input, u8 *event);
+typedef void (*hud_gone_fn)(void);
+typedef void *(THISCALL *hud_destroy_fn)(void *root, int flags);
 static ui_draw_fn orig_hud_draw = (ui_draw_fn)0x011FA310;
 static ui_input_fn orig_hud_input = (ui_input_fn)0x010D4F00;
+static hud_destroy_fn orig_hud_destroy = (hud_destroy_fn)0x011EBA30;
 static int g_hud_root_ok;
+static void *g_hud_root;   /* the last one drawn */
 /* Where input handlers stand: what lies on top of the HUD, then the rest, then who only watches what none of them took. */
 enum { HUD_INPUT_PANEL = 0, HUD_INPUT_RAIL = 10, HUD_INPUT_LAST = 100 };
 
+static void hud_gone(void *next)
+{
+    g_hud_root = next;
+    HANDLERS_CALL(WH_HUD_GONE,hud_gone_fn,());
+}
+
+static void *THISCALL hk_hud_destroy(void *root, int flags)
+{
+    if (root == g_hud_root) hud_gone(0);
+    return orig_hud_destroy(root,flags);
+}
+
 static void THISCALL hk_hud_draw(void *root, void *ctx)
 {
+    if (root != g_hud_root) hud_gone(root);
     HANDLERS_CALL(WH_HUD_DRAW,hud_draw_fn,(root,ctx));
     orig_hud_draw(root,ctx);
 }
@@ -43,12 +60,13 @@ static void THISCALL hk_hud_input(void *root, void *input, u8 *event)
 }
 
 static const wg_fingerprint g_hud_root_guards[] = {
-    {0x1A024D8,0x3C,0xBF54A69Eu}, {0x11FA310,0x1D,0x3F32F24Bu}, {0x10D4F00,0x60,0x4A2E6DA0u}
+    {0x1A024D8,0x3C,0xBF54A69Eu}, {0x11FA310,0x1D,0x3F32F24Bu}, {0x10D4F00,0x60,0x4A2E6DA0u}, {0x11EBA30,0x20,0xBD7E4EA6u}
 };
 
 static void install_hud_root(void)
 {
     g_hud_root_ok = 1;
+    hook_slot(HUD_ROOT_VT,0x11EBA30,(void *)hk_hud_destroy,&orig_hud_destroy);
     hook_slot(HUD_ROOT_VT+8,0x11FA310,(void *)hk_hud_draw,&orig_hud_draw);
     hook_slot(HUD_ROOT_VT+12,0x10D4F00,(void *)hk_hud_input,&orig_hud_input);
 }
