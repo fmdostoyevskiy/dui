@@ -12,14 +12,8 @@
  * type has WARNO's look (g_od_looks, from its OrderDisplay.ndf): colour, arrowhead or reversed arrowhead or none,
  * hatching, circles at the destination and start, and a line that fades in from the unit.
  *
- * Threads, as the LoS overlay: the producer (od_update) runs inside the cursor hooks (battlefield.h) on the IA thread, which
- * owns the sim objects it reads, and publishes values only (positions, colours) through a try-lock exchange. The
- * renderer (od_render) runs in its render task and submits quads through the same line batch, under the same
- * render lock. No game pointer crosses threads and nothing is written to game memory.
- *
- * Between two refreshes the renderer moves what belongs to a unit along with it (glide.h): a line's first leg runs from where
- * the unit is shown in this very frame, circles and artillery rings on a unit go with it. A flying unit's line starts at
- * the unit and comes down to the ground ahead of it (gm_fly). Edges are soft (lib/world_draw.h).
+ * The lines are laid out in the frame of lib/ground_marks.h, on the thread that owns the sim objects read here; it draws them,
+ * and moves them along with their units.
  *
  * Sim state read (all lockstep state every client holds, hence the own-units-only rule):
  *  - module lookup: key [201E6A0]+k, collection [2026F10 + bank*404 + key*4], its virtual +40 fills two spans
@@ -39,13 +33,9 @@
  * attack line never tracks a unit that has gone out of sight.
  */
 
-#include "lib/text.h"
-#include "lib/sim_modules.h"
-#include "lib/unit_orders.h"
-#include "lib/battlefield.h"
-#include "lib/glide.h"
 #include "lib/ground_marks.h"
 #include "lib/colors.h"
+#include "lib/players.h"
 
 #define OD_MAX_UNITS      512     /* tracked units (selected or fading; every own one with always=1) */
 #define OD_MAX_QUEUED     8       /* Shift orders drawn after the current one */
@@ -92,8 +82,8 @@ static u32 g_od_tracked;
 static u32 g_od_scanned;       /* tick of the last od_scan */
 
 /* One line per milestone, as los_log_once. */
-enum { OD_DIAG_PRODUCER, OD_DIAG_RENDER, OD_DIAG_OWN, OD_DIAG_DRAWN, OD_DIAG_ROUTE, OD_DIAG_QUEUE,
-       OD_DIAG_QUEUE_MISSING, OD_DIAG_TARGET, OD_DIAG_MARKER, OD_DIAG_PULL, OD_DIAG_NO_PULL,
+enum { OD_DIAG_OWN, OD_DIAG_DRAWN, OD_DIAG_ROUTE, OD_DIAG_QUEUE,
+       OD_DIAG_QUEUE_MISSING, OD_DIAG_TARGET, OD_DIAG_MARKER,
        OD_DIAG_QUEUE_UNIT, OD_DIAG_QUEUE_STACK, OD_DIAG_QUEUE_NO_STACK, OD_DIAG_PLACE, OD_DIAG_SLOT, OD_DIAG_ALWAYS,
        OD_DIAG_OTHER_ROUTE };
 static volatile u32 g_od_diagnostics;
@@ -768,43 +758,12 @@ static void od_scan(u32 tick, const u8 *player)
     if (g_od_tracked) od_log_once(OD_DIAG_ALWAYS,"dui: orders: showing every own unit's orders (always=1)\n");
 }
 
-#include "modules/artillery/artillery.h"
 #include "incoming.h"
 
 
 
-/* What the producer found this round. The guarded steps below hand it on through memory: a block that faults is
- * left from the middle, so it cannot assign locals the code after it reads (fault_guard.h). */
-static struct { const u8 *world, *player; u32 team; } g_od_round;
-
-/* Forgets everything that belongs to one match. The next can have its world at the same address, so an absent player
- * and a sim clock that went back mean a new one as well. */
-static int g_od_clock;
-static void od_match_over(void) { g_gm_world = g_ar_world = 0; g_od_tracked = 0; g_od_clock = 0; in_forget(); }
-
-/* The match's world, the local player and team; forgets tracked ids when the match or the distance scale changed.
- * Leaves g_od_round.player 0 when there is nothing to show. */
-static void od_round_begin(void)
-{
-    const u8 *world = (const u8 *)*g_world_terrain_manager;
-    float units = world_units_per_metre();
-    const u8 *player = mapped_ptr(world,0x68) ? (const u8 *)*(const u32 *)(world+0x64) : 0;
-    if (!mapped_ptr(player,0x60) || !(units > 0)) return;
-    int clock = ar_ticks();
-    if (clock >= 0) {
-        if (clock < g_od_clock) od_match_over();
-        g_od_clock = clock;
-    }
-    if (world != g_gm_world || units != g_gm_units) {
-        /* A new match (or distance scale): heights and tracked ids belong to the old one. */
-        memset(g_gm_heights,0,sizeof g_gm_heights);
-        g_gm_world = world; g_gm_units = units; g_od_tracked = 0;
-    }
-    od_map_read(world,GetTickCount());
-    g_od_round.world = world;
-    g_od_round.team = *(const u32 *)(player+0x5C);
-    g_od_round.player = player;
-}
+/* ground_over_fn */
+static void od_forget(void) { g_od_tracked = 0; in_forget(); }
 
 /* Of 255, this long after a unit was last seen. */
 static u32 od_fade(u32 age)
@@ -827,12 +786,14 @@ static void od_emit_units(gm_frame *f, u32 picked, u32 tick, u32 team)
 }
 
 /* The selected units join the tracked ones (with always=1 all own units do); every tracked unit's orders are emitted. */
-static void od_orders(void *cursor, gm_frame *f, u32 tick)
+static void od_orders(gm_frame *f, const gm_round *round)
 {
-    const u8 *player = g_od_round.player;
-    u32 team = g_od_round.team;
+    if (!g_orders) return;
+    const u8 *player = round->player;
+    u32 team = round->team, tick = round->tick;
+    od_map_read(round->world,GetTickCount());
     for (u32 i = 0; i < g_od_tracked; i++) { g_od_track[i].unit = 0; g_od_track[i].picked = 0; }
-    const u8 *selected = (const u8 *)*(const u32 *)((const u8 *)cursor+0x3C);
+    const u8 *selected = (const u8 *)*(const u32 *)((const u8 *)round->cursor+0x3C);
     if (mapped_ptr(selected,0x34)) {
         const u32 *list = (const u32 *)*(const u32 *)(selected+0x2C);
         u32 count = *(const u32 *)(selected+0x30);
@@ -851,153 +812,24 @@ static void od_orders(void *cursor, gm_frame *f, u32 tick)
     }
     od_emit_units(f,1,tick,team);
     in_draw(f,player);
-    g_gm_spare = 1;
+    gm_spare_room();
     od_emit_units(f,0,tick,team);
 }
 
-/* IA thread, inside the cursor hooks: rebuild the order lines of the tracked units. Orders and artillery are
- * guarded apart (a faulting one is skipped, or switched off, without the other), and publishing is not guarded:
- * it only copies our own buffers under the exchange flag. */
-/* Whether anything the last refresh drew has moved since. Lines follow a step at once then: taken up only at the next refresh,
- * steps of 66 ms came after 33 one time and 99 the other. */
-static int g_od_stepped;
+/* ground_step_fn */
 static void od_steps(long long now)
 {
-    float at[3];
-    for (u32 i = 0; i < g_od_tracked; i++) {
-        od_track *t = &g_od_track[i];
-        if (t->glide.id != t->id) continue;
-        const u8 *unit = uo_object(t->id);
-        if (unit && uo_unit_position(unit,t->id,at)) g_od_stepped |= glider_step(&t->glide,t->id,at,g_gm_units,now);
-    }
-    for (u32 i = 0; i < GM_MAX_AIMS; i++) {
-        if (!g_gm_aim[i].refresh || g_gm_aim[i].refresh != g_gm_refresh) continue;
-        u32 id = g_gm_aim[i].glide.id;
-        const u8 *unit = uo_object(id);
-        if (unit && uo_unit_position(unit,id,at)) g_od_stepped |= glider_step(&g_gm_aim[i].glide,id,at,g_gm_units,now);
-    }
-}
-static int od_due(u32 tick)
-{
-    static long long probed;
-    long long now;
-    QueryPerformanceCounter(&now);
-    if (elapsed_us(probed,now) >= GM_PROBE_US) {
-        probed = now;
-        WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { od_steps(now); }
-    }
-    if (tick-g_gm_last < GM_PERIOD_MS && !(g_od_stepped && elapsed_us(g_gm_now,now) >= GM_STEP_US)) return 0;
-    g_gm_last = tick; g_gm_now = now; g_od_stepped = 0;
-    if (!++g_gm_refresh) g_gm_refresh = 2;
-    return 1;
+    for (u32 i = 0; i < g_od_tracked; i++) if (g_od_track[i].glide.id == g_od_track[i].id) gm_step(&g_od_track[i].glide,now);
 }
 
-static void od_update(void *cursor, void *position, int feedback)
-{
-    (void)position; (void)feedback;
-    if (!g_orders && !g_artillery) return;
-    u32 tick = GetTickCount();
-    if (!od_due(tick)) return;
-    od_log_once(OD_DIAG_PRODUCER,"dui: orders: producer reached\n");
-    gm_frame *f = &g_gm_work;
-    f->h.strips = f->h.next = f->h.texts = f->h.orders = f->h.follows = 0;
-    view_lens_get(&g_gm_lens,tick);
-    g_gm_queries = 0;   /* one budget per refresh, shared by both producers */
-    g_od_round.player = 0;
-    WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { od_round_begin(); }
-    if (!g_od_round.player) { od_match_over(); gm_publish(tick); return; }
-    g_gm_more_due = g_artillery != 0;
-    if (g_orders) { WG_GUARD(WF_ORDERS) { od_orders(cursor,f,tick); } }
-    else g_od_tracked = 0;
-    g_gm_spare = g_gm_more_due = 0;   /* here, for od_orders may be left from the middle */
-    f->h.orders = f->h.strips;
-    if (g_artillery) {
-        WG_GUARD(WF_ARTILLERY) { ar_update(f,g_od_round.world,g_od_round.player,g_od_round.team,tick); }
-    }
-    gm_publish(tick);
-}
-
-
-
-
-
-
-
-
-
-/* Render thread, a battlefield.h handler: draw the newest published lines, queued legs under current ones. */
-static void od_render(void *batch)
-{
-    g_gd_text = 0;     /* a fault may have left it on */
-    if ((!g_orders && !g_artillery) || !gd_render_enter()) return;
-    gm_frame *f = &g_gm_render;
-    /* A busy exchange keeps this thread's previous copy, as los_render_overlay. */
-    if (__sync_bool_compare_and_swap(&g_gm_exchange,0,1)) {
-        if (f->h.sequence != g_gm_published.h.sequence) gm_copy_frame(f,&g_gm_published);
-        __sync_lock_release(&g_gm_exchange);
-    }
-    if ((f->h.strips || f->h.texts) && GetTickCount()-f->h.tick <= GM_EXPIRY_MS) {
-        od_log_once(OD_DIAG_RENDER,"dui: orders: render received order lines\n");
-        g_gm_pull = view_eye(g_gm_eye,GetTickCount());
-        od_log_once(g_gm_pull ? OD_DIAG_PULL : OD_DIAG_NO_PULL,g_gm_pull ?
-            "dui: orders: lines pulled toward the camera eye\n" :
-            "dui: orders: no camera eye yet, lines drawn without the pull\n");
-        /* Orders' ribbons and artillery's rings and captions are guarded apart, rings under the ribbons; the busy flag is released below either way.
-         * The count lives in memory: a block that faults is left from the middle. */
-        static u32 quads;
-        quads = 0;
-        view_lens_get(&g_gm_render_lens,GetTickCount());
-        QueryPerformanceCounter(&g_gm_render_now);
-        if (g_artillery) {
-            WG_GUARD(WF_ARTILLERY) {
-                gd_ribbon_begin(batch,g_gm_units);
-                for (u32 i = f->h.strips; i-- > f->h.orders;) if (!gm_draw_strip(f,&f->strip[i])) break;
-                gd_soft_flush();
-            }
-        }
-        if (g_orders) {
-            WG_GUARD(WF_ORDERS) {
-                gd_ribbon_begin(batch,g_gm_units);
-                for (u32 i = f->h.orders; i-- > 0;) if (!gm_draw_strip(f,&f->strip[i])) break;
-                gd_soft_flush();
-            }
-        }
-        if (g_artillery) {
-            WG_GUARD(WF_ARTILLERY) {
-                for (u32 i = 0; i < f->h.texts; i++) {
-                    static gm_text text;
-                    float at[3], off[2];
-                    text = f->text[i];
-                    if (gm_followed(f,text.to,at,off))
-                        for (u32 k = 0; k < 4; k++) { text.c[k].position[0] += off[0]; text.c[k].position[1] += off[1]; if (k < 2) text.fit.at[k] += off[k]; }
-                    if (!gm_draw_text(batch,&text,&quads)) { quads = 0; break; }
-                }
-            }
-        }
-        if (quads) { WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { gd_overlay_flush(batch,quads); } }
-    }
-    __sync_lock_release(&g_gd_overlay_render_busy);
-}
-
-/* The frame the orders and artillery's markers are drawn in, for both installers: whichever is on needs it. */
-static int od_install_frame(void)
-{
-    /* Land route consumer: waypoint data +25C, index +264, 0x34 stride. */
-    static const wg_fingerprint guards[] = {{0xB129C0,0x40,0xC08FBE57u}};
-    if (!images_match(g_unit_orders_guards,sizeof g_unit_orders_guards/sizeof g_unit_orders_guards[0]) || !images_match(guards,1)) return 0;
-    /* Both guard their own steps. */
-    handler_add(WH_WORLD_TICK,WF_NONE,WORLD_TICK_ORDERS,(void *)od_update);
-    handler_add(WH_WORLD_DRAW,WF_NONE,WORLD_DRAW_ORDERS,(void *)od_render);
-    return 1;
-}
+/* Land route consumer: waypoint data +25C, index +264, 0x34 stride. */
+static const wg_fingerprint g_orders_guards[] = {{0xB129C0,0x40,0xC08FBE57u}};
 
 static void install_orders(void)
 {
-    if (!g_orders) { if (!WG_FEATURE_OFF(WF_ORDERS)) log_s("dui: orders off in dui.ini\n"); return; }
-    if (!od_install_frame()) {
-        log_s("dui: orders disabled (order/route layout fingerprint mismatch)\n");
-        g_orders = 0; return;
-    }
+    handler_add(WH_GROUND_FILL,WF_ORDERS,GROUND_ORDERS,(void *)od_orders);
+    handler_add(WH_GROUND_STEP,WF_ORDERS,GROUND_ORDERS,(void *)od_steps);
+    handler_add(WH_GROUND_OVER,WF_ORDERS,GROUND_ORDERS,(void *)od_forget);
     g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
     if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
     log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :

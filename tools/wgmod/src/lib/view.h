@@ -39,7 +39,7 @@ static void view_axes(float *axes)
 static int view_axes_moved(const float *a, const float *b)
 { return a[0]*b[0]+a[1]*b[1] < .99996f; }
 
-/* The camera's eye in world coordinates, for ground ribbons that pull toward it (orders.h). The UI thread
+/* The camera's eye in world coordinates, for ground ribbons that pull toward it (ground_marks.h). The UI thread
  * writes it from the camera's world-to-clip matrix (camera.h); the render thread reads it. Three
  * words written apart: a torn read mixes two nearby frames' eyes, which only moves a ribbon by its pull's share
  * of the camera's step. */
@@ -71,7 +71,7 @@ static int view_eye_from_matrix(const float *m, float *eye)
 }
 
 /* The same snapshot's world-to-clip matrix, and the HUD root's size in pixels (camera_follow.h),
- * so the render thread can tell how big a ground caption shows on screen (artillery.h). A torn copy mixes two nearby frames' matrices: a
+ * so the render thread can tell how big a ground caption shows on screen (ground_marks.h). A torn copy mixes two nearby frames' matrices: a
  * caption may pick its neighbouring font size for one frame. */
 static volatile float g_view_clip[16], g_view_screen[2];
 

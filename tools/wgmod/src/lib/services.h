@@ -7,6 +7,7 @@
 #include "lib/hud_root.h"
 #include "lib/camera_follow.h"
 #include "lib/battlefield.h"
+#include "lib/ground_marks.h"
 #include "lib/unit_labels.h"
 #include "lib/unit_panel.h"
 #include "lib/damage_tick.h"
@@ -23,6 +24,10 @@ static const wg_module module_camera = {.install = install_camera, .disable = ca
 
 static void battlefield_disable(void) { g_battlefield_ok = 0; }
 static const wg_module module_battlefield = {.guards = {WG_GUARDS(g_battlefield_guards)}, .install = install_battlefield, .disable = battlefield_disable, .service = 1};
+
+static void ground_marks_disable(void) { g_ground_ok = 0; }
+static const wg_module module_ground_marks = {.guards = {WG_GUARDS(g_unit_orders_guards)}, .install = install_ground_marks, .disable = ground_marks_disable,
+    .needs = WG_NEEDS(WORLD), .uses = WG_NEEDS(CAMERA), .service = 1};
 
 static void unit_labels_disable(void) { g_unit_labels_ok = 0; }
 static const wg_module module_unit_labels = {.guards = {WG_GUARDS(g_unit_labels_guards)}, .install = install_unit_labels, .disable = unit_labels_disable, .service = 1};

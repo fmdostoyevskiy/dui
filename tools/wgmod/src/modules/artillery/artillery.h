@@ -10,8 +10,8 @@
  * targets' ids are recycled, so an order ends for a gun once the gun is seen off it (g->left), not by its id. Allies' orders are lockstep state their
  * own clients show too; nothing of the enemy is read, and a target unit is used only while the local team sees it.
  *
- * Runs inside the order display (orders.h): the producer on the IA thread from od_update, its quads and captions in
- * the same published frame, drawn by od_render. Nothing is written to game memory and no game function is called.
+ * The rings and captions are laid out in the frame of lib/ground_marks.h, on the thread that owns the sim objects read here.
+ * Nothing is written to game memory and no game function is called.
  *
  * Sim state read (offsets in the notes):
  *  - stacks: TCompanyUnitModule (key [201E6A0]+148, vtable 19B2350) on each unit, its stack's company id at +10
@@ -31,9 +31,9 @@
  *    [[2025F94]+24][a*5+3][b] == 1, as 0xA635C0 (the label's relation test 0xC02320 -> 0xB3A060).
  */
 
-#include "lib/text.h"
+#include "lib/ground_marks.h"
+#include "lib/colors.h"
 #include "artillery_ring.h"
-#include "lib/view.h"
 #include "lib/players.h"
 #ifndef PF_FIRST
 #include "lib/panel_font.h"
@@ -69,9 +69,6 @@
 #define AR_KEY_WEAPON_MANAGER 0x208
 #ifndef AR_PROJECTILES
 #define AR_PROJECTILES   ((u8 *const *)0x0203C328u)
-#endif
-#ifndef AR_SIM_CLOCK  /* tests/orders.c points it at a mock */
-#define AR_SIM_CLOCK     ((u8 *const *)0x0201D318u)
 #endif
 #ifndef AR_ALLIANCE   /* tests/fuzz-orders.c points it at a mock */
 #define AR_ALLIANCE      ((u8 *const *)0x02025F94u)
@@ -252,12 +249,6 @@ static float ar_predicted_radius(const u8 *ammo, float distance, int correct)
     if (!correct) r *= g;
     else if (corrected > 0 && corrected < 100) r *= corrected*g;
     return r > 0 && is_finite(r) ? r : 0;
-}
-
-static int ar_ticks(void)   /* the sim clock, or -1 */
-{
-    const u8 *c = *AR_SIM_CLOCK;
-    return mapped_ptr(c,0xD4) ? *(const int *)(c+0xD0) : -1;
 }
 
 /* ---- markers ---- */
@@ -530,7 +521,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
                 if (m->ap) m->he = 0;
                 m->smoke = *(const u32 *)(w.ammo+0x10C) != 0;
                 if (!mine) team_name_get(owner_team,m->tag);
-                m->changed_tick = ar_ticks();
+                m->changed_tick = sim_ticks();
                 m->corrected = -1;
                 if (ar_once(AR_DIAG_ORDER)) log_s("dui: artillery: a stack's indirect-fire order found\n");
                 for (u32 k = 0; k < AR_MAX_MARKERS; k++)
@@ -735,7 +726,7 @@ static void ar_pieces(const ar_marker *m, int ticks, float at, ar_piece *p)
     }
 }
 
-/* ---- geometry (into the order display's frame) ---- */
+/* ---- geometry (into the frame) ---- */
 
 typedef struct {
     float x, y, z, r;
@@ -992,16 +983,21 @@ static void ar_countdown(gm_frame *f, ar_marker *m, int ticks, ar_layout *layout
     ar_emit(f,m,layout,m->radius,((u32)left+4)/5);
 }
 
-/* IA thread, from od_update: find, follow and draw the markers. */
-static void ar_update(gm_frame *f, const u8 *world, const u8 *player, u32 team, u32 ms)
+/* ground_over_fn */
+static void ar_over(void) { g_ar_world = 0; }
+
+/* Finds, follows and draws the markers. */
+static void ar_update(gm_frame *f, const gm_round *round)
 {
     if (!g_artillery) return;
+    const u8 *world = round->world, *player = round->player;
+    u32 team = round->team, ms = round->tick;
     if (ar_once(AR_DIAG_SCAN)) log_s("dui: artillery: producer reached\n");
     if (world != g_ar_world) {   /* a new match */
         memset(g_ar_markers,0,sizeof g_ar_markers);
         g_ar_finished_count = 0; g_ar_world = world;
     }
-    int ticks = ar_ticks();
+    int ticks = sim_ticks();
     if (ticks < 0) return;
     if (ms-g_ar_last_scan >= AR_SCAN_MS) {
         g_ar_last_scan = ms;
@@ -1071,6 +1067,10 @@ static void ar_update(gm_frame *f, const u8 *world, const u8 *player, u32 team, 
     }
 }
 
-
+static void install_artillery(void)
+{
+    handler_add(WH_GROUND_FILL,WF_ARTILLERY,GROUND_ARTILLERY,(void *)ar_update);
+    handler_add(WH_GROUND_OVER,WF_ARTILLERY,GROUND_ARTILLERY,(void *)ar_over);
+}
 
 #endif

@@ -1,7 +1,10 @@
-/* See module.h. */
+/* Orders on the ground: own units' current and queued ones, and bought units on their way. */
+#include "lib/base.h"
+#include "config.h"
 #include "orders.h"
 
 static const wg_module module_orders = {
-    .config = orders_config, .rows = orders_rows, .row_count = sizeof orders_rows/sizeof orders_rows[0], .on = &g_orders,
-    .install = install_orders, .needs = WG_NEEDS(WORLD), .uses = WG_NEEDS(CAMERA),
+    .config = orders_config, WG_ROWS(orders_rows), .on = &g_orders,
+    .guards = {WG_GUARDS(g_orders_guards), WG_GUARDS(g_unit_orders_guards)},
+    .install = install_orders, .needs = WG_NEEDS(GROUND),
 };

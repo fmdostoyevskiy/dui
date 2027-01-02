@@ -10,6 +10,7 @@
     X(HUD,hud_root,"HUD root") \
     X(CAMERA,camera,"camera") \
     X(WORLD,battlefield,"battlefield") \
+    X(GROUND,ground_marks,"ground marks") \
     X(UNIT_LABELS,unit_labels,"unit labels") \
     X(UNIT_PANEL,unit_panel,"unit panel") \
     X(DAMAGE_TICK,damage_tick,"damage tick") \

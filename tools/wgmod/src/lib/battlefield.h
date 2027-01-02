@@ -12,8 +12,8 @@
 typedef void (*world_tick_fn)(void *cursor, void *position, int feedback);
 typedef void (*world_draw_fn)(void *batch);
 /* Where the handlers stand. What is drawn first lies under the rest. */
-enum { WORLD_TICK_LOS = 0, WORLD_TICK_UNITS = 10, WORLD_TICK_ORDERS = 20 };
-enum { WORLD_DRAW_ORDERS = 0, WORLD_DRAW_LOS = 10 };
+enum { WORLD_TICK_LOS = 0, WORLD_TICK_UNITS = 10, WORLD_TICK_GROUND = 20 };
+enum { WORLD_DRAW_GROUND = 0, WORLD_DRAW_LOS = 10 };
 
 static int g_battlefield_ok;
 static volatile u32 g_world_tick_busy;      /* one tick at a time; nested and competing calls only forward */

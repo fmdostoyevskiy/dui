@@ -513,13 +513,13 @@ one folder:
 | `sim_modules.h` | Checked lookup of a unit's sim modules by unit id |
 | `handlers.h` | Lists of the modules' handlers for a shared hook, each behind its module's guard |
 | `hud_root.h` | Service: draw and input of the in-game HUD's root widget, for the panel, the rail and LoS |
-| `battlefield.h` | Service: a turn on the simulation's thread and one on the render thread, for LoS, orders, artillery and the selection |
+| `battlefield.h` | Service: a turn on the simulation's thread and one on the render thread, for LoS, the ground marks and the selection |
 | `camera_follow.h` | Service: the camera and the minimap's rotation for `view.h`, each frame |
 | `draw.h` / `panel_font.h` / `panel_gdifont.h` / `panel_textures.h` | Rectangles, text and textures on the HUD, sent to the game as one batch |
 | `widgets.h` | The mod's own buttons, bars, hover and click tests, in the game's palette (`game_palette.h`) |
 | `world.h` | Reading the battlefield: terrain height, map edges, units per metre |
 | `world_draw.h` / `ground_font.h` | Lines, ribbons, meshes and captions on the ground |
-| `ground_marks.h` | The frame of strips and captions on the ground that orders and artillery share: room, ground heights, what moves with a unit, drawing |
+| `ground_marks.h` | Service: the frame of strips and captions on the ground that modules fill in turn, as orders and artillery do: room, ground heights, what moves with a unit, drawing |
 | `glide.h` / `timing.h` / `game_clock.h` | Even movement between the simulation's steps; the performance counter; the match clock |
 | `pointers.h` / `ui_input.h` / `hud_config.h` | Probed reads; the mouse over the HUD; settings that several modules share |
 | `fault_guard.h` | Runs a step so that a fault in it switches off its module, not the game |
@@ -539,7 +539,7 @@ one folder:
 | `airport.h` | Refit countdown state, rendering and installation |
 | `weapon_icons.h` | Weapons-off icon prediction and installation |
 | `los*.h` | LOS input, native queries and progressive geometry |
-| `orders.h` | Visible orders: sim-side order/route/queue capture, ground ribbons and their submission |
+| `orders.h` | Visible orders: sim-side order/route/queue capture and the lines they make |
 | `incoming.h` | Arrows for bought units that have not arrived: the purchase and its route |
 | `artillery.h` / `artillery_ring.h` | Artillery salvo marker: stack orders, guns and rounds; the ring's layout |
 | `los_record.h` / `los_build.h` | The LoS mesh kept as layers of finished shapes, joined grid lines; building them from a sweep |

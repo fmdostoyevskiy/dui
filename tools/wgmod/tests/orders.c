@@ -52,10 +52,11 @@ static int g_orders = 1, g_orders_always, g_orders_incoming = 1;
 static u32 g_orders_always_opacity = 100;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #include "lib/fault_guard.h"
-static const u8 *g_ar_test_clock;
-#define AR_SIM_CLOCK (&g_ar_test_clock)
+static const u8 *g_test_clock;
+#define SIM_CLOCK (&g_test_clock)
 #include "modules/los/los.h"
 #include "modules/orders/orders.h"
+#include "modules/artillery/artillery.h"
 extern int puts(const char *);
 extern int printf(const char *,...);
 #define CHECK(c) do { if (!(c) && !failed) { failed=__LINE__; printf("Failed line %d: %s\n",__LINE__,#c); } } while(0)
@@ -197,6 +198,7 @@ static void set_selection(u32 n, u32 a, u32 b)
 
 static void setup(void)
 {
+    if (!g_ground_ok) { install_ground_marks(); install_orders(); install_artillery(); }
     g_world_distance_multiplier = &multiplier;
     g_world_terrain_manager = &world_ptr;
     static void *no_floor; g_world_floor_root = &no_floor;   /* no border known */
@@ -248,7 +250,7 @@ static void setup(void)
     set_selection(1,(u32)units[0],0);
 }
 
-static void refresh(void) { tick += GM_PERIOD_MS; od_update(cursor,0,0); }
+static void refresh(void) { tick += GM_PERIOD_MS; gm_update(cursor,0,0); }
 
 static const gm_frame *published(void) { return &g_gm_published; }
 
@@ -301,7 +303,7 @@ static void THISCALL mock_commit(void *b, u32 handle)
 static void render(void)
 {
     quads_submitted = submitted_vertices = colour_count = 0;
-    od_render(batch);
+    gm_draw(batch);
 }
 static int submitted_colour(u32 colour)
 {
@@ -1040,7 +1042,7 @@ static int orders_test_main(void)
         put_ghost();
         for (u32 i = 0; i < 4; i++) refresh();
         const gm_frame *p = published();
-        CHECK(p->h.strips == 2 && p->h.orders == 2);
+        CHECK(p->h.strips == 2 && p->h.layer[0].strips == 2);
         CHECK(p->strip[0].colour == co_argb(OD_ALPHA_CURRENT,CO_BOUGHT_BLUE) && gaps(p,&p->strip[0]) > 3 && strip_known(p,&p->strip[0]));
         CHECK(world_close(centre(p,&p->strip[0],0,0),-300,.01f) && world_close(p->p[p->strip[1].start+2].position[0],200,.01f));
         g_player_side = 1; refresh();
@@ -1194,7 +1196,7 @@ static int orders_test_main(void)
         for (u32 ms = 0; ms < 1400; ms++) {
             tick++; counter = (counter/1000+1)*1000;
             if (ms%66 == 0 && ms < 1000) { at[0] += speed; enemy[1] += speed; at[2] = terrain(at[0],at[1]); }
-            if (ms%7 == 0) od_update(cursor,0,0);
+            if (ms%7 == 0) gm_update(cursor,0,0);
             if (ms%5) continue;
             render();
             const gm_frame *shown = &g_gm_render;
@@ -1222,7 +1224,7 @@ static int orders_test_main(void)
         /* A helicopter: the line starts at it, comes down all the way, never under the ground, and ends on it. */
         *(u32 *)(spatial[0]+0xE4) = 4;
         memcpy(at,keep,8); at[2] = terrain(at[0],at[1])+40;
-        for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; od_update(cursor,0,0); }
+        for (u32 i = 0; i < 12; i++) { tick += 33; counter += 33000; gm_update(cursor,0,0); }
         render(); submitted_vertices = 0; g_gm_pull = 0; gd_ribbon_begin(batch,1);
         CHECK(g_gm_render.strip[0].air && !g_gm_render.strip[2].air && gm_draw_strip(&g_gm_render,&g_gm_render.strip[0]) && gd_soft_flush());
         CHECK(world_close(submitted[0].position[2],at[2]+26,.01f) && world_close((submitted[0].position[0]+submitted[1].position[0])*.5f,at[0],.01f));
@@ -1271,34 +1273,36 @@ static int orders_test_main(void)
 
     /* Orders off, artillery on: the terrain budget still renews every refresh, and artillery's strips still draw
      * (and only they: with artillery off instead, only the orders' part does). */
-    g_orders = 0; g_artillery = 1; g_gm_queries = GM_QUERIES;
-    g_ar_test_clock = 0;
-    refresh(); CHECK(!g_gm_queries && !published()->h.orders);
+    g_feature_off[WF_ORDERS] = 1; g_artillery = 1; g_gm_queries = GM_QUERIES;
+    g_test_clock = 0;
+    refresh(); CHECK(!g_gm_queries && !published()->h.strips && published()->h.layers == 2);
     gm_frame *marks = &g_gm_published;
-    marks->h.strips = 2; marks->h.orders = 1; marks->h.next = 8; marks->h.texts = 0;
+    marks->h.strips = 2; marks->h.layer[0].strips = 1; marks->h.layer[1].strips = 2; marks->h.next = 8; marks->h.texts = 0;
     for (u32 i = 0; i < 2; i++) {
         marks->strip[i].start = i*4; marks->strip[i].pairs = 2; marks->strip[i].colour = i ? 0xFF112233u : 0xFF445566u;
         for (u32 k = 0; k < 4; k++) gm_point(&marks->p[i*4+k],100+k*10.0f,100,1000,1);
     }
     marks->h.sequence++; render();
     CHECK(quads_submitted == 1 && submitted_colour(0xFF112233u));
-    g_orders = 1; g_artillery = 0; render();
+    g_feature_off[WF_ORDERS] = 0; g_feature_off[WF_ARTILLERY] = 1; render();
     CHECK(quads_submitted == 1 && submitted_colour(0xFF445566u));
+    g_feature_off[WF_ARTILLERY] = 0; g_artillery = 0; render();
+    CHECK(quads_submitted == 2);
 
     caption_font_test(); captions_test();
     if (failed) { printf("orders regression tests FAILED at line %d\n",failed); return 1; }
     /* The next match can have its world at the same address: a sim clock that went back forgets the old one. */
     {
         static u8 clock[0xD4];
-        g_ar_test_clock = clock;
+        g_test_clock = clock;
         *(int *)(clock+0xD0) = 5000;
         refresh();
         g_od_track[0].seen = tick; g_od_track[0].id = 0x1234; g_od_tracked = 1; g_ar_world = world;
         g_gm_heights[7].key = 99;
         *(int *)(clock+0xD0) = 3;
-        g_od_round.player = 0; od_round_begin();
-        CHECK(g_od_round.player && !g_od_tracked && !g_ar_world && !g_gm_heights[7].key && g_gm_world == world);
-        g_ar_test_clock = 0;
+        g_gm_round.player = 0; gm_round_begin();
+        CHECK(g_gm_round.player && !g_od_tracked && !g_ar_world && !g_gm_heights[7].key && g_gm_world == world);
+        g_test_clock = 0;
         /* A full marker table: the player's order takes an ally's place, a smoke countdown's first, never an own one's. */
         for (u32 i = 0; i < AR_MAX_MARKERS; i++) { g_ar_markers[i].used = 1; g_ar_markers[i].mine = 1; }
         CHECK(ar_evict() == AR_MAX_MARKERS);

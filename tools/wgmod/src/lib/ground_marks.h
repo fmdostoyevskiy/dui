@@ -1,4 +1,13 @@
-/* Marks on the ground that modules share a frame for: lines and rings made of strips, and captions. Requires base.h. */
+/* Service: marks on the ground that several modules share a frame for: lines and rings made of strips, and captions.
+ *
+ * Some 30 times a second, and as soon as something marked has moved, the frame is laid out anew: each module adds its strips and
+ * captions in its turn (WH_GROUND_FILL), with one budget of room and of terrain heights. It is published as values only,
+ * through a try-lock exchange, and the renderer draws the newest copy it got. No game pointer crosses threads and nothing is
+ * written to game memory.
+ *
+ * Between two refreshes the renderer moves what belongs to a unit along with it (gm_bind, glide.h): a line's first leg runs
+ * from where the unit is shown in this very frame, rings on a unit go with it. A flying unit's line starts at the unit and
+ * comes down to the ground ahead of it (gm_fly). Edges are soft (world_draw.h). Requires base.h. */
 #ifndef WGMOD_GROUND_MARKS_H
 #define WGMOD_GROUND_MARKS_H
 
@@ -6,12 +15,23 @@
 #include "lib/unit_orders.h"
 #include "lib/battlefield.h"
 #include "lib/glide.h"
+#include "lib/game_clock.h"
+
+/* The match a refresh is for: its world, the local player and that player's team. cursor: as for world_tick_fn. */
+typedef struct { void *cursor; const u8 *world, *player; u32 team, tick; } gm_round;
+typedef struct gm_frame gm_frame;
+typedef void (*ground_fill_fn)(gm_frame *f, const gm_round *round);
+typedef void (*ground_step_fn)(long long now);     /* gm_step for everything of its own that the last refresh bound marks to */
+typedef void (*ground_over_fn)(void);              /* the match is over, or the scale of distances changed: forget its units */
+/* Where the modules stand. What is filled in first has the room first, and lies on top. */
+enum { GROUND_ORDERS = 0, GROUND_ARTILLERY = 10 };
 
 #define GM_MAX_SAMPLES    2048    /* left/right pairs of a strip */
 #define GM_MAX_STRIPS     4096
 #define GM_MAX_POINTS     131072
 #define GM_MAX_TEXTS      64      /* captions */
 #define GM_MAX_FOLLOW     1024    /* things of a frame that move */
+#define GM_MAX_LAYERS     WG_HANDLERS
 #define GM_MAX_AIMS       64      /* targets that do */
 #define GM_PERIOD_MS      33      /* between two refreshes */
 #define GM_PROBE_US       4000    /* between two looks at whether something has moved ... */
@@ -24,9 +44,9 @@
 #define GM_FLY_SLOPE      6.0f    /* a flying unit's line is on the ground this many times its height ahead */
 #define GM_TEXT_LIFT      21.0f   /* native units over the ground: over every layer of a marker */
 
-/* Kept from units that are not selected, so that always=1 with a whole army on the move cannot starve the selected
- * units (drawn first) or the artillery markers (drawn last) of room or of terrain heights. Half of the room is kept from the
- * selected units too, for the markers. */
+/* Kept from what a module lays out with gm_spare_room, as orders does for units that are not selected: a whole army on the
+ * move cannot starve what matters more, or the modules after it, of room or of terrain heights. Half of the room is kept
+ * from all that a module lays out while others are still to come. */
 #define GM_SPARE_STRIPS   512
 #define GM_SPARE_POINTS   16384
 #define GM_SPARE_QUERIES  96
@@ -54,20 +74,22 @@
  * half width in world units, and its least in pixels; 0: what the pairs say. air: its start is as high as `from`. */
 typedef struct { u32 start, pairs, colour, lead; float half, px; unsigned short from, to; u8 air, caps; } gm_strip;
 typedef struct { wg_glide way; float base[2]; } gm_follow;      /* base: where it was when the strips were laid out */
-typedef struct { u32 tick, strips, next, sequence, texts, orders, follows; } gm_header;   /* strips [0,orders) are orders', the rest artillery's */
+/* A module's strips and captions: from where the layer before it ends up to here. */
+typedef struct { u32 feature, strips, texts; } gm_layer;
+typedef struct { u32 tick, strips, next, sequence, texts, follows, layers; gm_layer layer[GM_MAX_LAYERS]; } gm_header;
 /* How a caption is sized. base: world units per layout unit (the layout is the 14 px font's) before it grows; size: percent, in
  * base already; scaling: percent of the growth that it takes to stay readable, 0 leaves it a fixed size on the ground.
  * edge: how far from the marker's centre the text starts, which its growth leaves alone. */
 typedef struct { float at[3], axes[4], base, edge; u32 size, scaling; } gm_caption;
 /* px, tall: what c was laid out with (gm_caption_fit). */
 typedef struct { world_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; float px, tall; gm_caption fit; } gm_text;
-typedef struct {
+struct gm_frame {
     gm_header h;
     gm_strip strip[GM_MAX_STRIPS];
     world_overlay_point p[GM_MAX_POINTS];    /* each strip: left/right pairs, state 1 = drawable */
     gm_text text[GM_MAX_TEXTS];
     gm_follow follow[GM_MAX_FOLLOW];
-} gm_frame;
+};
 static gm_frame g_gm_work, g_gm_published, g_gm_render;
 static volatile u32 g_gm_exchange;
 static u32 g_gm_sequence, g_gm_last;
@@ -78,13 +100,16 @@ static long long g_gm_now;             /* this refresh's moment */
 typedef struct { u32 key; float z; u32 state; } gm_height_entry;   /* state 1 terrain, 2 none (water/off map) */
 static gm_height_entry g_gm_heights[GM_CACHE];
 static const void *g_gm_world;
+static int g_gm_clock;
 static float g_gm_units;
 static u32 g_gm_queries;
 static view_lens g_gm_lens;           /* the camera at this refresh */
-static u32 g_gm_spare;      /* 1 while drawing units that are not selected: GM_SPARE_* are kept back */
-static u32 g_gm_more_due;   /* 1 while the artillery markers are still to come: half of that room is */
+static u32 g_gm_spare;      /* 1: GM_SPARE_* are kept back (gm_spare_room) */
+static u32 g_gm_more_due;   /* 1 while other modules are still to come: half of that room is */
+static int g_gm_stepped;    /* something the last refresh drew has moved since */
+static int g_ground_ok;
 
-enum { GM_DIAG_FULL };
+enum { GM_DIAG_FULL, GM_DIAG_REFRESH, GM_DIAG_RENDER, GM_DIAG_PULL, GM_DIAG_NO_PULL };
 static volatile u32 g_gm_diagnostics;
 static void gm_log_once(u32 stage, const char *message) { if (first_time(&g_gm_diagnostics,stage)) log_s(message); }
 
@@ -154,12 +179,16 @@ static float gm_half(float x, float y, float z, float half, float pixels)
     return !(need > half) ? half : need > half*GM_MAX_ZOOM ? half*GM_MAX_ZOOM : need;
 }
 
+/* The rest of what the module lays out in this refresh is less important than what follows. */
+static void gm_spare_room(void) { g_gm_spare = 1; }
+
+/* Whether there is room for a strip of so many pairs; ask before gm_strip_new. */
 static int gm_room(const gm_frame *f, u32 pairs)
 {
     u32 strips = GM_MAX_STRIPS-(g_gm_spare ? GM_SPARE_STRIPS : g_gm_more_due ? GM_SPARE_STRIPS/2 : 0);
     u32 points = GM_MAX_POINTS-(g_gm_spare ? GM_SPARE_POINTS : g_gm_more_due ? GM_SPARE_POINTS/2 : 0);
     if (f->h.strips < strips && f->h.next+pairs*2 <= points) return 1;
-    gm_log_once(GM_DIAG_FULL,"dui: orders: frame full; some order lines dropped\n");
+    gm_log_once(GM_DIAG_FULL,"dui: ground marks: frame full; some lines dropped\n");
     return 0;
 }
 
@@ -368,6 +397,164 @@ static int gm_draw_text(void *batch, const gm_text *t, u32 *quads)
     world_overlay_point c[4];
     gm_caption_refit(t,c,now);
     return gd_caption(batch,c,t->s,t->colour,t->rgb,t->plate,GM_TEXT_LIFT,now,quads);
+}
+
+/* ---- the refresh: on the simulation's thread ---- */
+
+/* Takes up where the unit of g is now. */
+static void gm_step(wg_glider *g, long long now)
+{
+    float at[3];
+    const u8 *unit = uo_object(g->id);
+    if (unit && uo_unit_position(unit,g->id,at)) g_gm_stepped |= glider_step(g,g->id,at,g_gm_units,now);
+}
+static void gm_step_aims(long long now)
+{
+    for (u32 i = 0; i < GM_MAX_AIMS; i++)
+        if (g_gm_aim[i].refresh && g_gm_aim[i].refresh == g_gm_refresh) gm_step(&g_gm_aim[i].glide,now);
+}
+
+/* Lines follow a step at once: taken up only at the next refresh, steps of 66 ms came after 33 one time and 99 the other. */
+static int gm_due(u32 tick)
+{
+    static long long probed;
+    long long now;
+    QueryPerformanceCounter(&now);
+    if (elapsed_us(probed,now) >= GM_PROBE_US) {
+        probed = now;
+        WG_GUARD(WF_GROUND) { gm_step_aims(now); }
+        HANDLERS_CALL(WH_GROUND_STEP,ground_step_fn,(now));
+    }
+    if (tick-g_gm_last < GM_PERIOD_MS && !(g_gm_stepped && elapsed_us(g_gm_now,now) >= GM_STEP_US)) return 0;
+    g_gm_last = tick; g_gm_now = now; g_gm_stepped = 0;
+    if (!++g_gm_refresh) g_gm_refresh = 2;
+    return 1;
+}
+
+/* Forgets everything that belongs to one match. */
+static void gm_over(void)
+{
+    g_gm_world = 0; g_gm_clock = 0;
+    HANDLERS_CALL(WH_GROUND_OVER,ground_over_fn,());
+}
+
+/* What the producer found this round. The guarded steps below hand it on through memory: a block that faults is
+ * left from the middle, so it cannot assign locals the code after it reads (fault_guard.h). */
+static gm_round g_gm_round;
+
+/* The match's world, the local player and team. Leaves g_gm_round.player 0 when there is nothing to show. The next match can
+ * have its world at the same address, so an absent player and a sim clock that went back mean a new one as well. */
+static void gm_round_begin(void)
+{
+    const u8 *world = (const u8 *)*g_world_terrain_manager;
+    float units = world_units_per_metre();
+    const u8 *player = mapped_ptr(world,0x68) ? (const u8 *)*(const u32 *)(world+0x64) : 0;
+    if (!mapped_ptr(player,0x60) || !(units > 0)) return;
+    int clock = sim_ticks();
+    if (world != g_gm_world || units != g_gm_units || (clock >= 0 && clock < g_gm_clock)) {
+        gm_over();
+        memset(g_gm_heights,0,sizeof g_gm_heights);
+        g_gm_world = world; g_gm_units = units;
+    }
+    if (clock >= 0) g_gm_clock = clock;
+    g_gm_round.world = world;
+    g_gm_round.team = *(const u32 *)(player+0x5C);
+    g_gm_round.player = player;
+}
+
+/* Each module fills its layer behind its own guard: one that faults is left out without the others. Publishing is not
+ * guarded: it only copies our own buffers under the exchange flag. */
+static void gm_update(void *cursor, void *position, int feedback)
+{
+    (void)position; (void)feedback;
+    if (!g_ground_ok) return;
+    u32 tick = GetTickCount();
+    if (!gm_due(tick)) return;
+    gm_log_once(GM_DIAG_REFRESH,"dui: ground marks: first refresh\n");
+    gm_frame *f = &g_gm_work;
+    f->h.strips = f->h.next = f->h.texts = f->h.follows = f->h.layers = 0;
+    view_lens_get(&g_gm_lens,tick);
+    g_gm_queries = 0;   /* one budget per refresh, shared by all */
+    g_gm_round.player = 0; g_gm_round.cursor = cursor; g_gm_round.tick = tick;
+    WG_GUARD(WF_GROUND) { gm_round_begin(); }
+    if (!g_gm_round.player) { gm_over(); gm_publish(tick); return; }
+    for (u32 i = 0; i < g_handlers[WH_GROUND_FILL].count; i++) {
+        const wg_handler *to = &g_handlers[WH_GROUND_FILL].at[i];
+        g_gm_spare = 0;     /* here, for a module may be left from the middle */
+        g_gm_more_due = i+1 < g_handlers[WH_GROUND_FILL].count;
+        WG_GUARD(to->feature) { ((ground_fill_fn)to->call)(f,&g_gm_round); }
+        gm_layer *l = &f->h.layer[f->h.layers++];
+        l->feature = to->feature; l->strips = f->h.strips; l->texts = f->h.texts;
+    }
+    g_gm_spare = g_gm_more_due = 0;
+    gm_publish(tick);
+}
+
+/* ---- drawing: on the render thread ---- */
+
+static void gm_draw_strips(void *batch, const gm_frame *f, u32 from, u32 to)
+{
+    gd_ribbon_begin(batch,g_gm_units);
+    for (u32 i = to; i-- > from;) if (!gm_draw_strip(f,&f->strip[i])) break;
+    gd_soft_flush();
+}
+
+/* *quads 0 and no more captions when the batch takes none. */
+static int gm_draw_texts(void *batch, const gm_frame *f, u32 from, u32 to, u32 *quads)
+{
+    for (u32 i = from; i < to; i++) {
+        static gm_text text;
+        float at[3], off[2];
+        text = f->text[i];
+        if (gm_followed(f,text.to,at,off))
+            for (u32 k = 0; k < 4; k++) { text.c[k].position[0] += off[0]; text.c[k].position[1] += off[1]; if (k < 2) text.fit.at[k] += off[k]; }
+        if (!gm_draw_text(batch,&text,quads)) { *quads = 0; return 0; }
+    }
+    return 1;
+}
+
+/* The newest published frame: the last module's strips first, under the others', a module's own from its last to its first;
+ * captions over all of them. The busy flag is released whichever module faults. */
+static void gm_draw(void *batch)
+{
+    g_gd_text = 0;     /* a fault may have left it on */
+    if (!g_ground_ok || !gd_render_enter()) return;
+    gm_frame *f = &g_gm_render;
+    /* A busy exchange keeps this thread's previous copy, as los_render_overlay. */
+    if (__sync_bool_compare_and_swap(&g_gm_exchange,0,1)) {
+        if (f->h.sequence != g_gm_published.h.sequence) gm_copy_frame(f,&g_gm_published);
+        __sync_lock_release(&g_gm_exchange);
+    }
+    if ((f->h.strips || f->h.texts) && GetTickCount()-f->h.tick <= GM_EXPIRY_MS) {
+        gm_log_once(GM_DIAG_RENDER,"dui: ground marks: render received a frame\n");
+        g_gm_pull = view_eye(g_gm_eye,GetTickCount());
+        gm_log_once(g_gm_pull ? GM_DIAG_PULL : GM_DIAG_NO_PULL,g_gm_pull ?
+            "dui: ground marks: lines pulled toward the camera eye\n" :
+            "dui: ground marks: no camera eye yet, lines drawn without the pull\n");
+        static u32 quads;      /* in memory: a block that faults is left from the middle */
+        static int room;
+        quads = 0; room = 1;
+        view_lens_get(&g_gm_render_lens,GetTickCount());
+        QueryPerformanceCounter(&g_gm_render_now);
+        for (u32 i = f->h.layers; i-- > 0;) {
+            const gm_layer *l = &f->h.layer[i];
+            WG_GUARD(l->feature) { gm_draw_strips(batch,f,i ? l[-1].strips : 0,l->strips); }
+        }
+        for (u32 i = 0; i < f->h.layers && room; i++) {
+            const gm_layer *l = &f->h.layer[i];
+            WG_GUARD(l->feature) { room = gm_draw_texts(batch,f,i ? l[-1].texts : 0,l->texts,&quads); }
+        }
+        if (quads) { WG_GUARD(WF_GROUND) { gd_overlay_flush(batch,quads); } }
+    }
+    __sync_lock_release(&g_gd_overlay_render_busy);
+}
+
+static void install_ground_marks(void)
+{
+    /* Both guard their own steps. */
+    handler_add(WH_WORLD_TICK,WF_NONE,WORLD_TICK_GROUND,(void *)gm_update);
+    handler_add(WH_WORLD_DRAW,WF_NONE,WORLD_DRAW_GROUND,(void *)gm_draw);
+    g_ground_ok = 1;
 }
 
 #endif

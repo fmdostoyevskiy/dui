@@ -8,7 +8,9 @@
 /* Sim time in seconds: 0xBB04D0 = ticks [[0x201D318]+0xD0] * 0.2 (0xAAEDF0). -1 outside a match.
  * Between ticks it runs on with the wall clock, by at most one tick (so a paused game stops within 0.2 s), which
  * keeps the bars and countdowns smooth instead of stepping 5 times a second. */
+#ifndef SIM_CLOCK     /* tests/orders.c points it at a mock */
 #define SIM_CLOCK 0x0201D318
+#endif
 static int sim_ticks(void)
 {
     const u8 *c = *(const u8 *const *)SIM_CLOCK;

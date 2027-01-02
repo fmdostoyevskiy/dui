@@ -1,7 +1,2 @@
-artillery -> orders: od_install_frame
 events -> rail: g_rail_redraw
 lib -> core: feature_disable
-orders -> artillery: ar_ticks
-orders -> artillery: ar_update
-orders -> artillery: g_ar_world
-orders -> artillery: g_artillery

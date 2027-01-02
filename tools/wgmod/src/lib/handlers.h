@@ -11,6 +11,9 @@ enum {
     WH_SCORE,         /* match.h: score_fn, called by the rail */
     WH_WORLD_TICK,    /* battlefield.h: world_tick_fn, on the thread that owns the simulation's objects */
     WH_WORLD_DRAW,    /* battlefield.h: world_draw_fn, on the render thread */
+    WH_GROUND_FILL,   /* ground_marks.h: ground_fill_fn, ground_step_fn and ground_over_fn, same thread */
+    WH_GROUND_STEP,
+    WH_GROUND_OVER,
     WH_LABEL_UNIT,    /* unit_labels.h: label_unit_fn and label_tick_fn, on the thread that owns the simulation's objects */
     WH_LABEL_TICK,
     WH_DAMAGE_TICK,   /* damage_tick.h: damage_tick_fn, same thread */

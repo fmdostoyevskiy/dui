@@ -72,8 +72,8 @@ assert pe.d[pe.va2off(0xA64F8A):pe.va2off(0xA64F8D)] == bytes.fromhex('8b4624')
 assert pe.d[pe.va2off(0xA64F9B):pe.va2off(0xA64F9E)] == bytes.fromhex('8d5810')
 assert pe.d[pe.va2off(0xA64FA8):pe.va2off(0xA64FAA)] == bytes.fromhex('8b33')
 assert 'relations+0x28' in source and 'entry+0x10' in source and 'entry+0xC' in source
-for name, value in (('AR_PROJECTILES', 0x0203C328), ('AR_SIM_CLOCK', 0x0201D318), ('AR_ALLIANCE', 0x02025F94),
+for name, value in (('AR_PROJECTILES', 0x0203C328), ('AR_ALLIANCE', 0x02025F94),
                     ('AR_SCATTER_G', 0x0203DD08)):
     assert re.search(rf'#define {name}\s+\(\([^)]*\)0x{value:08X}u\)', source), name
 print(f'artillery: {len(guards)} fingerprints, {len(classes)} class vtables, 2 module keys, '
-      f'{len(expected)} ammunition fields and 4 globals match')
+      f'{len(expected)} ammunition fields and 3 globals match')
