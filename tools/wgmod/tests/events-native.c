@@ -68,7 +68,7 @@ static int hook(u32 at, const u8 *b, u32 n, void *to, void *next) { (void)at; (v
 static int hook_replace(u32 at, const u8 *b, u32 n, void *to, void *next) { return hook(at,b,n,to,next); }
 static int hook_slot(u32 at, u32 native, void *to, void *next) { memcpy((void *)at,&to,4); memcpy(next,&native,4); return 1; }
 static int hook_room(u32 n) { (void)n; return 1; }
-enum { WH_HUD_GONE };
+enum { WH_HUD_GONE, WH_HUD_DRAW, WH_SCORE };
 static void handler_add(u32 list, u32 feature, int place, void *call) { (void)list; (void)feature; (void)place; (void)call; }
 static int config_mode;
 static const char *sound_values[EQ_KINDS], *red_values[EQ_KINDS];
@@ -885,7 +885,7 @@ static void filter_checks(void)
 {
     clear(); g_events_damage_min = 2; g_events_suppression_min = 200; g_events_offscreen = 1;
     *(float *)(module+0x190) = *(float *)(module+0x19C) = 0;
-    events_update_view(); assert(g_events_view_valid);
+    events_update_view(0,0); assert(g_events_view_valid);
     float increase = 100;
     for (int i = 0; i < 3; i++) { next_damage = 1; events_batch(module,&increase,0); }
     assert(!g_events.count); /* watching the unit: no totals banked */
@@ -904,13 +904,13 @@ static void filter_checks(void)
     increase = 0; next_damage = 1; events_batch(module,&increase,0);
     assert(g_events.row[0].kind == EQ_DAMAGED && g_events.serial != serial);
     serial = g_events.serial;
-    *(void **)(controller+0x70) = 0; events_update_view(); assert(!g_events_view_valid);
+    *(void **)(controller+0x70) = 0; events_update_view(0,0); assert(!g_events_view_valid);
     increase = 500; next_damage = 2; events_batch(module,&increase,0); assert(g_events.serial == serial);
-    *(void **)(controller+0x70) = view_camera; events_update_view();
+    *(void **)(controller+0x70) = view_camera; events_update_view(0,0);
     increase = 100; next_damage = 1; events_batch(module,&increase,0); assert(g_events.serial == serial);
     wall_tick += 1001; increase = 500; next_damage = 2;
     events_batch(module,&increase,0); assert(g_events.serial == serial); /* stale camera */
-    events_update_view();
+    events_update_view(0,0);
     *(void **)(unit+0xE4) = 0; next_damage = 2;
     events_batch(module,&increase,0); assert(g_events.serial == serial); /* unknown location */
     g_events_offscreen = 0; next_damage = 2;
@@ -921,11 +921,11 @@ static void filter_checks(void)
     events_batch(module,&increase,0); assert(g_events.serial == serial); /* lethal: death only */
     *(float *)(module+0x19C) = 0;
     increase = 100; next_damage = 1; events_batch(module,&increase,0);
-    events_reset(); events_update_view();
+    events_reset(); events_update_view(0,0);
     next_damage = 1; events_batch(module,&increase,0); assert(!g_events.count); /* reset discards totals */
-    *(float *)(world+0x98) -= .5f; events_update_view();
+    *(float *)(world+0x98) -= .5f; events_update_view(0,0);
     next_damage = 1; events_batch(module,&increase,0); assert(!g_events.count); /* replay seek too */
-    current_local = ally; events_update_view(); current_local = local; events_update_view();
+    current_local = ally; events_update_view(0,0); current_local = local; events_update_view(0,0);
     next_damage = 1; events_batch(module,&increase,0); assert(!g_events.count); /* viewer reset */
     *(float *)(spatial+0x30) = 100; *(u32 *)(unit+0x20) = 41;
 }
@@ -954,7 +954,7 @@ static void death_filter_checks(void)
         g_events_sound[EQ_DESTROYED].cue = ES_ALARM;
         *(float *)(spatial+0x30) = cases[i].x;
         *(void **)(unit+0xE4) = cases[i].located ? spatial : 0;
-        events_update_view();
+        events_update_view(0,0);
         g_events_view_valid = cases[i].view_valid;
         wall_tick += cases[i].age;
         int before = audio_calls;
@@ -972,7 +972,7 @@ static void death_filter_checks(void)
     clear(); g_events_offscreen = 1;
     *(void **)(unit+0xE4) = spatial;
     *(float *)(spatial+0x30) = 2000;
-    events_update_view();
+    events_update_view(0,0);
     *(void **)(manager+8) = *(void **)(unit+0x24) = current_local = ally;
     events_death(manager,event);
     assert(!g_events.count && !g_events_pending && !g_events_view_valid);
@@ -1179,10 +1179,10 @@ int main(void)
     events_message(EQ_DAMAGED,"two",location); events_audio(); assert(audio_calls == 2);
     wall_tick += 10; events_message(EQ_DAMAGED,"three",location); events_audio(); assert(audio_calls == 2);
     wall_tick += 2000; events_audio(); assert(audio_calls == 2); /* no delayed backlog */
-    eq_queue copy; events_snapshot(&copy); assert(copy.count == 4 && !g_events_pending);
-    *(float *)(world+0x98) -= .5f; events_snapshot(&copy); assert(!copy.count); /* replay seek */
+    static rail_lines copy; events_lines(&copy); assert(copy.count == 4 && !g_events_pending);
+    *(float *)(world+0x98) -= .5f; events_lines(&copy); assert(!copy.count); /* replay seek */
     events_message(EQ_DAMAGED,"viewer",location); current_local = ally;
-    events_snapshot(&copy); assert(!copy.count); current_local = local;
+    events_lines(&copy); assert(!copy.count); current_local = local;
     events_message(EQ_DAMAGED,"reset",location); serial = g_events.serial; events_reset();
     events_message(EQ_DAMAGED,"reset",location); assert(g_events.row[0].revision != serial);
     assert(!events_navigate(serial));

@@ -5,6 +5,8 @@
 #define WGMOD_EVENTS_H
 
 #include "lib/util.h"
+#include "event_queue.h"
+#include "event_page.h"
 #include "event_policy.h"
 #include "event_sound.h"
 #include "event_objective.h"
@@ -153,8 +155,9 @@ static void events_emit_subject(u32 kind, const char *text, const float *positio
     }
     events_unlock();
 }
-static void events_update_view(void)
+static void events_update_view(void *root, void *ctx)
 {
+    (void)root; (void)ctx;
     if (!g_events_active) return;
     float matrix[16];
     int valid = camera_matrix(matrix);
@@ -165,13 +168,13 @@ static void events_update_view(void)
     g_events_view_valid = valid; g_events_view_tick = tick;
     events_unlock();
 }
-static void events_snapshot(eq_queue *out)
+static void events_lines(rail_lines *out)
 {
     u32 viewer = (u32)local_team();
     events_lock();
     u32 now = events_now();
     events_sync_locked(now,*(u32 *)0x201D318,viewer);
-    *out = g_events;
+    eq_lines(&g_events,out);
     events_unlock();
 }
 /* Engine strings are refcounted nodes with a std::string or std::wstring at +0xC. Everything shown to the player is
@@ -572,6 +575,7 @@ static int events_navigate(u32 revision)
     ((camera_fn)0x9AABD0)(descriptor,result,pos);
     return (result[0]&255) != 0;
 }
+static void events_click(u32 id) { events_navigate(id); }
 static void events_space_run(void)
 {
     u8 *input = *(u8 **)0x201C078;
@@ -668,7 +672,7 @@ static void events_audio(void)
     if (play) events_play_sound(kind,sounds[kind]);
     for (u32 i = 0; i < EQ_KINDS; i++) if (forced & EQ_BIT(i)) events_play_sound(i,sounds[i]);
 }
-/* UI thread, from the rail with the score panel's two totals and score limits; own is the local player's side. */
+/* UI thread, with the score panel's two totals and score limits (WH_SCORE); own is the local player's side. */
 static void events_score(int own, const int *score, const int *target)
 {
     if (!g_events_active || !g_events_score_margin || own < 0 || own > 1) return;
@@ -765,6 +769,10 @@ static void THISCALL events_screen(void *world, int winner, int reason)
     events_screen_original(world,winner,reason);
 }
 
+static const rail_page events_page = {
+    WF_EVENTS, &g_events_active, "LOG", "EVENT LOG", "BATTLEFIELD LOG", "No events yet", events_lines, events_click
+};
+
 static void install_events(void)
 {
     if (!g_events_enabled) { if (!WG_FEATURE_OFF(WF_EVENTS)) log_s("dui: event log off in dui.ini\n"); return; }
@@ -858,6 +866,9 @@ static void install_events(void)
     patch_call(0xA94C6A,events_no_hq);
     patch_call(0xA94F0A,events_no_hq);
     handler_add(WH_HUD_GONE,WF_EVENTS,0,(void *)events_reset);
+    handler_add(WH_HUD_DRAW,WF_EVENTS,0,(void *)events_update_view);
+    handler_add(WH_SCORE,WF_EVENTS,0,(void *)events_score);
+    rail_page_add(&events_page);
     g_events_active = 1;
     log_s("dui: event log enabled (20 rows, 36 event types, configurable alarms)\n");
 }

@@ -26,11 +26,11 @@ static ui_input_fn rh_score_input = (ui_input_fn)0x010C5290, rh_flare_input = (u
                    rh_speed_input = (ui_input_fn)0x010D4F00;
 static u8 *g_rh_root, *g_rh_score, *g_rh_flare, *g_rh_speed, *g_rh_minimap, *g_rh_orders;
 static int g_rh_replacing, g_rh_visible, g_rh_open, g_rh_pressed, g_rh_hover, g_rh_custom_placing, g_rh_timer_view;
-static int g_rh_los_open;   /* the LoS tool was open on the last frame */
+static const rail_tool *g_rh_tool_open;   /* the tool that was open on the last frame */
 static u32 g_rh_tick, g_rh_drawn_events, g_rh_nodes;
 static int g_rh_clock_ran;
-static eq_queue g_rh_events;
-static u32 g_rh_event_press;
+static rail_lines g_rh_lines;     /* of the open page */
+static u32 g_rh_line_press;      /* the id of the line the button went down on */
 static rh_model g_rh_model;
 static rh_layout g_rh_layout;
 static rh_roster g_rh_roster;   /* who has left; per main container, i.e. per match */
@@ -110,8 +110,40 @@ static void rh_clock_read(rh_model *m)
     else rh_clock_note(RH_CLOCK_VALUE,(u32)r,(u32)timer_mode,*(u32 *)(r+8),0);   /* raw float bits: NaN/inf show as such */
 }
 
-/* The LoS tool is open, so the rail shows and serves its buttons. */
-static int rh_los_active(void) { return g_los_overlay && g_los_key_state && los_input_active(); }
+/* The tool whose buttons the rail shows and serves, or 0. */
+static const rail_tool *rh_tool(void)
+{
+    for (u32 i = 0; i < RAIL_PARTS && g_rail_tool[i]; i++) {
+        volatile int open = 0;
+        WG_GUARD(g_rail_tool[i]->feature) { open = g_rail_tool[i]->open(); }
+        if (open) return g_rail_tool[i];
+    }
+    return 0;
+}
+static u32 rh_tool_lit(const rail_tool *tool)
+{
+    volatile u32 lit = 0;
+    if (tool) WG_GUARD(tool->feature) { lit = tool->lit(); }
+    return lit;
+}
+
+static u32 rh_pages_on(void)
+{
+    u32 on = 0;
+    for (u32 i = 0; i < RAIL_PARTS && g_rail_page[i]; i++)
+        if (*g_rail_page[i]->on && !WG_FEATURE_OFF(g_rail_page[i]->feature)) on |= 1u<<i;
+    return on;
+}
+
+/* The open page's lines. A page that was switched off meanwhile is closed. */
+static void rh_page_read(void)
+{
+    g_rh_lines.count = 0;
+    if (g_rh_open < 2) return;
+    if (!(rh_pages_on() & 1u<<(g_rh_open-2))) { g_rh_open = 0; return; }
+    const rail_page *page = g_rail_page[g_rh_open-2];
+    WG_GUARD(page->feature) { page->lines(&g_rh_lines); }
+}
 
 /* The stock manager computes +A6 before creating/attaching its speed dropdown
  * (1206F9D..1206FC4, 120A3EA..120A412). Respect that capability AND the native
@@ -277,10 +309,11 @@ static int rh_collect(rh_model *m)
     rh_roster_update(&g_rh_roster,m,GetTickCount());
     m->open = g_rh_open;
     rh_clock_read(m);
-    m->events_enabled = g_events_active;
-    m->events = &g_rh_events;
-    m->los = rh_los_active();
-    m->controls = los_controls_state() & LOS_CONTROL_TOGGLES;
+    m->pages = g_rail_page;
+    m->pages_on = rh_pages_on();
+    m->lines = &g_rh_lines;
+    m->tool = rh_tool();
+    m->lit = rh_tool_lit(m->tool);
     if (rh_widget(g_rh_flare,RH_FLARE_VT,0xE5)) {
         m->markers = 1;
         int marker = *(int *)(g_rh_flare+0xDC);
@@ -352,9 +385,9 @@ static void THISCALL rh_score_children(void *w, void *ctx)
 
 static void rh_reset(void)
 {
-    g_rh_event_press = 0;
+    g_rh_line_press = 0;
     g_rh_visible = g_rh_replacing = g_rh_open = g_rh_pressed = g_rh_hover = g_rh_custom_placing = 0;
-    g_rh_los_open = 0;
+    g_rh_tool_open = 0;
     g_rh_clock_ran = 0;
     g_player_side = -1;
     for (int i = 0; i < 20; i++) team_name_put(i,"");   /* artillery tags: not the last match's players */
@@ -385,7 +418,7 @@ static void rh_draw_before(void *root, void *ctx)
                             : g_rh_score ? ((float *)(g_rh_score+0x14))[1] : 0;
     float bottom = g_rh_orders ? ((float *)(g_rh_orders+0x14))[1]-6*s : screen[3]-190*s;
     float rs = s * (g_panel_scale / 100.0f);   /* same [panel] scale multiplier as the selected-unit panel */
-    if (g_events_active) { events_update_view(); events_snapshot(&g_rh_events); }
+    rh_page_read();
     static rh_model preliminary;   /* over a page: not for the stack */
     g_rh_frame.previous = g_rh_layout;
     g_rh_frame.screen = screen; g_rh_frame.top = top; g_rh_frame.bottom = bottom; g_rh_frame.scale = rs;
@@ -398,12 +431,12 @@ static void rh_draw_after(void *ctx)
 {
     /* Native score Draw refreshed the data. No selected-unit panel is required. */
     int collected = rh_collect(&g_rh_model);
-    if (collected) events_score(g_rh_model.own,g_rh_model.score,g_rh_model.target);
+    if (collected) HANDLERS_CALL(WH_SCORE,score_fn,(g_rh_model.own,g_rh_model.score,g_rh_model.target));
     if (collected) {
-        /* Leave marker placement (and its focused editor) when entering the LoS tool. Only then: the marker hotkeys
+        /* Leave marker placement (and its focused editor) when entering a tool. Only then: the marker hotkeys
          * keep working while the tool stays open. */
-        int entered = g_rh_model.los && !g_rh_los_open;
-        g_rh_los_open = g_rh_model.los;
+        int entered = g_rh_model.tool && !g_rh_tool_open;
+        g_rh_tool_open = g_rh_model.tool;
         if (entered && g_rh_model.marker >= 0) { rh_flare_none(); rh_collect(&g_rh_model); }
     }
     /* A custom message is typed, Enter starts placing it, and the placement ends when it is put down (or
@@ -429,10 +462,11 @@ static void rh_draw_after(void *ctx)
     if (pd_submit(&d,"rail")) rh_draw(&d,&g_rh_layout,&g_rh_model,g_rh_hover);
     u8 *edit = rh_editor();
     if (edit) {
-        /* Left of MSG (FA while LoS is open), top-aligned with it. SetRect re-lays out the editor's children
-         * (frame, clipped text field, caret) from the new rectangle; moving their rectangles by hand left the text
-         * where the native layout had put it. Only when it moved, so the children aren't laid out every frame. */
-        const float *button = g_rh_layout.button[g_rh_layout.los ? RH_LOS0+3 : RH_MARK3];   /* the same place */
+        /* Left of MSG (a tool's fourth button while one is open), top-aligned with it. SetRect re-lays out the
+         * editor's children (frame, clipped text field, caret) from the new rectangle; moving their rectangles by hand
+         * left the text where the native layout had put it. Only when it moved, so the children aren't laid out every
+         * frame. */
+        const float *button = g_rh_layout.button[g_rh_layout.tool ? RH_TOOL3 : RH_MARK3];   /* the same place */
         const float *r = (const float *)(edit+0x14);
         float w = r[2]-r[0], h = r[3]-r[1];
         float to[4] = {snap(button[0]-4*d.s-w),snap(button[1]),0,0};
@@ -472,20 +506,17 @@ static void THISCALL rh_draw_main(void *root, void *ctx)
 
 static void rh_action(int action)
 {
-    if (action == RH_MESH) {
-        if (rh_los_active()) los_toggle_mesh();
+    if (action >= RH_TOOL0 && action <= RH_TOOL4) {
+        const rail_tool *tool = rh_tool();
+        if (tool) WG_GUARD(tool->feature) { tool->click(action-RH_TOOL0); }
         return;
     }
     if (action == RH_PLAYERS_TOGGLE) {
-        g_rh_open = rh_cycle(g_rh_open,g_events_active);
-        g_rh_event_press = 0; return;
+        g_rh_open = rh_cycle(g_rh_open,rh_pages_on());
+        g_rh_line_press = 0; return;
     }
     if (action == RH_TIMER) {
         if (g_rh_model.has_left && g_rh_model.has_spent) g_rh_timer_view = !g_rh_timer_view;
-        return;
-    }
-    if (action >= RH_LOS0 && action <= RH_LOS3) {
-        if (rh_los_active()) los_control_toggle(1u<<(action-RH_LOS0));
         return;
     }
     if (action == RH_FASTER || action == RH_SLOWER) {
@@ -519,16 +550,18 @@ static void rh_hud_input(void *root, void *input, u8 *event)
         u32 owner = *(u32 *)(event+0x34);
         int blocked = event[0x2C] || ((event[0x33] || owner) && owner != 2);
         float x = *(float *)(event+0x20), y = *(float *)(event+0x24);
-        int current_los = rh_los_active();
-        int hit = current_los == g_rh_layout.los ? rh_hit(&g_rh_layout,x,y) : 0;
+        int hit = rh_tool() == g_rh_layout.tool ? rh_hit(&g_rh_layout,x,y) : 0;
         int left = *(int *)(event+0x38);
-        int row = rh_event_hit(&g_rh_layout,x,y);
-        u32 revision = row >= 0 && (u32)row < g_rh_events.count ? g_rh_events.row[row].revision : 0;
-        if (blocked) g_rh_event_press = 0;
-        else if (left == 1) g_rh_event_press = revision;
+        int row = rh_line_hit(&g_rh_layout,x,y);
+        u32 id = row >= 0 && (u32)row < g_rh_lines.count ? g_rh_lines.line[row].id : 0;
+        if (blocked) g_rh_line_press = 0;
+        else if (left == 1) g_rh_line_press = id;
         else if (left == 2) {
-            if (revision && revision == g_rh_event_press) events_navigate(revision);
-            g_rh_event_press = 0;
+            if (id && id == g_rh_line_press) {
+                const rail_page *page = g_rail_page[g_rh_layout.open-2];
+                WG_GUARD(page->feature) { page->click(id); }
+            }
+            g_rh_line_press = 0;
         }
         int action = wd_click(&g_rh_pressed,hit,left,blocked);
         g_rh_hover = blocked ? 0 : hit;
@@ -543,7 +576,7 @@ static void rh_hud_input(void *root, void *input, u8 *event)
             event[0x33] = 1; *(u32 *)(event+0x34) = 0;
             return;
         }
-    } else { g_rh_pressed = g_rh_hover = 0; g_rh_event_press = 0; }
+    } else { g_rh_pressed = g_rh_hover = 0; g_rh_line_press = 0; }
 }
 
 /* The invisible old widgets must not retain their old mouse targets. The native

@@ -516,12 +516,12 @@ static void rail_editor_focus_checks(void)
     for (int scenario = 0; scenario < 7; scenario++) {
         *(u32 *)(flare+0xDC) = 3;
         *(u8 **)(editor+8) = flare+0x54;
-        editor[0x26] = 1; editor[0x27] = 0; placement[0xC] = 0; g_rh_model.los = 0;
+        editor[0x26] = 1; editor[0x27] = 0; placement[0xC] = 0; g_rh_model.tool = 0;
         *(u32 **)(editor+0xB4) = owner; owner[2] = (u32)(editor+0xB0); editor[0xBC] = 3;
         if (scenario == 1) editor[0x26] = 0;
         if (scenario == 2) editor[0x27] = 1;
         if (scenario == 3) *(u32 *)(editor+8) = 0;
-        if (scenario == 4) g_rh_model.los = 1;
+        if (scenario == 4) g_rh_model.tool = &los_tool;
         if (scenario == 5) placement[0xC] = 1;
         if (scenario == 6) *(u32 *)(flare+0xDC) = 0;
         rh_editor_unfocus();

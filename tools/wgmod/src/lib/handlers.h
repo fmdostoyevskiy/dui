@@ -8,6 +8,7 @@ enum {
     WH_HUD_DRAW,      /* hud_root.h: hud_draw_fn, before the in-game HUD draws itself */
     WH_HUD_INPUT,     /* hud_root.h: hud_input_fn, after the game's own widgets had the event */
     WH_HUD_GONE,      /* hud_root.h: hud_gone_fn, the match's HUD is gone, or another one has taken its place */
+    WH_SCORE,         /* match.h: score_fn, called by the rail */
     WH_WORLD_TICK,    /* battlefield.h: world_tick_fn, on the thread that owns the simulation's objects */
     WH_WORLD_DRAW,    /* battlefield.h: world_draw_fn, on the render thread */
     WH_LABEL_UNIT,    /* unit_labels.h: label_unit_fn and label_tick_fn, on the thread that owns the simulation's objects */

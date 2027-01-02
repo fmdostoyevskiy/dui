@@ -157,6 +157,7 @@ static int los_ground_height(float x, float y, float *height)
 #include "los_mesh_job.h"
 #include "los_check.h"
 #include "los_mesh_check.h"
+#include "los_rail.h"
 
 /* The selected-feedback observer's update: a stack or a mouse override samples the mouse, one unit follows the
  * feedback position. */
@@ -291,6 +292,7 @@ static void install_los(void)
     if (!install_los_battle()) { g_los_overlay = 0; return; }
     los_listen();
     handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);
+    rail_tool_add(&los_tool);
     handler_add(WH_HUD_GONE,WF_LOS,0,(void *)los_controls_end);   /* keeps the choice */
     if (g_los_overlay) {
         log_s("dui: LOS enabled; hold left Alt or double-tap it to latch (rail SLT/OPT/WPN/FA/MESH); cursor or selected unit\n");

@@ -146,7 +146,14 @@ static void backdrop(void)
 
 
 #include "modules/los/los_controls.h"
+static int g_los_overlay = 1, los_held = 1;
+static int (*g_los_key_state)(void) = (int (*)(void))1;
+static int los_input_active(void) { return los_held; }
+#include "modules/los/los_rail.h"
+#include "modules/events/event_page.h"
 #include "modules/rail/rail_layout.h"
+static const int page_on = 1;
+static const rail_page log_page = {WF_EVENTS, &page_on, "LOG", "EVENT LOG", "BATTLEFIELD LOG", "No events yet", 0, 0};
 #include "modules/minimap/minimap_layout.h"
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n",__LINE__,#c); fails++; } } while (0)
@@ -165,7 +172,7 @@ static void render_rail_h(rh_model *m, float scale, const char *name, int hover)
         CHECK(rh_hit(&l,(r[0]+r[2])/2,(r[1]+r[3])/2) == i);
     }
     CHECK(rh_hit(&l,W-7,25) == RH_NONE);
-    CHECK(l.button[m->los ? RH_MARK0 : RH_LOS0][2] == 0);
+    CHECK(l.button[m->tool ? RH_MARK0 : RH_TOOL0][2] == 0);
     if (!m->speeds) CHECK(l.button[RH_FASTER][2] == 0);
     if (m->open == 1 && m->count[0]+m->count[1] == 20)
         CHECK(l.players[3] >= l.players[1]+392*l.s);
@@ -443,14 +450,16 @@ int main(void)
     m.dim[0] = m.dim[1] = 0;
     render_rail_h(&m,1,"hover-speed",RH_FASTER);
     render_rail_h(&m,1,"hover-players",RH_PLAYERS_TOGGLE);
-    for (int id = RH_FASTER; id <= RH_TIMER; id++) CHECK(rh_tip(id) != 0);
-    CHECK(rh_tip(RH_NONE) == 0);
+    for (int id = RH_FASTER; id <= RH_TIMER; id++) CHECK(id >= RH_TOOL0 && id <= RH_TOOL4 ? !rh_tip(&m,id) : rh_tip(&m,id) != 0);
+    CHECK(rh_tip(&m,RH_NONE) == 0);
     m.open = 1; render_rail(&m,1,"roster-s100");
     render_rail(&m,1.5f,"roster-s150");
-    m.los = 1;
+    m.tool = &los_tool;
+    for (int id = RH_TOOL0; id <= RH_TOOL4; id++) CHECK(rh_tip(&m,id) != 0);
+    CHECK(los_tool_open()); los_held = 0; CHECK(!los_tool_open()); los_held = 1;
     los_toggle_weapons(); los_toggle_stealth(); los_toggle_front_armor();
-    m.controls = los_controls_state();
-    CHECK(m.controls == (LOS_CONTROL_STEALTH|LOS_CONTROL_ARMOR));
+    m.lit = los_tool_lit();
+    CHECK(los_controls_state() == (LOS_CONTROL_STEALTH|LOS_CONTROL_ARMOR) && m.lit == (1u|1u<<3));
     render_rail(&m,1,"los");
     los_toggle_optics(); CHECK(!(los_controls_state() & LOS_CONTROL_STEALTH));
     CHECK(los_controls_state() & LOS_CONTROL_OPTICS);
@@ -460,20 +469,23 @@ int main(void)
      * becoming a roster click when Alt is released before the mouse. */
     rh_layout mesh_layout, idle_layout;
     CHECK(rh_arrange(&mesh_layout,W-8,24,H-24,1,&m));
-    const float *mesh_button = mesh_layout.button[RH_MESH];
+    const float *mesh_button = mesh_layout.button[RH_TOOL4];
     float mesh_x = (mesh_button[0]+mesh_button[2])/2, mesh_y = (mesh_button[1]+mesh_button[3])/2;
-    CHECK(rh_hit(&mesh_layout,mesh_x,mesh_y) == RH_MESH);
-    int mesh_press = 0; wd_click(&mesh_press,RH_MESH,1,0);
-    m.los = 0; CHECK(rh_arrange(&idle_layout,W-8,24,H-24,1,&m));
+    CHECK(rh_hit(&mesh_layout,mesh_x,mesh_y) == RH_TOOL4);
+    int mesh_press = 0; wd_click(&mesh_press,RH_TOOL4,1,0);
+    m.tool = 0; CHECK(rh_arrange(&idle_layout,W-8,24,H-24,1,&m));
     CHECK(rh_hit(&idle_layout,mesh_x,mesh_y) == RH_PLAYERS_TOGGLE);
     CHECK(!wd_click(&mesh_press,RH_PLAYERS_TOGGLE,2,0));
-    m.los = 1; los_toggle_mesh(); m.controls = los_controls_state();
-    render_rail_h(&m,1,"los-mesh-hover",RH_MESH);
+    m.tool = &los_tool; los_tool_click(4); m.lit = los_tool_lit(); CHECK(m.lit & 1u<<4);
+    render_rail_h(&m,1,"los-mesh-hover",RH_TOOL4);
     m.speeds = 0; m.open = 1; render_rail(&m,1.5f,"multiplayer");
     render_rail(&m,2,"fit-gap");
 
-    m.los = 0; m.speeds = 6; m.open = 2; m.events_enabled = 1;
-    eq_queue events = {0}; m.events = &events;
+    m.tool = 0; m.speeds = 6; m.open = 2; rail_page_add(&log_page); rail_page_add(&log_page);
+    CHECK(g_rail_page[0] == &log_page && !g_rail_page[1]);
+    m.pages = g_rail_page; m.pages_on = 1;
+    static rail_lines lines; m.lines = &lines;
+    eq_queue events = {0}; eq_lines(&events,&lines);
     render_rail(&m,1,"event-log-empty");
     for (u32 i = 0; i < 20; i++) {
         float pos[3] = {100+(float)i,200,30};
@@ -482,11 +494,12 @@ int main(void)
         eq_push(&events,kind,text,kind == EQ_HALF || kind == EQ_QUARTER ? 0 : pos,1000+i*5000,0);
     }
     eq_push(&events,EQ_BEACON,events.row[0].text,events.row[0].position,96500,3000);
-    render_rail_h(&m,1,"event-log-s100",RH_EVENT0);
-    render_rail_h(&m,1.5f,"event-log-s150",RH_EVENT0);
+    eq_lines(&events,&lines);
+    render_rail_h(&m,1,"event-log-s100",RH_LINE0);
+    render_rail_h(&m,1.5f,"event-log-s150",RH_LINE0);
     /* Twenty long lines are more quads than the queue holds (about 39,000 already at 1.25x): nothing may be lost,
      * and the picture must not depend on where the queue filled up. */
-    eq_queue busy = {0}; m.events = &busy;
+    eq_queue busy = {0};
     for (u32 i = 0; i < 20; i++) {
         float pos[3] = {100+(float)i,200,30};
         char text[EQ_TEXT];
@@ -494,28 +507,30 @@ int main(void)
         eq_push(&busy,EQ_SUPPRESSED,text,pos,1000+i*5000,0);
         busy.row[0].count = 12;
     }
+    eq_lines(&busy,&lines);
     render_rail_h(&m,2,"event-log-spill",RH_NONE);
     CHECK(g_spilled > 0);
-    m.events = &events;
+    eq_lines(&events,&lines);
     rh_layout log_layout;
     CHECK(rh_arrange(&log_layout,W-8,24,H-24,1,&m));
-    CHECK(log_layout.event_count == 20 && log_layout.players[3] <= log_layout.rect[3]);
+    CHECK(log_layout.line_count == 20 && log_layout.players[3] <= log_layout.rect[3]);
     for (u32 i = 0; i < events.count; i++) {
         float x = log_layout.players[0]+50, y = log_layout.players[1]+(30+17*i+8)*log_layout.s;
-        CHECK(rh_event_hit(&log_layout,x,y) == (events.row[i].located ? (int)i : -1));
-        CHECK(rh_hit(&log_layout,x,y) == (events.row[i].located ? RH_EVENT0+(int)i : RH_NONE));
+        CHECK(rh_line_hit(&log_layout,x,y) == (events.row[i].located ? (int)i : -1));
+        CHECK(rh_hit(&log_layout,x,y) == (events.row[i].located ? RH_LINE0+(int)i : RH_NONE));
     }
-    CHECK(rh_event_hit(&log_layout,log_layout.players[0]+5,log_layout.players[1]+5) == -1);
+    CHECK(rh_line_hit(&log_layout,log_layout.players[0]+5,log_layout.players[1]+5) == -1);
     m.open = 0;
     CHECK(rh_cycle(0,1) == 1 && rh_cycle(1,1) == 2 && rh_cycle(2,1) == 0);
+    CHECK(rh_cycle(1,0xA) == 3 && rh_cycle(3,0xA) == 5 && rh_cycle(5,0xA) == 0);   /* past pages that are off */
     test_clock();
     test_wide_text();
     {
         /* A new event row moves no control: the press under way survives it. A tool opening does not. */
         rh_layout a = log_layout, b = log_layout;
-        b.event_count++; b.navigable = 0; b.players[3] += 17;
+        b.line_count++; b.clickable = 0; b.players[3] += 17;
         CHECK(rh_same_controls(&a,&b));
-        b.los = !b.los; CHECK(!rh_same_controls(&a,&b));
+        b.tool = &los_tool; CHECK(!rh_same_controls(&a,&b));
     }
     CHECK(rh_cycle(0,0) == 1 && rh_cycle(1,0) == 0);
     rh_layout l;
@@ -524,16 +539,16 @@ int main(void)
     CHECK(!rh_arrange(&l,1280,200,250,1,&m));
     CHECK(!rh_arrange(&l,1280,200,100,1,&m));
     int pressed = 0;
-    CHECK(!wd_click(&pressed,RH_LOS0,2,0)); /* release without press */
-    CHECK(!wd_click(&pressed,RH_LOS0,1,0));
-    CHECK(!wd_click(&pressed,RH_LOS0,0,0)); /* hovering does not repeat */
-    CHECK(wd_click(&pressed,RH_LOS0,2,0) == RH_LOS0);
-    CHECK(!wd_click(&pressed,RH_LOS0,2,0));
+    CHECK(!wd_click(&pressed,RH_TOOL0,2,0)); /* release without press */
+    CHECK(!wd_click(&pressed,RH_TOOL0,1,0));
+    CHECK(!wd_click(&pressed,RH_TOOL0,0,0)); /* hovering does not repeat */
+    CHECK(wd_click(&pressed,RH_TOOL0,2,0) == RH_TOOL0);
+    CHECK(!wd_click(&pressed,RH_TOOL0,2,0));
     wd_click(&pressed,RH_MARK0,1,0);
     CHECK(!wd_click(&pressed,RH_MARK1,2,0)); /* release elsewhere */
-    wd_click(&pressed,RH_LOS1,1,0);
-    wd_click(&pressed,RH_LOS1,0,1); /* modal/consumed event cancels */
-    CHECK(!wd_click(&pressed,RH_LOS1,2,0));
+    wd_click(&pressed,RH_TOOL1,1,0);
+    wd_click(&pressed,RH_TOOL1,0,1); /* modal/consumed event cancels */
+    CHECK(!wd_click(&pressed,RH_TOOL1,2,0));
     printf("rail regression: %s\n",fails ? "FAILED" : "passed");
     return fails ? 1 : 0;
 }

@@ -3,13 +3,13 @@
 #ifndef WGMOD_RAIL_LAYOUT_H
 #define WGMOD_RAIL_LAYOUT_H
 
-#include "modules/events/event_queue.h"
+#include "lib/rail_parts.h"
 #define RH_PLAYERS 20
 #define RH_PING_HIGH 250              /* ms; from here the roster's ping turns red */
 #define RH_PING_HIGH_INK GP_BLOCK_18  /* dull red #8C5151: close to the muted ping, just warmer */
 #define RH_GONE_INK GP_TEXT_21        /* grey #878787, the panel's "off" text (PX_DIM) */
 enum { RH_NONE, RH_FASTER, RH_SLOWER, RH_MARK0, RH_MARK1, RH_MARK2, RH_MARK3,
-       RH_LOS0, RH_LOS1, RH_LOS2, RH_LOS3, RH_PLAYERS_TOGGLE, RH_MESH, RH_TIMER, RH_EVENT0 };
+       RH_TOOL0, RH_TOOL1, RH_TOOL2, RH_TOOL3, RH_TOOL4, RH_PLAYERS_TOGGLE, RH_TIMER, RH_LINE0 };
 /* state: the player's TTeam+0x13C (RH_TEAM_*), or -1 when the rail could not link the row to its team. */
 #define RH_NAME 100   /* bytes: 32 characters of three */
 typedef struct { char name[RH_NAME]; int score, ping, state, gone; } rh_player;
@@ -18,19 +18,23 @@ typedef struct {
     char gain[2][24];
     int dim[2];   /* the side is not winning (drawing, losing or too early to say): its total and bar are greyed */
     rh_player player[2][RH_PLAYERS];
-    int speed, speeds, markers, marker, los, open;
+    int speed, speeds, markers, marker;
+    int open;     /* beside the rail: 0 nothing, 1 the roster, 2.. a page */
     /* Game clock, whole seconds. Hidden unless the match has a clock; clickable when both readings exist. */
     int has_left, has_spent, timer_left, timer_spent, timer_view;   /* timer_view: 0 = time left, 1 = elapsed */
-    u32 controls;
-    int events_enabled;
+    const rail_tool *tool;     /* the open one, or 0 */
+    u32 lit;                   /* its buttons that are on */
+    const rail_page *const *pages;
+    u32 pages_on;              /* bit per page that the players button offers */
     int own;   /* the local player's side (0 or 1), or -1 */
-    const eq_queue *events;
+    const rail_lines *lines;     /* the open page's */
 } rh_model;
 typedef struct {
     float rect[4], players[4], timer[4], button[RH_TIMER + 1][4];
     float s, head;   /* head: height of the clock block above the speed arrows (0 without a clock) */
-    int los, open;
-    u32 event_count, navigable;
+    const rail_tool *tool;
+    int open;
+    u32 line_count, clickable;
 } rh_layout;
 
 /* Who has left the match. The game's own record is the player's TTeam state (rail.h reads it): the scripted
@@ -145,9 +149,13 @@ static void rh_clock_text(sbuf *b, int seconds)
     sb_clock(b,(u32)seconds);
 }
 
-/* What the players button opens: 0 nothing, 1 the roster, 2 the event log. */
-static int rh_cycle(int current, int events_enabled)
-{ return current == 0 ? 1 : current == 1 && events_enabled ? 2 : 0; }
+/* What the players button opens next: the roster, then page after page (rh_model.open). */
+static int rh_cycle(int current, u32 pages_on)
+{
+    if (!current) return 1;
+    for (int i = current-1; i < RAIL_PARTS; i++) if (pages_on & 1u<<i) return 2+i;
+    return 0;
+}
 
 /* The rail always ends at right. The roster opens towards the battlefield (left).
  * Shrink uniformly when the minimap/orders leave less than the mockup's 400px. */
@@ -160,7 +168,7 @@ static int rh_arrange(rh_layout *l, float right, float top, float bottom, float 
     if (scale <= 0 || bottom <= top) return 0;
     if (height * scale > bottom - top) scale = (bottom - top) / height;
     if (scale < 0.5f) return 0;
-    l->s = scale; l->los = m->los; l->open = m->open;
+    l->s = scale; l->tool = m->tool; l->open = m->open;
     float x = right - 44 * scale, y = top, s = scale;
     l->rect[0] = x; l->rect[1] = y; l->rect[2] = right; l->rect[3] = top + height * s;
     if (clock) {
@@ -178,46 +186,46 @@ static int rh_arrange(rh_layout *l, float right, float top, float bottom, float 
     }
     y += 194*s;
     for (int i = 0; i < 4; i++) {
-        int id = (m->los ? RH_LOS0 : RH_MARK0) + i;
-        if (!m->los && !m->markers) continue;
+        int id = (m->tool ? RH_TOOL0 : RH_MARK0) + i;
+        if (!m->tool && !m->markers) continue;
         float a[4] = {x+5*s,y+i*27*s,right-5*s,y+(i*27+24)*s};
         memcpy(l->button[id], a, sizeof a);
     }
     float a[4] = {x+5*s,y+117*s,right-5*s,y+141*s};
-    memcpy(l->button[m->los ? RH_MESH : RH_PLAYERS_TOGGLE], a, sizeof a);
+    memcpy(l->button[m->tool ? RH_TOOL4 : RH_PLAYERS_TOGGLE], a, sizeof a);
     l->players[0] = x-215*s; l->players[1] = top;
     l->players[2] = x+s; l->players[3] = top+(52+17*(m->count[0]+m->count[1]))*s;
     if (l->players[3] > l->rect[3]) l->players[3] = l->rect[3];
-    if (m->open == 2) {
+    if (m->open >= 2) {
         l->players[0] = x-360*s;
-        l->event_count = m->events ? m->events->count : 0;
-        if (l->event_count > EQ_CAPACITY) l->event_count = EQ_CAPACITY;
-        l->players[3] = top+(36+17*(l->event_count ? l->event_count : 1))*s;
-        for (u32 i = 0; i < l->event_count; i++)
-            if (m->events->row[i].located) l->navigable |= 1u<<i;
+        l->line_count = m->lines ? m->lines->count : 0;
+        if (l->line_count > RAIL_LINES) l->line_count = RAIL_LINES;
+        l->players[3] = top+(36+17*(l->line_count ? l->line_count : 1))*s;
+        for (u32 i = 0; i < l->line_count; i++)
+            if (m->lines->line[i].clickable) l->clickable |= 1u<<i;
     }
     return 1;
 }
 
-static int rh_event_hit(const rh_layout *l, float x, float y)
+static int rh_line_hit(const rh_layout *l, float x, float y)
 {
-    if (l->open != 2 || !wd_in(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
+    if (l->open < 2 || !wd_in(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
     int row = (int)((y-l->players[1]-30*l->s)/(17*l->s));
-    return row >= 0 && (u32)row < l->event_count && (l->navigable & (1u<<row)) ? row : -1;
+    return row >= 0 && (u32)row < l->line_count && (l->clickable & (1u<<row)) ? row : -1;
 }
 
 static int rh_hit(const rh_layout *l, float x, float y)
 {
     for (int i = 1; i <= RH_TIMER; i++)
         if (wd_in(l->button[i],x,y)) return i;
-    int row = rh_event_hit(l,x,y);
-    return row >= 0 ? RH_EVENT0+row : RH_NONE;
+    int row = rh_line_hit(l,x,y);
+    return row >= 0 ? RH_LINE0+row : RH_NONE;
 }
 
-/* Whether a press in one layout still means the same control in the other. The event list may have grown meanwhile. */
+/* Whether a press in one layout still means the same control in the other. The open page may have grown meanwhile. */
 static int rh_same_controls(const rh_layout *a, const rh_layout *b)
 {
-    return a->los == b->los && a->open == b->open && !memcmp(a->rect,b->rect,sizeof a->rect) &&
+    return a->tool == b->tool && a->open == b->open && !memcmp(a->rect,b->rect,sizeof a->rect) &&
         !memcmp(a->button,b->button,sizeof a->button);
 }
 
@@ -242,12 +250,13 @@ static void rh_button(pdraw *d, float x0, float y0, float x1, float y1, float t,
 static void rh_hover(pdraw *d, const float *r, float t)
 { wd_hover(d,snap(r[0]),snap(r[1]),snap(r[2]),snap(r[3]),snap(t)); }
 
-static const char *rh_tip(int id)
+static const char *rh_tip(const rh_model *m, int id)
 {
-    static const char *const tip[] = {"FASTER","SLOWER","ATTACK","DEFEND","HELP","CUSTOM MESSAGE",
-                                      "STEALTH / EXPOSURE","OPTICS / SPOTTING","WEAPON RANGES","FRONT ARMOR",
-                                      "PLAYERS","LINE OF SIGHT MESH","TIME"};
-    return id >= RH_FASTER && id <= RH_TIMER ? tip[id-RH_FASTER] : 0;
+    static const char *const tip[] = {"FASTER","SLOWER","ATTACK","DEFEND","HELP","CUSTOM MESSAGE"};
+    if (id >= RH_TOOL0 && id <= RH_TOOL4) return m->tool ? m->tool->tip[id-RH_TOOL0] : 0;
+    if (id == RH_PLAYERS_TOGGLE) return "PLAYERS";
+    if (id == RH_TIMER) return rh_clock_shows_spent(m) ? "TIME ELAPSED" : "TIME REMAINING";
+    return id >= RH_FASTER && id <= RH_MARK3 ? tip[id-RH_FASTER] : 0;
 }
 
 /* Small bitmap symbols stay crisp at HUD scales, independent of font coverage. */
@@ -326,30 +335,29 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
     rh_num(d,x+s,bar+147*s,42*s,9,b.b,WD_MUTE,1);
     y = ty+(m->speeds ? 250 : 194)*s;
     rh_rect(d,x+7*s,y-8*s,right-7*s,y-7*s,WD_LINE);
-    static const char *const los[] = {"SLT","OPT","WPN","FA"};
     for (int i = 0; i < 4; i++) {
-        int id = (m->los ? RH_LOS0 : RH_MARK0)+i;
+        int id = (m->tool ? RH_TOOL0 : RH_MARK0)+i;
         const float *r = l->button[id];
         if (r[2] <= r[0]) continue;
-        int on = m->los ? (m->controls & (1u<<i)) != 0 : m->marker == i;
-        /* Idle markers are available actions; only LoS toggles use the grey off state. */
-        rh_button(d,r[0],r[1],r[2],r[3],s,m->los && !on);
-        if (m->los) rh_text(d,r[0],r[1]+16*s,r[2]-r[0],10,los[i],on ? WD_TEXT : WD_OFF_T,1);
+        int on = m->tool ? (m->lit & (1u<<i)) != 0 : m->marker == i;
+        /* Idle markers are available actions; only a tool's toggles use the grey off state. */
+        rh_button(d,r[0],r[1],r[2],r[3],s,m->tool && !on);
+        if (m->tool) rh_text(d,r[0],r[1]+16*s,r[2]-r[0],10,m->tool->label[i],on ? WD_TEXT : WD_OFF_T,1);
         else rh_icon(d,r,i,WD_TEXT);
-        if (hover == id || (!m->los && on)) rh_hover(d,r,s);
+        if (hover == id || (!m->tool && on)) rh_hover(d,r,s);
     }
-    const float *r = l->button[m->los ? RH_MESH : RH_PLAYERS_TOGGLE];
+    const float *r = l->button[m->tool ? RH_TOOL4 : RH_PLAYERS_TOGGLE];
     rh_rect(d,x+7*s,r[1]-6*s,right-7*s,r[1]-5*s,WD_LINE);
-    int mesh_on = (m->controls & LOS_CONTROL_MESH) != 0;
-    rh_button(d,r[0],r[1],r[2],r[3],s,m->los && !mesh_on);
+    int off = m->tool && !(m->lit & 1u<<4);
+    rh_button(d,r[0],r[1],r[2],r[3],s,off);
     sb_clear(&b);
-    if (m->los) sb_s(&b,"MESH");
+    if (m->tool) sb_s(&b,m->tool->label[4]);
     else {
         sb_s(&b,m->open ? "> " : "< ");
-        if (m->open == 2) sb_s(&b,"LOG"); else sb_i(&b,m->count[0]+m->count[1]);
+        if (m->open >= 2) sb_s(&b,m->pages[m->open-2]->button); else sb_i(&b,m->count[0]+m->count[1]);
     }
-    rh_num(d,r[0],r[1]+16*s,r[2]-r[0],10,b.b,m->los && !mesh_on ? WD_OFF_T : WD_TEXT,1);
-    if (hover == (m->los ? RH_MESH : RH_PLAYERS_TOGGLE) || (!m->los && m->open)) rh_hover(d,r,s);
+    rh_num(d,r[0],r[1]+16*s,r[2]-r[0],10,b.b,off ? WD_OFF_T : WD_TEXT,1);
+    if (hover == (m->tool ? RH_TOOL4 : RH_PLAYERS_TOGGLE) || (!m->tool && m->open)) rh_hover(d,r,s);
     if (m->open == 1) {
         float px = l->players[0], pr = l->players[2], py = top+6*s;
         rh_rect(d,px,top,pr,l->players[3],WD_BG);
@@ -377,27 +385,25 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
             py += 4*s;
         }
     }
-    if (m->open == 2) {
+    if (m->open >= 2) {
+        const rail_page *page = m->pages[m->open-2];
         float px = l->players[0], pr = l->players[2], py = top+30*s;
         /* Chat-like translucent dark window, compact timestamped lines, thin frame. */
         rh_rect(d,px,top,pr,l->players[3],GP_BLOCK_10);
         rh_frame(d,px,top,pr,l->players[3],s,WD_EDGE);
-        rh_text(d,px+10*s,top+17*s,170*s,11,"BATTLEFIELD LOG",WD_TEXT,0);
+        rh_text(d,px+10*s,top+17*s,170*s,11,page->title,WD_TEXT,0);
         sb_clear(&b);
-        sb_i(&b,(int)l->event_count); sb_s(&b," / 20");
+        sb_i(&b,(int)l->line_count); sb_s(&b," / "); sb_i(&b,RAIL_LINES);
         rh_num(d,pr-70*s,top+17*s,60*s,9,b.b,WD_MUTE,2);
         rh_rect(d,px+6*s,top+24*s,pr-6*s,top+25*s,WD_LINE);
-        if (!l->event_count) rh_text(d,px+10*s,py+12*s,320*s,10,"No events yet",WD_MUTE,0);
-        for (u32 i = 0; i < l->event_count; i++,py+=17*s) {
-            const eq_event *e = &m->events->row[i];
-            if (hover == RH_EVENT0+(int)i) rh_rect(d,px+s,py,pr-s,py+17*s,WD_HEAD);
+        if (!l->line_count) rh_text(d,px+10*s,py+12*s,320*s,10,page->empty,WD_MUTE,0);
+        for (u32 i = 0; i < l->line_count; i++,py+=17*s) {
+            const rail_line *e = &m->lines->line[i];
+            if (hover == RH_LINE0+(int)i) rh_rect(d,px+s,py,pr-s,py+17*s,WD_HEAD);
             sb_clear(&b); sb_clock(&b,e->time_ms/1000);
             rh_num(d,px+7*s,py+12*s,36*s,9,b.b,WD_MUTE,0);
-            rh_text(d,px+44*s,py+12*s,8*s,10,e->located ? ">" : "",WD_MUTE,0);
-            u32 color = e->kind == EQ_DESTROYED || e->kind == EQ_FOB_LOST || e->kind == EQ_SUPPLY_LOST ||
-                        e->kind == EQ_BOAT_LOST || e->kind == EQ_TEAM_WINNING_LOST ||
-                        e->kind == EQ_ENEMY_WINNING || e->kind == EQ_MATCH_LOST ? WD_BAD : WD_TEXT;
-            rh_text(d,px+56*s,py+12*s,(e->count > 1 ? 255 : 295)*s,10,e->text,color,0);
+            rh_text(d,px+44*s,py+12*s,8*s,10,e->clickable ? ">" : "",WD_MUTE,0);
+            rh_text(d,px+56*s,py+12*s,(e->count > 1 ? 255 : 295)*s,10,e->text,e->bad ? WD_BAD : WD_TEXT,0);
             if (e->count > 1) {
                 sb_clear(&b); sb_s(&b,"x"); sb_i(&b,e->count > 9999 ? 9999 : (int)e->count);
                 if (e->count > 9999) sb_s(&b,"+");
@@ -406,15 +412,15 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         }
     }
     int speed_off = (hover == RH_FASTER && m->speed >= m->speeds-1) || (hover == RH_SLOWER && m->speed <= 0);
-    if (rh_tip(hover) && !speed_off && !(hover == RH_PLAYERS_TOGGLE && m->open)) {
+    if (rh_tip(m,hover) && !speed_off && !(hover == RH_PLAYERS_TOGGLE && m->open)) {
         const float *h = l->button[hover];
         float w = 140*s, tx = (m->open ? l->players[0] : x)-w-4*s;
         rh_rect(d,tx,h[1],tx+w,h[1]+24*s,WD_BG);
         rh_frame(d,tx,h[1],tx+w,h[1]+24*s,s,WD_EDGE);
-        const char *tip = hover != RH_PLAYERS_TOGGLE ? rh_tip(hover) :
-            m->events_enabled ? "PLAYERS / EVENT LOG" : rh_tip(hover);
-        if (hover == RH_TIMER) tip = rh_clock_shows_spent(m) ? "TIME ELAPSED" : "TIME REMAINING";
-        rh_text(d,tx+4*s,h[1]+16*s,w-8*s,10,tip,WD_TEXT,1);
+        sb_clear(&b); sb_s(&b,rh_tip(m,hover));
+        if (hover == RH_PLAYERS_TOGGLE) for (int i = 0; i < RAIL_PARTS; i++)
+            if (m->pages_on & 1u<<i) { sb_s(&b," / "); sb_s(&b,m->pages[i]->tip); }
+        rh_text(d,tx+4*s,h[1]+16*s,w-8*s,10,b.b,WD_TEXT,1);
     }
 }
 

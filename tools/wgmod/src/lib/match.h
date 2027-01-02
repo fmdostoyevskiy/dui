@@ -23,4 +23,8 @@ static float match_win_margin(void)
     return margin > 0 && margin < 100 ? margin : 0;
 }
 
+/* The two sides' scores and the score limits each time the rail has read them (WH_SCORE); own: the local player's side, 0
+ * or 1, or -1. */
+typedef void (*score_fn)(int own, const int *score, const int *target);
+
 #endif
