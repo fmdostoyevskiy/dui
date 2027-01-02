@@ -21,7 +21,7 @@ static int los_garrison_prepare(los_garrison *out, u32 id)
      * entries: XYZ, flags, gfxID. B3A2ED adds the link descriptor's +18 offset. */
     u32 points[4] = {0,0,0,0};
     g_los_district_points(out->district,points,0,0);
-    int valid = points[3] && points[3] <= LOS_GARRISON_MAX_POINTS && heap_ptr((void *)points[2]);
+    int valid = points[3] && points[3] <= LOS_GARRISON_MAX_POINTS && mapped_ptr((void *)points[2],points[3]*20);
     if (valid) {
         const float *data = (const float *)points[2];
         out->count = points[3];

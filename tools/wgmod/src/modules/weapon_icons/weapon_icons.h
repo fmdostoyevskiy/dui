@@ -61,20 +61,21 @@ static int pairs_overlap(const u32 *a, u32 na, const pair_vec *v)
 static void predict_weapon_icons(const pair_vec *v, int off, u32 unit)
 {
     u8 *p = g_panel;
-    if (!heap_ptr(p) || *(u32 *)p != PANEL_VTABLE || !v || !heap_ptr(v->data) || v->count > 256) return;
+    if (!mapped_ptr(p, PANEL_WCOUNT + 4) || *(u32 *)p != PANEL_VTABLE) return;
+    if (!v || v->count > 256 || !mapped_ptr(v->data, v->count * 8)) return;
     u8 **list = *(u8 ***)(p + PANEL_WLIST);
     u32 n = *(u32 *)(p + PANEL_WCOUNT);
-    if (!heap_ptr(list) || n > 64) return;
+    if (n > 64 || !mapped_ptr(list, n * 4)) return;
 
     for (u32 i = 0; i < n; i++) {
         u8 *w = list[i];
-        if (!heap_ptr(w) || !w[W_READY] || !w[W_TOGGLEABLE] || w[W_OTHER_ACTION]) continue;
+        if (!mapped_ptr(w, W_PENDING + 4) || !w[W_READY] || !w[W_TOGGLEABLE] || w[W_OTHER_ACTION]) continue;
         if (*(u32 *)(w + W_UNIT) != unit) continue;
         u32 *pairs = *(u32 **)(w + W_PAIRS);
         u32 np = *(u32 *)(w + W_NPAIRS);
-        if (!np || np > 64 || !heap_ptr(pairs) || !pairs_overlap(pairs, np, v)) continue;
+        if (!np || np > 64 || !mapped_ptr(pairs, np * 8) || !pairs_overlap(pairs, np, v)) continue;
         u8 *b = *(u8 **)(w + W_BUTTON);
-        if (!heap_ptr(b)) continue;
+        if (!mapped_ptr(b, B_ON + 1)) continue;
         int on = !off;
         if (b[B_ON] == on) continue;            /* already showing it: a click couldn't happen here either */
         ButtonSetOn(b, on);

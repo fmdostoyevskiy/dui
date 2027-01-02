@@ -34,6 +34,7 @@ static void host_fill(void *drawer, void *ctx, const float *r, const u8 *c, int 
 #define FillRect host_fill
 static float snap(float v) { return (float)(int)(v + 0.5f); }
 static int heap_ptr(const void *p) { return p != 0; }
+static int mapped_ptr(const void *p, u32 n) { (void)n; return heap_ptr(p); }
 #define IMAGE_LO 0x00400000u
 #define IMAGE_HI 0x02268000u
 static void log_s(const char *s) { fputs(s, stdout); }

@@ -60,11 +60,11 @@ static void *unit_map(void)
 {
     u8 *h = *(u8 **)SEL_HANDLER;
     void **holder = h ? *(void ***)(h + HANDLER_HOLDER) : 0;
-    if (!heap_ptr(holder)) return 0;
+    if (!mapped_ptr(holder, 4)) return 0;
     u8 *logic = ((fn_ptr)(*(void ***)holder)[1])(holder);
-    if (!heap_ptr(logic)) return 0;
+    if (!mapped_ptr(logic, LOGIC_MAP + 4)) return 0;
     void *map = *(void **)(logic + LOGIC_MAP);
-    return heap_ptr(map) ? map : 0;   /* a pointer into the image means the chain is wrong: stay off */
+    return mapped_ptr(map, 4) ? map : 0;   /* a pointer into the image means the chain is wrong: stay off */
 }
 
 #endif

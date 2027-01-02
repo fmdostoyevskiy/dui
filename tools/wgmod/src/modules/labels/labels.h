@@ -343,15 +343,16 @@ static float lr_stun_duration(u8 *m)   /* as 0xCA0637 / 0xCA070F */
 {
     float dur = *(float *)LR_STUN_DEFAULT;
     u8 *g = *(u8 **)LR_GAMEPLAY, *e = *(u8 **)(m + 0x244);
-    if (!obj_ptr(g) || !obj_ptr(e)) return dur;
+    if (!readable(g, 0x30) || !readable(e, 0x18)) return dur;
     int v = *(int *)(e + 0x10) - *(int *)(e + 0x14), hi = *(int *)(g + 0x1C), lo = *(int *)(g + 0x20);
     if (v > hi) v = hi; else if (v < lo) v = lo;
     u8 **tab = *(u8 ***)(g + 0x2C);
-    if (!obj_ptr(tab)) return dur;
-    u8 *p = tab[*(int *)(g + 0x18) + v];
+    int at = *(int *)(g + 0x18) + v;
+    if (at < 0 || at > 255 || !readable(tab, 4) || !readable(tab + at, 4)) return dur;
+    u8 *p = tab[at];
     void *unit = ((fn_ptr)0x00C52DE0)(m);
     int kind = unit ? ((lr_fn_int)0x00A72D10)(unit) : 0;
-    if (!obj_ptr(p)) return dur;
+    if (!readable(p, 0x4C)) return dur;
     if (kind == 1) dur = (float)*(int *)(p + 0x48);
     else if (kind == 3 || kind == 4) dur = (float)*(int *)(p + 0x34);
     return dur;
@@ -399,7 +400,7 @@ static lr_fn_unit orig_dmg_unit;
 static void lr_dmg_unit_note(void *units, void *id, void *rec)
 {
     u8 *m = ul_unit_module(units, id);
-    if (!m || !m[LR_DMG_STUNNED]) return;
+    if (!mapped_ptr(m, 0x248) || !m[LR_DMG_STUNNED]) return;
     float start = *(float *)(m + LR_DMG_STUN_T0), dur = lr_stun_duration(m), left = dur - (g_lr_last_now - start);
     if (g_lr_acc.rec != rec || g_lr_acc.now != g_lr_last_now || left > g_lr_acc.left) {
         g_lr_acc.rec = rec; g_lr_acc.now = g_lr_last_now; g_lr_acc.start = start; g_lr_acc.dur = dur; g_lr_acc.left = left;
@@ -499,10 +500,10 @@ static void lr_crit_build_note(void *mod, const u32 *out)
     u8 *m = mod, *v = *(u8 **)(m + 0x7C);
     u32 n = *(u32 *)(m + 0x80), no = out ? out[0] & 0x7FFFFFF : 0;
     const u32 *oe = no ? (const u32 *)out[1] : 0;
-    if (!n || n > 64 || !heap_ptr(v) || !no || no > 64 || !heap_ptr(oe)) return;
+    if (!n || n > 64 || !mapped_ptr(v, n * 8) || !no || no > 64 || !mapped_ptr(oe, no * 16)) return;
     for (u32 i = 0; i < n; i++) {
         u8 *e = *(u8 **)(v + 8 * i + 4);   /* {expiry, effect} */
-        if (!heap_ptr(e)) continue;
+        if (!mapped_ptr(e, 0x30)) continue;
         u32 key = *(u32 *)(e + 0x20), vt = *(u32 *)e, kind = 0, o = 0;
         while (o < no && oe[4 * o] != key) o++;
         if (o == no) continue;   /* unnamed: not on the list */

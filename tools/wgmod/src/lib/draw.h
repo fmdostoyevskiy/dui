@@ -123,7 +123,7 @@ static int pb_flush(pdraw *d)
     u32 n = 0;
     float u[4] = {1e30f, 1e30f, -1e30f, -1e30f};
     const float *clip = *(const float **)((u8 *)d->ctx + CTX_CLIP);
-    if (!heap_ptr(clip)) clip = 0;
+    if (!mapped_ptr(clip, 16)) clip = 0;
     for (u32 k = 0; k < g_pb_n; k++) {
         pb_quad q = g_pb[k];
         float xl = q.x0 + (q.t0 < 0 ? q.t0 : 0), xr = q.x1 + (q.t1 > 0 ? q.t1 : 0);

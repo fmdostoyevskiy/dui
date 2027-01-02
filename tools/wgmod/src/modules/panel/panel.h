@@ -107,7 +107,7 @@ static void pd_draw_frame(void *panel, void *ctx)
 
     const float *rect = (const float *)(p + P_RECT);
     const float *clip = *(const float **)((u8 *)ctx + CTX_CLIP);
-    pd_log_geometry(rect, s, heap_ptr(clip) ? clip : 0);
+    pd_log_geometry(rect, s, mapped_ptr(clip, 16) ? clip : 0);
 
     long long t0, t1;
     QueryPerformanceCounter(&t0);
