@@ -9,7 +9,7 @@ from pe import PE, EXE
 from sources import text
 
 pe = PE(EXE)
-source = text('los.h')
+source = text('los.h', 'battlefield.h', 'hud_root.h', 'camera_follow.h', 'keys.h')
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) > 50
 for address, length, expected in guards:

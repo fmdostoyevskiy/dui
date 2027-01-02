@@ -1452,14 +1452,14 @@ static void check_detection_modes(void)
      * (before the window exists, at shutdown) reads as released. */
     static u8 adapter[0x200];
     u8 *const adapter_slot = adapter, *const no_adapter = 0;
-    u8 *const *game_adapter = g_los_input_adapter;
-    g_los_input_adapter = &adapter_slot;
-    CHECK(!los_game_key_state(0xA4));
-    adapter[0x18+1+0xA5] = 1; CHECK(!los_game_key_state(0xA4) && los_game_key_state(0xA5));
-    adapter[0x18+1+0xA4] = 1; CHECK(los_game_key_state(0xA4) == (short)0x8000);
-    CHECK(!los_game_key_state(0) && !los_game_key_state(256) && !los_game_key_state(-1));
-    g_los_input_adapter = &no_adapter; CHECK(!los_game_key_state(0xA4));
-    g_los_input_adapter = game_adapter;
+    u8 *const *game_adapter = g_input_adapter;
+    g_input_adapter = &adapter_slot;
+    CHECK(!game_key_state(0xA4));
+    adapter[0x18+1+0xA5] = 1; CHECK(!game_key_state(0xA4) && game_key_state(0xA5));
+    adapter[0x18+1+0xA4] = 1; CHECK(game_key_state(0xA4) == (short)0x8000);
+    CHECK(!game_key_state(0) && !game_key_state(256) && !game_key_state(-1));
+    g_input_adapter = &no_adapter; CHECK(!game_key_state(0xA4));
+    g_input_adapter = game_adapter;
     alt = 1;
     endpoint_oracle = 0; run_count = 0; optics_range = 260000;
     distance_multiplier = .35f; g_los_overlay_cells = 16;

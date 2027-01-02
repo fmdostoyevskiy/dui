@@ -509,6 +509,7 @@ one folder:
 | `util.h` / `text.h` | Small helpers with no game or Windows calls; the bounded text builder for log lines and captions |
 | `record_table.h` | Values the sim thread copies out for the UI, found by object or by bridge buffer |
 | `pointer_map.h` | Pointer-to-pointer map for one thread |
+| `keys.h` | Which keys are down, from the game's own key table |
 | `sim_modules.h` | Checked lookup of a unit's sim modules by unit id |
 | `handlers.h` | Lists of the modules' handlers for a shared hook, each behind its module's guard |
 | `hud_root.h` | Service: draw and input of the in-game HUD's root widget, for the panel, the rail and LoS |
@@ -851,7 +852,7 @@ the game.
 - **UNITS**: one row per stack of the selection, stacks of a type together: status tile, health segments (of the stack's
   worst unit) and the number of units; left of them the type with its NATO symbol, name and vehicle count. Click a stack
   or a type to give orders to it alone. The rest stays listed, faded; **SELECT ALL** above the panel (or the UNITS tab)
-  takes everything back. Shift+click adds or removes a stack or type (needs `[los] enabled=1`, whose key reader it uses).
+  takes everything back. Shift+click adds or removes a stack or type.
   **Tab** picks the next stack down and wraps at the end, Shift+Tab goes up. Tab keeps the game's meaning with one stack
   or none. Shift-selecting more on the battlefield while a part is picked adds to the list; any other selection there
   replaces it. More than ten stacks make the rows thinner, past twenty the last row says how many are left out.

@@ -10,6 +10,7 @@
 #ifndef WGMOD_SELECTION_H
 #define WGMOD_SELECTION_H
 
+#include "lib/keys.h"
 #include "selection_layout.h"
 #include "selection_track.h"
 #include "selection_sim.h"
@@ -878,9 +879,7 @@ static void sl_action(int hit, int add)
     }
 }
 
-/* The game's key table (los.h) knows the left and the right Shift, never the one for both (0x10). */
-static int sl_key_down(u32 key) { return (los_game_key_state((int)key) & 0x8000) != 0; }
-static int sl_shift(void) { return sl_key_down(0xA0) || sl_key_down(0xA1); }
+static int sl_shift(void) { return key_down(0xA0) || key_down(0xA1); }
 
 static void sl_input_ours(u8 *l, u8 *event)
 {
@@ -965,11 +964,11 @@ static void sl_tab_poll(void)
 {
     const u8 *handler = *(const u8 *const *)SEL_HANDLER;
     u32 now = GetTickCount();
-    if (!sl_key_down(sl_tab_key(handler))) { g_sl_press = SL_TAB_UP; return; }
+    if (!key_down(sl_tab_key(handler))) { g_sl_press = SL_TAB_UP; return; }
     if (g_sl_press == SL_TAB_UP) { g_sl_press = SL_TAB_DOWN; g_sl_press_tick = now; return; }
     if (g_sl_press != SL_TAB_DOWN || now-g_sl_press_tick < SL_TAB_MS) return;
     g_sl_press = SL_TAB_POLLED;
-    if (sl_key_down(0xA4) || sl_key_down(0xA5)) return;
+    if (key_down(0xA4) || key_down(0xA5)) return;
     sl_say(SL_SAY_TAB_POLLED,"Tab seen in the key table only; the key it is bound to: ","",(int)sl_tab_key(handler));
     sl_tab_step(handler,sl_shift());
 }
@@ -1017,7 +1016,7 @@ static void install_selection(void)
         /* The state engine's bridge and the UI's unit id in what it carries. */
         {0x19A2764,0x34,0xEDE427FAu}, {0xB6CD60,0x130,0xC979EF13u}, {0x131A680,0x77,0x31659298u}, {0xAF87F0,0x69,0x9A9D0B91u}, {0x1A12268,0x4,0xF6AFAB25u}
     };
-    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !install_panel_model()) {
+    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match() || !install_panel_model()) {
         log_s("dui: selection panel disabled (needs the panel's unit data and build 131544)\n");
         g_selection = 0; return;
     }

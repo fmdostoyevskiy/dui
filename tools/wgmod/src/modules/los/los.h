@@ -24,25 +24,12 @@ enum { LOS_MODE_NONE, LOS_MODE_SPOTTING, LOS_MODE_EXPOSURE };
 #include "lib/world_draw.h"
 #include "lib/battlefield.h"
 #include "lib/hud_root.h"
+#include "lib/keys.h"
 #include "los_battle.h"
 /* Left Alt (VK_LMENU) only. Right Alt is deliberately not read: generic
  * VK_MENU would include it, and AltGr reports as right Alt on some layouts. */
 static int los_alt_held(void)
 { return (g_los_key_state(0xA4) & 0x8000) != 0; }
-
-/* The key comes from the game's own key table, never from Windows. TUserInputAdapter_Win (singleton
- * pointer at 20159A0, stored by its constructor at 7C543F) keeps one byte per key at +18+1+key. Only its
- * message pump writes them, on the window thread (7CB140); 7CB3C0 keeps A4 (left Alt) in step with
- * GetKeyboardState after every key message and 7CB4E0 clears every key when the window loses focus.
- * A byte read is safe from the render and cursor threads and makes LoS free of Windows calls.
- * GetAsyncKeyState was polled there before; a thread's first USER32 call makes it a Windows input
- * thread, the suspected reason an IME took over one tester's keyboard whenever LoS was enabled. */
-static u8 *const *g_los_input_adapter = (u8 *const *)0x020159A0;
-static short WINAPI los_game_key_state(int key)
-{
-    const u8 *adapter = *g_los_input_adapter;
-    return key > 0 && key < 256 && heap_ptr(adapter) && adapter[0x18+1+key] ? (short)0x8000 : 0;
-}
 
 /* Double tap. A tap is a left Alt press released within LOS_TAP_MS; a press that starts within
  * LOS_DOUBLE_TAP_MS of a tap's release flips LOS_CONTROL_LATCHED, so the session stays open after
@@ -288,11 +275,6 @@ static void install_los(void)
         /* Armed order: singleton store, arm/cancel in TCubeOrderAction, launch and clear. */
         {0xA7C3EB,0x14,0xB90F02A3u}, {0xA81E00,0x30,0x9968D599u}, {0xA81E9B,0x8,0x502AC66Fu},
         {0xA7F210,0x3D,0x5298D706u}, {0x13017BE,0xA,0x868866E5u}, {0x1301829,0x11,0xB578E0FBu},
-        /* Key table: input adapter singleton, its use by the window procedure, the
-         * keyboard object at +18 and the left Alt byte the pump keeps current. */
-        {0x7C543F,0x6,0xA576FCEBu}, {0x7D1B00,0x24,0xCCA18B88u},
-        {0x7CBE95,0xA,0xB4CBD34Fu}, {0x7CB3C0,0x79,0xD7893AF0u},
-        {0x7CC2E4,0x10,0x05F4C091u},
         /* WM_SYSCOMMAND: both range checks, the shared swallow-or-default block and the F100 tables. */
         {0x7D1C0D,0x2E,0xD64D37FBu}, {0x7D1C90,0x1C,0x0BF3D2B8u}, {0x7D1CD6,0xC,0xC42614E3u},
         {0x7D1DB8,0x10,0x2EC2385Du}, {0x7D1DC8,0x71,0x961509D5u},
@@ -300,12 +282,12 @@ static void install_los(void)
         {0x11E8A60,0x38,0x8FCE7610u}, {0x11EA500,0x20,0x57559927u}, {0x12C9600,0x37,0x3096F354u},
         {0x11FF5B7,0x1F,0x2F95CC15u}, {0x12C9B10,0x10,0x8097C974u}
     };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
+    if (!images_match(guards,sizeof guards/sizeof guards[0]) || !keys_match()) {
         log_s("dui: LOS disabled (query/task helper fingerprint mismatch)\n");
         g_los_overlay = 0; return;
     }
 
-    g_los_key_state = los_game_key_state;
+    g_los_key_state = game_key_state;
     if (!install_los_battle()) { g_los_overlay = 0; return; }
     los_listen();
     handler_add(WH_HUD_INPUT,WF_LOS,HUD_INPUT_LAST,(void *)los_hud_input);

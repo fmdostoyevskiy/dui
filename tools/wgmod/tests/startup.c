@@ -1700,8 +1700,8 @@ static void selection_key_checks(void)
     /* The same from the key table alone, once per press, and not twice when the hook reports it as well. */
     static u8 adapter[0x18+1+256];
     static u8 *adapter_p = adapter;
-    u8 *const *game_adapter = g_los_input_adapter;
-    g_los_input_adapter = &adapter_p;
+    u8 *const *game_adapter = g_input_adapter;
+    g_input_adapter = &adapter_p;
 #define frame(ms) (test_ms += (ms), g_sl_tick = test_ms, g_sl_todo.select = 0, sl_tab_poll(), g_sl_todo.select == handler)
     assert(!frame(10));                                                /* not pressed */
     adapter[0x18+1+9] = 1; assert(!frame(10) && !frame(10));           /* the hook gets its chance first */
@@ -1714,7 +1714,7 @@ static void selection_key_checks(void)
     adapter[0x18+1+9] = adapter[0x18+1+0xA4] = 1; assert(!frame(10) && !frame(SL_TAB_MS));   /* Alt+Tab */
     assert(!sl_shift()); adapter[0x18+1+0xA1] = 1; assert(sl_shift());
 #undef frame
-    g_los_input_adapter = game_adapter;
+    g_input_adapter = game_adapter;
 
     static const float block[4] = {16,1088,442,1184}, row[4] = {16,1134,442,1184};      /* as measured in the game */
     float o[4];
