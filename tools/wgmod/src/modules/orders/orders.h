@@ -1257,27 +1257,27 @@ static void od_render(void *batch)
     __sync_lock_release(&g_los_overlay_render_busy);
 }
 
-/* Also artillery's: its markers are drawn in the orders' frame. */
-static void install_orders(void)
+/* The frame the orders and artillery's markers are drawn in, for both installers: whichever is on needs it. */
+static int od_install_frame(void)
 {
-    if (!g_orders && !g_artillery) { if (!WG_FEATURE_OFF(WF_ORDERS) && !WG_FEATURE_OFF(WF_ARTILLERY)) log_s("dui: orders and artillery markers off in dui.ini\n"); return; }
     /* Land route consumer: waypoint data +25C, index +264, 0x34 stride. */
     static const wg_fingerprint guards[] = {{0xB129C0,0x40,0xC08FBE57u}};
-    if (!unit_orders_match() || !images_match(guards,1)) {
-        log_s("dui: orders disabled (order/route layout fingerprint mismatch)\n");
-        g_orders = g_artillery = 0; return;
-    }
-    if (g_artillery && !images_match(g_ar_guards,sizeof g_ar_guards/sizeof g_ar_guards[0])) {
-        log_s("dui: artillery markers disabled (ammunition/projectile layout fingerprint mismatch)\n");
-        g_artillery = 0;
-    }
-    g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
-    if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
+    if (!unit_orders_match() || !images_match(guards,1)) return 0;
     /* Both guard their own steps. */
     handler_add(WH_WORLD_TICK,WF_NONE,WORLD_TICK_ORDERS,(void *)od_update);
     handler_add(WH_WORLD_DRAW,WF_NONE,WORLD_DRAW_ORDERS,(void *)od_render);
-    if (g_artillery) log_s("dui: artillery: own and allied stacks' salvo markers on\n");
-    if (!g_orders) return;
+    return 1;
+}
+
+static void install_orders(void)
+{
+    if (!g_orders) { if (!WG_FEATURE_OFF(WF_ORDERS)) log_s("dui: orders off in dui.ini\n"); return; }
+    if (!od_install_frame()) {
+        log_s("dui: orders disabled (order/route layout fingerprint mismatch)\n");
+        g_orders = 0; return;
+    }
+    g_in_ok = images_match(g_in_guards,sizeof g_in_guards/sizeof g_in_guards[0]);
+    if (!g_in_ok) log_s("dui: orders: bought units' way in is off (purchase layout fingerprint mismatch)\n");
     log_s(g_orders_always ? "dui: orders: own units' current and queued orders always shown\n" :
                             "dui: orders: own units' current and queued orders shown while selected\n");
 }

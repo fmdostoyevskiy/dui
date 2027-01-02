@@ -45,7 +45,7 @@ static int view_axes_moved(const float *a, const float *b)
  * of the camera's step. */
 static volatile float g_view_eye[3];
 static volatile u32 g_view_eye_tick, g_view_eye_set;
-static int g_view_camera_ok;   /* install_orders: the camera chain's layouts match this build */
+static int g_view_camera_ok;   /* install_camera: the camera chain's layouts match this build */
 
 /* m is row-vector world-to-clip (clip = (p,1)*m, as ep_on_screen). A perspective eye is the one point whose clip
  * x, y and w are all 0: three planes, solved by Cramer's rule. 0 for a singular (orthographic) matrix. */

@@ -389,7 +389,7 @@ static void ar_log_round(const ar_marker *m, const ar_gun *g, const u8 *r, int n
     sb_log(&b);
 }
 
-/* The code the layouts above come from; a mismatch turns the markers off (install_orders). */
+/* The code the layouts above come from; a mismatch turns the markers off (install_artillery). */
 static const wg_fingerprint g_ar_guards[] = {
     /* TAmmunition property registration: TirIndirect +F1, PhysicalDamages +AC, SmokeDescriptor +10C, TempsDeVisee
      * +58, NbrProjectilesSimultanes +D8, dispersion +94/+9C/+A0/+A4, ground ranges +6C/+70. */
