@@ -1,8 +1,8 @@
 /* A unit's position changes when the game steps, about fifteen times a second, and what is drawn at it jumped along. A glide
  * is the straight way from where a thing was shown to where it is now, walked in the time its last steps took: the producer
  * (glider_step) starts a new one with each step, the render thread (glide_at) asks in every frame where on it the thing is.
- * It is about one step behind a unit on the move and exactly on it soon after it stops. los_glide.h does the same for what
- * the line-of-sight mesh is worked out from. Values only. */
+ * It is about one step behind a unit on the move and exactly on it soon after it stops. los_glide.h does the same, at
+ * the same pace, for what the line-of-sight mesh is worked out from. Values only. */
 #ifndef WGMOD_GLIDE_H
 #define WGMOD_GLIDE_H
 
@@ -13,6 +13,15 @@
 #define GLIDE_STILL .05f                 /* metres: less is not movement */
 typedef struct { float from[3], to[3], length_ms; long long began; } wg_glide;   /* length_ms 0: at rest in `to` */
 typedef struct { u32 id; wg_glide way; float step_ms; long long stepped; } wg_glider;
+
+/* A step came ms after the one before: how long the way to the new place takes. A little longer than the last steps did, so
+ * that the next one comes before the way ends. */
+static float glide_pace(float *step_ms, float ms)
+{
+    if (ms <= GLIDE_PAUSE_MS) *step_ms = (*step_ms+ms)/2;
+    float length = *step_ms*1.1f;
+    return length > GLIDE_LEAST_MS ? length : GLIDE_LEAST_MS;
+}
 
 static void glide_at(const wg_glide *g, long long now, float *out)
 {
@@ -35,9 +44,7 @@ static int glider_step(wg_glider *g, u32 id, const float *at, float units, long 
     if (!(far > units*units*GLIDE_STILL*GLIDE_STILL)) return 0;
     float shown[3], ms = (float)elapsed_us(g->stepped,now)/1000;
     glide_at(&g->way,now,shown);
-    if (ms <= GLIDE_PAUSE_MS) g->step_ms = (g->step_ms+ms)/2;
-    /* A little longer than the step, so that the next one comes before the way ends. */
-    g->way.length_ms = g->step_ms*1.1f > GLIDE_LEAST_MS ? g->step_ms*1.1f : GLIDE_LEAST_MS;
+    g->way.length_ms = glide_pace(&g->step_ms,ms);
     for (u32 i = 0; i < 3; i++) { g->way.from[i] = shown[i]; g->way.to[i] = at[i]; }
     g->way.began = g->stepped = now;
     return 1;
