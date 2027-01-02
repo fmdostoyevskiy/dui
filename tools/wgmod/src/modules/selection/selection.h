@@ -137,10 +137,7 @@ static int sl_open(sl_game *g)
 }
 
 static const u8 *sl_module(const sl_game *g, void *unit, u32 key, u32 size)
-{
-    const u8 *m = ProxyModule(unit,*(const u32 *)(g->keys+key));
-    return readable(m,size) ? m : 0;
-}
+{ return ui_module(unit,g->keys,key,size); }
 
 /* The proxy of unit id if it is the player's own. */
 static void *sl_own(const sl_game *g, u32 id)

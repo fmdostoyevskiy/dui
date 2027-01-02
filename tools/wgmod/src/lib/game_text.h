@@ -73,6 +73,13 @@ static void unit_name_text(void *map, const u8 *keys, char *out, u32 cap, unit_n
     loc_text(LOC_DICT, lo, hi, out, cap, nc);
 }
 
+/* A unit proxy's UI-side module under a UNIT_KEY_ (or another offset into the table at UNIT_KEYS), size bytes readable, or 0. */
+static const u8 *ui_module(void *unit, const u8 *keys, u32 key, u32 size)
+{
+    const u8 *m = ProxyModule(unit, *(const u32 *)(keys + key));
+    return readable(m, size) ? m : 0;
+}
+
 /* For the installers: the code these layouts come from, the keys' getters and the two bridges' data. */
 static int unit_data_match(void)
 {

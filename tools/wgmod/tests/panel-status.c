@@ -46,6 +46,14 @@ int main(void)
     CHECK(!pm_sim_module(unit, 0x38));
     CHECK(pm_unit_block(unit) == -1);
     *(u32 *)(module + 8) = 0x10002;
+    /* Another unit's module still in the current slot: the pending one is the unit's. */
+    static u8 stale[0x200];
+    *(u32 *)(stale + 8) = 0x20002; *(u32 *)stale = *(u32 *)module = 0x019B5B08;
+    current[2] = stale; pending[2] = module;
+    CHECK(pm_sim_module(unit, 0x38) == module && sim_module(0, 0x38, 0x10002, 0x019B5B08) == module);
+    CHECK(sim_module(0, 0x38, 0x20002, 0x019B5B08) == stale && !sim_module(0, 0x38, 0x10002, 0x019B5B0C));
+    CHECK(!sim_module(0, 0x38, 0x30002, 0x019B5B08) && !sim_module(0, 0x38, ~0u, 0x019B5B08));
+    current[2] = 0;
 
     *(u32 *)module = 0x019B5B08;
     CHECK(pm_unit_block(unit) == PM_BLOCK_NONE);

@@ -70,11 +70,24 @@ static const u8 *module_of(u32 bank, u32 key_offset, u32 id)
     return m ? m : module_slot(&spans[1],id);
 }
 
-/* The module of unit id with that vtable and owner id, 12 bytes mapped, or 0. */
+/* The module that says it is unit id's, 12 bytes mapped, or 0. The current one's slot may hold another unit's: the pending
+ * one is asked then, which module_of (and the game) would not do. */
+static const u8 *owned_module(u32 bank, u32 key_offset, u32 id)
+{
+    module_span spans[2];
+    if (id == 0xFFFFFFFFu || !module_spans(module_collection(bank,key_offset),spans)) return 0;
+    for (u32 i = 0; i < 2; i++) {
+        const u8 *m = module_slot(&spans[i],id);
+        if (mapped_ptr(m,12) && *(const u32 *)(m+8) == id) return m;
+    }
+    return 0;
+}
+
+/* The same, of that class only. */
 static const u8 *sim_module(u32 bank, u32 key_offset, u32 id, u32 vtable)
 {
-    const u8 *m = module_of(bank,key_offset,id);
-    return mapped_ptr(m,12) && *(const u32 *)m == vtable && *(const u32 *)(m+8) == id ? m : 0;
+    const u8 *m = owned_module(bank,key_offset,id);
+    return m && *(const u32 *)m == vtable ? m : 0;
 }
 
 /* Unit id's module in the view of those in use, size bytes mapped, or 0. Its class is not checked. */

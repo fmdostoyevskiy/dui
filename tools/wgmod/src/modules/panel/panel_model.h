@@ -114,8 +114,8 @@ static void pm_passenger(pm_unit *u, u32 slot, void *unit, void *umap, const u8 
 {
     u->passenger[0] = 0;
     if (!own) return;
-    const u8 *tm = ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_TRANSPORT));
-    if (!readable(tm, 0x20) || tm[0x1C]) return;
+    const u8 *tm = ui_module(unit, keys, UNIT_KEY_TRANSPORT, 0x20);
+    if (!tm || tm[0x1C]) return;
     void *pu = UnitMapFind(umap, *(const u32 *)(tm + 0x18));
     if (!readable(pu, 8)) return;
     void *dmap = *(void **)((u8 *)pu + 4);
@@ -245,8 +245,8 @@ static void pm_unit_read(pm_model *pm, u32 slot, void *unit, const u8 *keys, flo
     u->supp = -1;
     u->autonomy_s = u->autonomy_max_s = -1;
 
-    const u8 *dm = ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_DAMAGE));
-    if (readable(dm, 0x24)) {
+    const u8 *dm = ui_module(unit, keys, UNIT_KEY_DAMAGE, 0x24);
+    if (dm) {
         u->has_morale = 1;
         float max = float_at(dm, 0x18), dmg = float_at(dm, 0x1C);
         int shown = 0;
@@ -278,9 +278,9 @@ static void pm_unit_read(pm_model *pm, u32 slot, void *unit, const u8 *keys, flo
         }
     }
 
-    const u8 *xm = ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_XP));
+    const u8 *xm = ui_module(unit, keys, UNIT_KEY_XP, 0x24);
     const u8 *xt = *(const u8 *const *)PM_XP_TABLE;
-    if (readable(xm, 0x24)) {
+    if (xm) {
         int lo = 0, hi = 4;
         if (readable(xt, 0x24)) { hi = *(const int *)(xt + 0x1C); lo = *(const int *)(xt + 0x20); }
         if (hi < lo || hi > 9) { lo = 0; hi = 4; }
@@ -295,8 +295,8 @@ static void pm_unit_read(pm_model *pm, u32 slot, void *unit, const u8 *keys, flo
 
     /* Fuel (0x11DDD40): the game colours it low / empty only for an identified unit, and gives the level only for own
      * or allied ones. So an enemy keeps normal / low / empty, an unidentified unit nothing. */
-    const u8 *fm = identified ? ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_FUEL)) : 0;
-    if (readable(fm, 0x2C) && float_at(fm, 0x18) > 0) {
+    const u8 *fm = identified ? ui_module(unit, keys, UNIT_KEY_FUEL, 0x2C) : 0;
+    if (fm && float_at(fm, 0x18) > 0) {
         u->has_fuel = 1;
         u->fuel_max = float_at(fm, 0x18);
         u->fuel = float_at(fm, 0x1C);
@@ -312,15 +312,15 @@ static void pm_unit_read(pm_model *pm, u32 slot, void *unit, const u8 *keys, flo
         }
     }
     if (!identified) return;     /* the game's panel shows no weapons and no supply for these */
-    const u8 *sm = ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_SUPPLY));
-    if (readable(sm, 0x24) && float_at(sm, 0x1C) > 0) {
+    const u8 *sm = ui_module(unit, keys, UNIT_KEY_SUPPLY, 0x24);
+    if (sm && float_at(sm, 0x1C) > 0) {
         u->has_supply = 1;
         u->supply_max = float_at(sm, 0x1C);
         u->supply = pm->enemy ? -1 : float_at(sm, 0x20);     /* an enemy's: the max alone (T_SLAMMO, 0x11DDE8C) */
     }
 
-    const u8 *wd = ProxyModule(unit, *(const u32 *)(keys + UNIT_KEY_WEAPONS));
-    if (readable(wd, 0x28)) pm_unit_weapons(pm, slot, wd, now, pm->enemy);
+    const u8 *wd = ui_module(unit, keys, UNIT_KEY_WEAPONS, 0x28);
+    if (wd) pm_unit_weapons(pm, slot, wd, now, pm->enemy);
 }
 
 /* Supply vehicles: Update (0x11E11D7..0x11E153E) sets P+0x140 for an identified supply vehicle (P+0xDE; the

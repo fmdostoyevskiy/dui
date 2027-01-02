@@ -4,19 +4,9 @@
 
 #include "lib/sim_modules.h"
 
-/* The unit's module (0xA73DE0 movement; 0xD89206 damage), by its owner id: a stale current one gives way to the
- * pending one. */
+/* The unit's module (0xA73DE0 movement; 0xD89206 damage), by its owner id. */
 static const u8 *pm_sim_module(const u8 *unit, u32 key_offset)
-{
-    module_span spans[2];
-    if (!readable(unit, 0x24) || !module_spans(module_collection(0, key_offset), spans)) return 0;
-    u32 id = *(const u32 *)(unit + 0x20);
-    for (u32 i = 0; i < 2; i++) {
-        const u8 *m = module_slot(&spans[i], id);
-        if (readable(m, 0xC) && *(const u32 *)(m + 8) == id) return m;
-    }
-    return 0;
-}
+{ return readable(unit, 0x24) ? owned_module(0, key_offset, *(const u32 *)(unit + 0x20)) : 0; }
 
 /* Same movement restriction predicate as the weapon manager, copied from its read-only getters.
  * -1 means unavailable; a missing/unknown module must not invent a MOVING label. */
