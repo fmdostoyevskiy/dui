@@ -11,8 +11,8 @@
  *   GROUPS   the control groups 1..9, 0: what is in each.
  *   AIRPORT  the game's own airport panel, in its own place right above the bar.
  * Colours are the game's olive HUD palette, as the unit panel's and the rail's (panel_layout.h); the status tiles are
- * the battlefield labels' (label_draw.h): the lock-on tile while a target is engaged, the fuel, repair and ammunition
- * tiles, yellow while being refilled. Requires panel.h and label_draw.h. */
+ * the battlefield labels' (unit_tiles.h): the lock-on tile while a target is engaged, the fuel, repair and ammunition
+ * tiles, yellow while being refilled. Requires panel.h and unit_tiles.h. */
 #ifndef WGMOD_SELECTION_LAYOUT_H
 #define WGMOD_SELECTION_LAYOUT_H
 

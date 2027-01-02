@@ -435,7 +435,7 @@ All fields below are on the damage module.
   (`T+0x20`, 0x70 bytes each, count `T+0x24`; reserve + loaded, so a guided
   launch counts) and the salvo reload of the latest-fired weapon (max
   `W+0x30` over weapons sharing its stock). The pure state machine is
-  `lr_aim_step` in `label_draw.h` (host scenarios in `tests/label-tile.c`):
+  `lr_aim_step` in `unit_tiles.h` (host scenarios in `tests/label-tile.c`):
   only a new target handle restarts; the ring follows the clock smoothly
   and a shot before its end waits for it (at most 0.3 s); the reload's first
   seen start is latched. Engaged = `T+0x88` (target / weapon eligibility,

@@ -109,7 +109,7 @@ All files are in `src/`. `panel_font.h` and `ground_font.h` are generated and ou
 
 ### 11. Unit labels (~1690 lines)
 
-- Files: `labels.h`, `label_draw.h`
+- Files: `labels.h`, `unit_tiles.h`
 - Tests: `run-label-tile.sh`, `run-startup.sh` (label cache)
 - Check: cache collisions and reuse; destroyed labels; merged and snapped plates; zoom extremes.
 

@@ -36,7 +36,7 @@
 
 #include "lib/record_table.h"
 #include "lib/pointer_map.h"
-#include "label_draw.h"
+#include "lib/unit_tiles.h"
 
 #define LP_LABEL_VT     0x01987B48u   /* TGfxInstanceCompanyInfoLabel */
 #define LP_LABEL_UPDATE 0x009B4930u   /* its vt[5] */
@@ -137,7 +137,7 @@ static void THISCALL lp_icon_draw(void *icon, void *ctx)
  *    by vanilla right of the plate, and the tiles move right of it.
  *  - Aiming icon (TAimingIcon, draw replaced by nothing): the lock-on tile left of the plate (merged labels: centred
  *    above it, where vanilla's merged aiming icon sits), drawn from the unit
- *    icon's draw (label_draw.h). It reads the aiming icon's own state: shown while both its textures are set (+0x74,
+ *    icon's draw (unit_tiles.h). It reads the aiming icon's own state: shown while both its textures are set (+0x74,
  *    +0x78, set by event 0x19 at 0x11BA5C7, cleared by 0x1B), ring filled to 1 - [+0x7C] (the event value is
  *    1 - progress, 0x11CC0CC). So it follows vanilla exactly, including "full until a new target". Locked: the first
  *    shot flashes it for 0.4 s, continued fire blinks 0.4 s flash / 0.4 s dim, and between shots it is dimmed (the salvo

@@ -34,6 +34,7 @@
 #include "lib/text.h"
 #include "artillery_ring.h"
 #include "lib/view.h"
+#include "lib/players.h"
 #ifndef PF_FIRST
 #include "lib/panel_font.h"
 #endif
@@ -56,7 +57,6 @@
 #define AR_LONG_THICK    1.5f      /* a 10 km stack's band over that (user, 2026-12-13) */
 #define AR_TEXT_SCALE    1.5f      /* the captions' size, over the original ring-relative size (user, 2026-12-12) */
 #define AR_LIFT          3.0f      /* native units between layers, so they never fight for depth */
-#define AR_MAX_TAG       4
 /* The shot planner's hit-roll factor and the unit's own multipliers (shell-flight-notes.md, Scatter radius): measured
  * in game 2026-12-12 as 0.80 of 0xC961B0's corrected radius (DispersionAtMin/Max 7800/7800, no corrected multiplier)
  * at default experience; impacts sit up to that radius, many right at it. Rounds landing wider widen the ring. */
@@ -82,44 +82,6 @@
 #ifndef AR_SCATTER_G
 #define AR_SCATTER_G     ((const float *)0x0203DD08u)
 #endif
-
-/* Team names for allies' tags, written by the roster (rail.h, UI thread) and read here (IA thread). */
-typedef struct { volatile u32 seq; char name[AR_MAX_TAG+1]; } ar_team_name;
-static ar_team_name g_ar_team_names[20];
-static void ar_team_name_put(int number, const char *name)
-{
-    if (number < 0 || number >= 20 || !name) return;
-    char tag[AR_MAX_TAG+1];
-    u32 n = 0;
-    for (const char *s = name; *s && n < AR_MAX_TAG; s++) {
-        char c = *s;
-        if (c >= 'a' && c <= 'z') c = (char)(c-32);
-        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) tag[n++] = c;
-    }
-    tag[n] = 0;
-    ar_team_name *t = &g_ar_team_names[number];
-    u32 i = 0;
-    while (i <= n && t->name[i] == tag[i]) i++;
-    if (i > n) return;
-    t->seq++; __sync_synchronize();
-    for (i = 0; i <= n; i++) t->name[i] = tag[i];
-    __sync_synchronize(); t->seq++;
-}
-static void ar_team_name_get(u32 number, char *out)
-{
-    out[0] = 0;
-    if (number >= 20) return;
-    ar_team_name *t = &g_ar_team_names[number];
-    for (int tries = 0; tries < 4; tries++) {
-        u32 a = t->seq;
-        if (a & 1) continue;
-        __sync_synchronize();
-        for (u32 i = 0; i <= AR_MAX_TAG; i++) out[i] = t->name[i];
-        __sync_synchronize();
-        if (t->seq == a) { out[AR_MAX_TAG] = 0; return; }
-    }
-    out[0] = 0;
-}
 
 /* ---- logging ---- */
 

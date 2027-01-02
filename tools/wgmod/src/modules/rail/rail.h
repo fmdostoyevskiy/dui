@@ -8,18 +8,16 @@
 
 #include "rail_layout.h"
 #include "lib/hud_root.h"
+#include "lib/native_widgets.h"
+#include "lib/players.h"
 #include "lib/camera_follow.h"   /* MM_VT */
 
 #define RH_SCORE_VT   0x01A00D70u
 #define RH_FLARE_VT   0x01A00514u
 #define RH_SPEED_VT   0x01A02BC0u
 #define RH_ORDER_VT   0x019FFEECu
-#define RH_CHILDREN ((fn_panel_draw)0x010C4B90)
 typedef void (THISCALL *rh_marker_fn)(void *, void *, int);
 typedef void (THISCALL *rh_speed_fn)(void *, void *, int, void *);
-typedef void (THISCALL *rh_rect_fn)(void *, const float *);
-#define RH_SET_RECT   ((rh_rect_fn)0x010C3D20)   /* SetRect(w, r): +0x14 = r, laid out, children re-laid out */
-#define RH_INVALIDATE ((fn_void_int)0x010C11A0)  /* Invalidate(w, 0): lay w out again before its next draw */
 #define RH_FLARE_STATE ((fn_void_int)0x011DE2A0) /* SetState(flare, 0..3 marker / 4 none) */
 #define RH_RELEASE_FOCUS ((fn_void)0x010C1D00) /* Release(node): clear request, ask its owner to drop it */
 static fn_panel_draw rh_main_draw = (fn_panel_draw)0x011FA310;

@@ -1,4 +1,4 @@
-/* Host render of the label lock-on tile (src/label_draw.h) in each state, no game needed.
+/* Host render of the label lock-on tile (src/lib/unit_tiles.h) in each state, no game needed.
  *
  * The queued quads go through pb_write (the code that fills the game's vertex batch) and are rasterised triangle by
  * triangle at pixel centres, beside a stand-in label plate. Checks the ring's sweep, the locked colours and the halo,
@@ -53,7 +53,7 @@ static int g_panel_detail_always;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #include "lib/fault_guard.h"
 #include "modules/panel/panel.h"
-#include "modules/labels/label_draw.h"
+#include "lib/unit_tiles.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)

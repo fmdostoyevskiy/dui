@@ -50,7 +50,7 @@ static int g_panel_detail_always;
 #define WG_HOST_NOGUARD   /* guards run their body once: the asm is i386 (tests/crash-log.c covers it) */
 #include "lib/fault_guard.h"
 #include "modules/panel/panel.h"
-#include "modules/labels/label_draw.h"
+#include "lib/unit_tiles.h"
 #include "modules/selection/selection_layout.h"
 #include "modules/selection/selection_track.h"
 

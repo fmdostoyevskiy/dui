@@ -110,15 +110,9 @@ static void pm_fuel_coarse(float *fuel, float *max)
     *fuel = !(f > 0) || !(m > 0) ? 0 : pm_fuel_low(f, m) ? 0.4f : 1;
 }
 
-/* the panel's roles */
-#define PX_BLOCK     GP_BLOCK_32     /* weapon blocks, identity block, supply */
+/* the panel's roles, beside those of widgets.h */
 #define PX_CHIP      GP_BLOCK_5      /* unit chips, fire detail, an empty weapon slot */
 #define PX_CRIT_BG   GP_BLOCK_26     /* a critical unit (below 40 % health) */
-#define PX_CRIT      GP_TEXT_6       /* red: critical, empty, rearm */
-#define PX_TRACK     GP_BLOCK_33     /* empty part of every bar */
-#define PX_TEXT      GP_TEXT_0
-#define PX_NAME      GP_TEXT_15      /* the unit type's name */
-#define PX_MUTE      GP_LINE_0       /* secondary text, veterancy tag, health at full */
 #define PX_AIM       GP_TEXT_9       /* cyan aim bar and countdown */
 #define PX_CD        GP_TEXT_19      /* dark green salvo reload bar and countdown */
 #define PX_SHOT      GP_TEXT_12      /* light green shot reload, on the same track */
@@ -127,7 +121,6 @@ static void pm_fuel_coarse(float *fuel, float *max)
 #define PX_STUN_BG   GP_BLOCK_28     /* red tint: stunned */
 #define PX_FILL      GP_BLOCK_1      /* fuel and supply bars */
 #define PX_XP        GP_BLOCK_23     /* veterancy progress inside the tag */
-#define PX_AMBER     GP_TEXT_3
 #define PX_DIM       GP_TEXT_21      /* a unit's weapon that is off, in the fire detail */
 #define PX_OFF_BG    GP_BLOCK_25     /* a weapon or supply toggle that is off */
 #define PX_OFF_T     GP_TEXT_2
@@ -433,19 +426,6 @@ static float pl_detail(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, fl
 }
 
 /* ---- unit chips ---- */
-
-/* Health segments: one per point while they stay at least 3 px wide, else one per 2, 5, 10, 20, 50... points. */
-static int pl_hp_segs(float max, float w)
-{
-    static const int step[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
-    int pts = (int)(max + 0.5f);
-    if (pts < 1) return 1;
-    for (u32 k = 0; k < sizeof step / sizeof step[0]; k++) {
-        int n = (pts + step[k] - 1) / step[k];
-        if (n * 3 <= w) return n;
-    }
-    return 1;
-}
 
 /* chip rows, layout px: the critical edge's room (kept in every chip so a stack's rows line up), top padding, line 1 (index, veterancy, health), health segments, morale, fuel (as tall as
  * morale), bottom padding, gaps between; the cargo line on top when any unit of the stack carries another */

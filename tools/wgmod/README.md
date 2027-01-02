@@ -515,6 +515,9 @@ one folder:
 | `hud_root.h` | Service: draw and input of the in-game HUD's root widget, for the panel, the rail and LoS |
 | `battlefield.h` | Service: a turn on the simulation's thread and one on the render thread, for LoS, orders, artillery and the selection |
 | `camera_follow.h` | Service: the camera and the minimap's rotation for `view.h`, each frame |
+| `native_widgets.h` | The game's own functions to draw, lay out and place its widgets |
+| `unit_tiles.h` | The status tiles and the lock-on tile of labels and the selection panel: pure drawing |
+| `players.h` | What the roster knows of the players, for captions on the ground |
 | `unit_orders.h` | Reading a unit's order, its queue and its target from the simulation |
 | `view.h` / `camera.h` | Map rotation, eye and clip matrix as copied values; reading them from the game's camera |
 | `panel_damage.h` | Copied suppression values for the redesigned panel and their guarded sim hooks |

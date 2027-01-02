@@ -149,9 +149,6 @@ static void rh_clock_text(sbuf *b, int seconds)
 static int rh_cycle(int current, int events_enabled)
 { return current == 0 ? 1 : current == 1 && events_enabled ? 2 : 0; }
 
-static int rh_contains(const float *r, float x, float y)
-{ return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
-
 /* The rail always ends at right. The roster opens towards the battlefield (left).
  * Shrink uniformly when the minimap/orders leave less than the mockup's 400px. */
 static int rh_arrange(rh_layout *l, float right, float top, float bottom, float scale, const rh_model *m)
@@ -222,17 +219,6 @@ static int rh_same_controls(const rh_layout *a, const rh_layout *b)
 {
     return a->los == b->los && a->open == b->open && !memcmp(a->rect,b->rect,sizeof a->rect) &&
         !memcmp(a->button,b->button,sizeof a->button);
-}
-
-/* Only a press and release on the same live control constitute a click. */
-static int rh_click(int *pressed, int hit, int left, int blocked)
-{
-    if (blocked) { *pressed = RH_NONE; return RH_NONE; }
-    if (left == 1) *pressed = hit;
-    if (left != 2) return RH_NONE;
-    int action = hit && *pressed == hit ? hit : RH_NONE;
-    *pressed = RH_NONE;
-    return action;
 }
 
 static void rh_text_in(pdraw *d, const pf_size *f, float x, float y, float width, const char *text, u32 color,

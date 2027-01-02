@@ -128,8 +128,6 @@ static void pm_passenger(pm_unit *u, u32 slot, void *unit, void *umap, const u8 
 /* ---- per unit ---- */
 #endif
 
-static float pm_f(const u8 *p, u32 o) { float f; memcpy(&f, p + o, 4); return f; }
-
 #include "panel_sim.h"
 
 /* Real ammo of one weapon column of one unit from its sim stock (snapshot W, may be 0). last: the column's latest

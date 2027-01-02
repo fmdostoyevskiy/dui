@@ -22,7 +22,6 @@
 #ifndef WGMOD_PANEL_BUTTONS_H
 #define WGMOD_PANEL_BUTTONS_H
 
-#define WB_VT_KIDS      0x010C4DC0
 #define WB_VT_INFO      0x01A00EE8
 #define WB_VT_WEAPON    0x01A011B4
 #define WB_VT_TOGGLE    0x01A01998
@@ -32,9 +31,9 @@
 #define WB_MAX          256
 #define WB_DEPTH        10
 #define WB_SPOTS        12
+#include "lib/native_widgets.h"
 typedef void(THISCALL *fn_wb_input)(void *w, void *in, u8 *event);
 #ifndef WB_TEST
-#define WbLayout        ((fn_void)0x010C4250) /* Layout(w): parent first if dirty, own rect, children; sets +0x26 bit 3 */
 #define WbAfterInput    ((fn_void)0x010C4300) /* after a child's input: visibility change bookkeeping */
 #define WbFlushDeferred ((fn_void)0x010C0B00) /* end of a container's input: deferred child list changes */
 static fn_wb_input WbChildrenInput = (fn_wb_input)0x010C5290;

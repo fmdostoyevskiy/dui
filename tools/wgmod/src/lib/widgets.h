@@ -19,6 +19,14 @@
 #define PL_OFF_T     GP_TEXT_2       /* text and icons on a button that is off */
 #define PL_HP_EMPTY  GP_BLOCK_33
 #define PL_BAD       GP_TEXT_6
+/* A unit's state, as the selected-unit panel draws it. */
+#define PX_BLOCK     GP_BLOCK_32     /* weapon blocks, identity block, supply */
+#define PX_CRIT      GP_TEXT_6       /* red: critical, empty, rearm */
+#define PX_TRACK     GP_BLOCK_33     /* empty part of every bar */
+#define PX_TEXT      GP_TEXT_0
+#define PX_NAME      GP_TEXT_15      /* the unit type's name */
+#define PX_MUTE      GP_LINE_0       /* secondary text, veterancy tag, health at full */
+#define PX_AMBER     GP_TEXT_3
 
 /* Upper-case copy, as the game's HUD writes names and labels. */
 static const char *pl_up(char *dst, u32 cap, const char *s)
@@ -101,5 +109,33 @@ static void pl_seg_bar(pdraw *d, float x0, float y0, float x1, float y1, float v
 
 static void pl_set(float *r, float x0, float y0, float x1, float y1) { r[0] = x0; r[1] = y0; r[2] = x1; r[3] = y1; }
 static int pl_in(const float *r, float x, float y) { return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
+
+/* Health segments: one per point while they stay at least 3 px wide, else one per 2, 5, 10, 20, 50... points. */
+static int pl_hp_segs(float max, float w)
+{
+    static const int step[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
+    int pts = (int)(max + 0.5f);
+    if (pts < 1) return 1;
+    for (u32 k = 0; k < sizeof step / sizeof step[0]; k++) {
+        int n = (pts + step[k] - 1) / step[k];
+        if (n * 3 <= w) return n;
+    }
+    return 1;
+}
+
+/* Hit tests (pixel edges: the right and bottom ones are outside). */
+static int rh_contains(const float *r, float x, float y)
+{ return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
+
+/* Only a press and release on the same live control constitute a click. */
+static int rh_click(int *pressed, int hit, int left, int blocked)
+{
+    if (blocked) { *pressed = 0; return 0; }
+    if (left == 1) *pressed = hit;
+    if (left != 2) return 0;
+    int action = hit && *pressed == hit ? hit : 0;
+    *pressed = 0;
+    return action;
+}
 
 #endif

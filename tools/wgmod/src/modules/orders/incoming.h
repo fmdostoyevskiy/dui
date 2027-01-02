@@ -34,7 +34,6 @@ static in_route g_in_route[IN_MAX];
 static u32 g_in_planned;     /* one plan per refresh */
 static u32 g_in_n, g_in_last;
 static int g_in_ok;   /* the purchase code is the one the layouts come from (install_orders) */
-static volatile int g_in_side = -1;   /* the local player's side as the rail shows it: 0 blue, 1 red, -1 unknown */
 
 /* A ghost's production if it is player's, else 0. */
 static const u8 *in_production(const u8 *ghost, const u8 *player)

@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------------------------------------ */
-#ifndef WGMOD_LABEL_DRAW_H
-#define WGMOD_LABEL_DRAW_H
+#ifndef WGMOD_UNIT_TILES_H
+#define WGMOD_UNIT_TILES_H
 
-/* Battlefield label redesign: pure drawing helpers (no game memory)                                */
+/* A unit's status tiles and lock-on tile: pure drawing (no game memory)                             */
 /*
- * Everything here only queues shapes on a pdraw (panel.h), so the host test (tests/label-tile.c) renders it with the
+ * The battlefield labels' redesign, shared with the selection panel. Everything here only queues shapes on a pdraw (draw.h), so the host test (tests/label-tile.c) renders it with the
  * same code the game runs. labels.h reads the label and calls these.
  */
 
