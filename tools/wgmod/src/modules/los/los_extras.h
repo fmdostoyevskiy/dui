@@ -158,13 +158,7 @@ static u32 los_weapon_columns(const u32 *turrets, u32 count, int columns[LOS_WEA
         if (nw > 16 || (nw && !mapped_ptr(weapons,nw*0x70))) continue;
         for (u32 w = 0; w < nw; w++) {
             int group = *(const int *)(weapons+w*0x70+0x50);
-            if (group < 0) continue;
-            u32 c = 0;
-            while (c < n && columns[c] < group) c++;
-            if (c == LOS_WEAPON_COLUMNS || (c < n && columns[c] == group)) continue;
-            if (n < LOS_WEAPON_COLUMNS) n++;
-            for (u32 k = n-1; k > c; k--) columns[k] = columns[k-1];
-            columns[c] = group;
+            if (group >= 0) n = keep_lowest(columns,n,LOS_WEAPON_COLUMNS,group);
         }
     }
     return n;

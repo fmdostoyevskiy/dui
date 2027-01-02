@@ -1,5 +1,5 @@
 /* Service: what the simulation tells a unit label about its units' turrets, each tick and label. The engaged turret is
- * kept per label (g_lr_wpn, for the UI thread); handlers see every unit of the label (WH_LABEL_UNIT), then the label
+ * kept per label (g_ul_wpn, for the UI thread); handlers see every unit of the label (WH_LABEL_UNIT), then the label
  * (WH_LABEL_TICK), on the simulation's thread. */
 #ifndef WGMOD_UNIT_LABELS_H
 #define WGMOD_UNIT_LABELS_H
@@ -47,7 +47,7 @@ typedef struct {
     float aim_start, aim_end; /* T+0x2C / T+0x28 */
 } ul_wpn_data;
 typedef struct { ul_wpn_data d; float written; } ul_wpn_rec;
-RECORD_TABLE(g_lr_wpn, ul_wpn_rec, 4096);
+RECORD_TABLE(g_ul_wpn, ul_wpn_rec, 4096);
 
 static float ul_sim_clock(void)   /* sim thread: the sim time, as 0xBB04D0 */
 {
@@ -84,24 +84,29 @@ static void ul_wpn_turret(u8 *T, ul_wpn_data *d)
     }
     d->rounds = rounds;
 }
-static void ul_wpn_unit_note(void *units, void *id, void *rec, void *flag, u8 before)
+/* The engaged turret of unit *id that fires next, or 0: the one 0xBFDF20 takes the label's aim from. Sim thread only. */
+static u8 *ul_engaged_turret(const u32 *units, const void *id)
 {
-    if (before || !flag || !*(u8 *)flag) return;   /* this unit gave the label its turret */
     u8 *m = ul_unit_module(units, id);
-    if (!mapped_ptr(m, 0x28)) return;
+    if (!mapped_ptr(m, 0x28)) return 0;
     u8 **tur = *(u8 ***)(m + 0x20);
     u32 nt = *(u32 *)(m + 0x24);
-    if (nt > 16 || !mapped_ptr(tur, nt * 4)) return;
+    if (nt > 16 || !mapped_ptr(tur, nt * 4)) return 0;
     for (u32 t = 0; t < nt; t++) {
         u8 *T = tur[t];
         if (!mapped_ptr(T, TURRET_UI + 0x18)) continue;
         u8 *ui = T + TURRET_UI;
-        if (*(int *)(ui + 4) == -1 || (signed char)ui[0x14] >= 0) continue;
-        float now = ul_sim_clock();
-        ul_wpn_turret(T, &g_ul_wacc.d);
-        g_ul_wacc.rec = rec; g_ul_wacc.now = now;
-        return;
+        if (*(int *)(ui + 4) != -1 && (signed char)ui[0x14] < 0) return T;
     }
+    return 0;
+}
+static void ul_wpn_unit_note(void *units, void *id, void *rec, void *flag, u8 before)
+{
+    if (before || !flag || !*(u8 *)flag) return;   /* this unit gave the label its turret */
+    u8 *T = ul_engaged_turret(units, id);
+    if (!T) return;
+    ul_wpn_turret(T, &g_ul_wacc.d);
+    g_ul_wacc.rec = rec; g_ul_wacc.now = ul_sim_clock();
 }
 static void __attribute__((cdecl)) ul_wpn_unit(void *units, void *id, void *rec, void *flag)
 {
@@ -118,7 +123,7 @@ static void ul_wpn_label_note(void *mod, void *rec)
     if (!heap_ptr(l) || now < 0) { g_ul_wacc.rec = 0; return; }
     ul_wpn_rec w = {{UT_NO_TARGET, 0, 0, -1, 0, 0}, now};   /* nothing engaged */
     if (g_ul_wacc.rec == rec && g_ul_wacc.now == now) w.d = g_ul_wacc.d;
-    record_store(&g_lr_wpn, l, 0, &w);
+    record_store(&g_ul_wpn, l, 0, &w);
     g_ul_wacc.rec = 0;   /* rec is the writer's stack local, the same for every label */
 }
 static void THISCALL ul_wpn_label(void *mod, void *rec)

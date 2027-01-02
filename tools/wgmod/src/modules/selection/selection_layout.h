@@ -298,13 +298,13 @@ static void sl_symbol(pdraw *d, const pf_size *f, u32 icon, const char *name, fl
     }
     char s[4] = {0};
     for (int i = 0; i < 3 && name[i] > ' ' && name[i] < 127; i++) s[i] = name[i];
-    pd_text(d,f,snap((x0+x1-wd_text_w(f,s))/2),sl_base(f,y0,y1),s,ut_fade(WD_MUTE,fade));
+    pd_text(d,f,snap(wd_align(f,x0,x1-x0,s,1)),sl_base(f,y0,y1),s,ut_fade(WD_MUTE,fade));
 }
 
 static void sl_centre(pdraw *d, const pf_size *f, const float *r, const char *s, u32 ink)
 {
-    float w = wd_text_w(f,s), room = r[2]-r[0];
-    wd_text_fit(d,f,w < room ? snap((r[0]+r[2]-w)/2) : r[0],sl_base(f,r[1],r[3]),s,room,ink);
+    float room = r[2]-r[0];
+    wd_text_fit(d,f,snap(wd_align(f,r[0],room,s,1)),sl_base(f,r[1],r[3]),s,room,ink);
 }
 
 static void sl_count(sbuf *b, int n) { sb_clear(b); sb_s(b,"x"); sb_i(b,n); }

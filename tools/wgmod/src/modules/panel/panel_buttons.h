@@ -59,7 +59,7 @@ static wb_control g_wb_control[PM_COLS];
 static u32 g_wb_ncontrol;
 static wb_control g_wb_pressed;
 static u32 g_wb_press_ids[4], g_wb_press_n;
-static int g_wb_input_logged, g_wb_action_logged;
+static volatile u32 g_wb_noted;   /* one log line per milestone */
 static int g_wb_actions_enabled;
 
 static u32 g_wb_events;   /* g_ui_events at the last drawn frame */
@@ -105,7 +105,7 @@ static void wb_controls_input(void *root, void *in, u8 *event)
         g_wb_pressed.button = 0;
         return;
     }
-    if (!g_wb_input_logged) { log_s("dui: panel weapon controls receive root input\n"); g_wb_input_logged = 1; }
+    if (first_time(&g_wb_noted,0)) log_s("dui: panel weapon controls receive root input\n");
     u32 owner = *(u32 *)(event + 0x34);
     int input_blocked = event[0x2C] || ((event[0x33] || owner) && owner != 2);
     int blocked = input_blocked || wb_orders_blocked();
@@ -130,7 +130,7 @@ static void wb_controls_input(void *root, void *in, u8 *event)
             WbSetChecked(c->button, checked);
             /* 0x11F5134..0x11F5144 passes !B+0xF8 to the listener (active/supplying, not checked). */
             WbToggleAction(c->component + 0xB0, c->button, !checked);
-            if (!g_wb_action_logged) { log_s("dui: panel weapon/supply click dispatched to native action\n"); g_wb_action_logged = 1; }
+            if (first_time(&g_wb_noted,1)) log_s("dui: panel weapon/supply click dispatched to native action\n");
         }
         g_wb_pressed.button = 0;
     }

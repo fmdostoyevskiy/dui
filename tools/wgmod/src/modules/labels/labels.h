@@ -813,7 +813,7 @@ static ut_aim_out lr_aim_state(u8 *l, float aim)
         s->ammo[i] = a[i];
     }
     ul_wpn_rec w;
-    if (record_get(&g_lr_wpn, l, &w) && in.now >= 0 && in.now - w.written < 2 && in.now + 1 >= w.written &&
+    if (record_get(&g_ul_wpn, l, &w) && in.now >= 0 && in.now - w.written < 2 && in.now + 1 >= w.written &&
         w.d.target != UT_NO_TARGET) {
         in.rec = 1;
         in.target = w.d.target; in.turret = w.d.turret; in.tstate = w.d.tstate; in.rounds = w.d.rounds;
@@ -866,11 +866,6 @@ static void THISCALL lr_aim_draw(void *a, void *ctx)
 }
 
 /* ---- crit line ---- */
-
-static float lr_text_w(const pf_size *f, const char *s)
-{
-    return wd_text_w(f, s);
-}
 
 static const char *const lr_evac_word[5] = {0, "BINGO", "WINCHESTER", "CRIT", "EVAC"};
 
@@ -945,7 +940,7 @@ static void lr_line_draw(pdraw *d, const float *r, float u, float px, char text[
 {
     const pf_size *f = pf_num(pf_pick(px));   /* tabular digits: a ticking "12s" keeps the line still */
     float dot = ut_px(2 * px / 11), sp = ut_px(3 * px / 11), total = 0;
-    for (u32 i = 0; i < n; i++) total += lr_text_w(f, text[i]) + (i ? 2 * sp + dot : 0);
+    for (u32 i = 0; i < n; i++) total += wd_text_w(f, text[i]) + (i ? 2 * sp + dot : 0);
     float left = snap((r[0] + r[2]) / 2 - total / 2), base = snap(r[1] - 3 * u - f->descent);
     float dy = snap(base - f->ascent * 0.35f - dot / 2);
     for (int pass = 0; pass < 2; pass++) {   /* shadow, then the text */

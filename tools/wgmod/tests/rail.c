@@ -159,7 +159,7 @@ static void render_rail_h(rh_model *m, float scale, const char *name, int hover)
     for (int i = 1; i <= RH_TIMER; i++) {
         const float *r = l.button[i];
         if (r[2] <= r[0]) continue;
-        CHECK(wd_contains(l.rect,r[0],r[1]));
+        CHECK(wd_in(l.rect,r[0],r[1]));
         CHECK(r[2] <= l.rect[2] && r[3] <= l.rect[3]);
         CHECK(rh_hit(&l,(r[0]+r[2])/2,(r[1]+r[3])/2) == i);
     }

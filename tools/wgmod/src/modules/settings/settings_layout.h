@@ -346,7 +346,7 @@ static void st_hint(sbuf *b, int row, int unsaved)
 }
 
 static void st_text_c(pdraw *d, const pf_size *f, const float *r, const char *s, u32 rgba)
-{ pd_text(d,f,(r[0]+r[2]-wd_text_w(f,s))/2,wd_base(f,r[1],r[3]),s,rgba); }
+{ pd_text(d,f,wd_align(f,r[0],r[2]-r[0],s,1),wd_base(f,r[1],r[3]),s,rgba); }
 
 static void st_button(pdraw *d, const pf_size *f, const float *r, const char *s, float t, int lit, int hover, u32 rgba)
 {

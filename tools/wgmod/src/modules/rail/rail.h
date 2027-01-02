@@ -536,12 +536,12 @@ static void rh_hud_input(void *root, void *input, u8 *event)
         g_rh_hover = blocked ? 0 : hit;
         if (action) rh_action(action);
         u8 *edit = rh_editor();
-        int in_editor = edit && wd_contains((float *)(edit+0x14),x,y);
+        int in_editor = edit && wd_in((float *)(edit+0x14),x,y);
         /* The outermost hundredth scrolls the map (the camera's own margin), which a consumed move would stop. */
         if (x >= g_rh_layout.rect[2]*0.99f && !left && !*(int *)(event+0x28) && !(*(u32 *)(event+0x2C)&0xFFFF0000u) &&
             !event[0x30] && !*(int *)(event+0x3C)) return;
-        if (!blocked && !in_editor && (wd_contains(g_rh_layout.rect,x,y) ||
-            (g_rh_layout.open && wd_contains(g_rh_layout.players,x,y)))) {
+        if (!blocked && !in_editor && (wd_in(g_rh_layout.rect,x,y) ||
+            (g_rh_layout.open && wd_in(g_rh_layout.players,x,y)))) {
             event[0x33] = 1; *(u32 *)(event+0x34) = 0;
             return;
         }

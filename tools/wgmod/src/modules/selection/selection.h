@@ -376,7 +376,7 @@ static void sl_card_label(const sl_game *g, sl_card *c, sl_sim_rec *engaged, flo
     g_sl_seen |= SL_SEEN_LABEL;
     int ammo = 3, state = sl_label_state(l,&ammo);
     ul_wpn_rec w;
-    if (engaged->d.target == UT_NO_TARGET && record_get(&g_lr_wpn,l,&w) && sl_recent(w.written,now) &&
+    if (engaged->d.target == UT_NO_TARGET && record_get(&g_ul_wpn,l,&w) && sl_recent(w.written,now) &&
         w.d.target != UT_NO_TARGET && c->status.state != SL_SMOKE) { engaged->d = w.d; state = sl_first(state,SL_COMBAT); }
     if (sl_first(state,c->status.state) != c->status.state) { c->status.state = state; c->status.ammo = ammo; }
 }
@@ -896,8 +896,8 @@ static void sl_input_ours(u8 *l, u8 *event)
     if (!blocked && !over && left == 1 && !g_sl.sent_n) sl_whole_clear();
     /* As the game's block, a click on it goes no further; but not on the room the 3D view has in it. */
     const float *r = (const float *)(l+0x14), *a = (const float *)(*(u8 **)(l+SL_L_AIRPORT)+0x14);
-    over |= wd_contains(r,x,y) && y >= g_sl_bar_top;
-    over |= sl_airport_open(l) && wd_contains(a,x,y);
+    over |= wd_in(r,x,y) && y >= g_sl_bar_top;
+    over |= sl_airport_open(l) && wd_in(a,x,y);
     if (!event[0x2C] && over) { event[0x33] = 1; *(u32 *)(event+0x34) = 0; }
 }
 

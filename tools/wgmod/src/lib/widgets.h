@@ -61,6 +61,13 @@ static float wd_text_w(const pf_size *f, const char *s)
     return w;
 }
 
+/* Where s starts in a field width wide from x: 0 at its left, 1 centred, 2 at its right; at the left if it doesn't fit. */
+static float wd_align(const pf_size *f, float x, float width, const char *s, int align)
+{
+    float room = width - wd_text_w(f, s);
+    return room > 0 && align ? x + (align == 1 ? room / 2 : room) : x;
+}
+
 /* Text cut to max_w with "..." when it doesn't fit. */
 static float wd_text_fit(pdraw *d, const pf_size *f, float x, float y, const char *s, float max_w, u32 rgba)
 {
@@ -108,6 +115,7 @@ static void wd_seg_bar(pdraw *d, float x0, float y0, float x1, float y1, float v
 }
 
 static void wd_set(float *r, float x0, float y0, float x1, float y1) { r[0] = x0; r[1] = y0; r[2] = x1; r[3] = y1; }
+/* Pixel edges: the right and bottom ones are outside. */
 static int wd_in(const float *r, float x, float y) { return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
 
 /* Health segments: one per point while they stay at least 3 px wide, else one per 2, 5, 10, 20, 50... points. */
@@ -122,10 +130,6 @@ static int wd_hp_segs(float max, float w)
     }
     return 1;
 }
-
-/* Hit tests (pixel edges: the right and bottom ones are outside). */
-static int wd_contains(const float *r, float x, float y)
-{ return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
 
 /* Only a press and release on the same live control constitute a click. */
 static int wd_click(int *pressed, int hit, int left, int blocked)

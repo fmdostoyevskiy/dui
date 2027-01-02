@@ -113,24 +113,14 @@ static u32 sl_order(u32 id)
 /* The engaged turret that fires next, and whether its weapon in use lays smoke. */
 static void sl_turret(const u32 *units, const void *id, sl_sim_rec *r)
 {
-    const u8 *m = ul_unit_module(units,id);
-    if (!mapped_ptr(m,0x28)) return;
-    u8 *const *tur = *(u8 *const *const *)(m+0x20);
-    u32 n = *(const u32 *)(m+0x24);
-    if (n > 16 || !mapped_ptr(tur,n*4)) return;
-    for (u32 t = 0; t < n; t++) {
-        u8 *T = tur[t];
-        if (!mapped_ptr(T,TURRET_UI+0x18)) continue;
-        const u8 *ui = T+TURRET_UI;
-        if (*(const int *)(ui+4) == -1 || (signed char)ui[0x14] >= 0) continue;   /* as ul_wpn_unit_note */
-        ul_wpn_turret(T,&r->d);
-        u32 active = *(const u32 *)(T+0x80);
-        const u8 *w = *(const u8 *const *)(T+TURRET_WEAPONS)+active*TURRET_WEAPON_SIZE;
-        const u8 *holder = active < 16 && mapped_ptr(w,TURRET_WEAPON_SIZE) ? *(const u8 *const *)(w+0x14) : 0;
-        const u8 *ammo = mapped_ptr(holder,0x10) ? *(const u8 *const *)(holder+0xC) : 0;
-        r->smoke = mapped_ptr(ammo,0x110) && *(const u32 *)(ammo+0x10C) != 0;
-        return;
-    }
+    u8 *T = ul_engaged_turret(units,id);
+    if (!T) return;
+    ul_wpn_turret(T,&r->d);
+    u32 active = *(const u32 *)(T+0x80);
+    const u8 *w = *(const u8 *const *)(T+TURRET_WEAPONS)+active*TURRET_WEAPON_SIZE;
+    const u8 *holder = active < 16 && mapped_ptr(w,TURRET_WEAPON_SIZE) ? *(const u8 *const *)(w+0x14) : 0;
+    const u8 *ammo = mapped_ptr(holder,0x10) ? *(const u8 *const *)(holder+0xC) : 0;
+    r->smoke = mapped_ptr(ammo,0x110) && *(const u32 *)(ammo+0x10C) != 0;
 }
 
 /* Sim thread, per unit of a label and then once for the label: 0xC02C20 runs the pair for each label in turn. */

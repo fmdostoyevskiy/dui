@@ -374,7 +374,7 @@ static float pl_detail(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, fl
         if (n > 1) {
             sb_i(&b, (int)i + 1);
             float base = wd_base(c->idx, ry, ry1);
-            pd_text(d, c->idx, snap(x + (idxw - wd_text_w(c->idx, b.b)) / 2), base, b.b, crit ? PX_CRIT : PX_MUTE);
+            pd_text(d, c->idx, snap(wd_align(c->idx, x, idxw, b.b, 1)), base, b.b, crit ? PX_CRIT : PX_MUTE);
             sb_clear(&b);
         }
         x += idxw;

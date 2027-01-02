@@ -201,7 +201,7 @@ static int rh_arrange(rh_layout *l, float right, float top, float bottom, float 
 
 static int rh_event_hit(const rh_layout *l, float x, float y)
 {
-    if (l->open != 2 || !wd_contains(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
+    if (l->open != 2 || !wd_in(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
     int row = (int)((y-l->players[1]-30*l->s)/(17*l->s));
     return row >= 0 && (u32)row < l->event_count && (l->navigable & (1u<<row)) ? row : -1;
 }
@@ -209,7 +209,7 @@ static int rh_event_hit(const rh_layout *l, float x, float y)
 static int rh_hit(const rh_layout *l, float x, float y)
 {
     for (int i = 1; i <= RH_TIMER; i++)
-        if (wd_contains(l->button[i],x,y)) return i;
+        if (wd_in(l->button[i],x,y)) return i;
     int row = rh_event_hit(l,x,y);
     return row >= 0 ? RH_EVENT0+row : RH_NONE;
 }
@@ -223,12 +223,7 @@ static int rh_same_controls(const rh_layout *a, const rh_layout *b)
 
 static void rh_text_in(pdraw *d, const pf_size *f, float x, float y, float width, const char *text, u32 color,
                        int align)
-{
-    float w = wd_text_w(f,text);
-    if (align == 1 && w < width) x += (width-w)/2;
-    if (align == 2 && w < width) x += width-w;
-    wd_text_fit(d,f,x,y,text,width,color);
-}
+{ wd_text_fit(d,f,wd_align(f,x,width,text,align),y,text,width,color); }
 
 static void rh_text(pdraw *d, float x, float y, float width, float px, const char *text, u32 color, int align)
 { rh_text_in(d,pf_pick(px*d->s),x,y,width,text,color,align); }

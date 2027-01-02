@@ -26,13 +26,7 @@ static u32 pm_weapon_groups(const u8 *tur, u32 nt, int groups[PM_COLS])
         if (nw > 16 || !readable(wp, nw * 0x34)) continue;
         for (u32 w = 0; w < nw; w++, wp += 0x34) {
             int group = *(const int *)(wp + 0x1C);
-            if (group < 0) continue;
-            u32 c = 0;
-            while (c < n && groups[c] < group) c++;
-            if (c == PM_COLS || (c < n && groups[c] == group)) continue;
-            if (n < PM_COLS) n++;
-            for (u32 k = n - 1; k > c; k--) groups[k] = groups[k - 1];
-            groups[c] = group;
+            if (group >= 0) n = keep_lowest(groups, n, PM_COLS, group);
         }
     }
     return n;

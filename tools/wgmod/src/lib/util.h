@@ -17,6 +17,18 @@ static inline int first_time(volatile u32 *mask, u32 bit)
     return !(*mask & one) && !(__sync_fetch_and_or(mask,one) & one);
 }
 
+/* Adds key to the n lowest different ones in keys, in rising order and at most max of them; the new n. */
+static inline u32 keep_lowest(int *keys, u32 n, u32 max, int key)
+{
+    u32 at = 0;
+    while (at < n && keys[at] < key) at++;
+    if (at == max || (at < n && keys[at] == key)) return n;
+    if (n < max) n++;
+    for (u32 k = n-1; k > at; k--) keys[k] = keys[k-1];
+    keys[at] = key;
+    return n;
+}
+
 static inline int same_text(const char *a, const char *b)
 {
     while (*a && *a == *b) { a++; b++; }
