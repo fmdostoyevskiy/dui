@@ -32,13 +32,13 @@ static int los_contour_off_map(const los_overlay_header *h, const float *p, cons
 static u32 los_contour_enter(los_overlay_frame *frame, u32 a, u32 b)
 {
     if (a > b) { u32 swap = a; a = b; b = swap; }
-    const los_overlay_point *pa = &frame->points[a], *pb = &frame->points[b];
+    const world_overlay_point *pa = &frame->points[a], *pb = &frame->points[b];
     if (!((pa->state == 1 && pb->state == 2) || (pa->state == 2 && pb->state == 1))) return LOS_CONTOUR_MAX_EDGES;
     /* Guard-band edges wholly outside the disk are clipped away: spend no
      * probes on them. A chord through the rim keeps its midpoint crossing. */
     float radius = frame->header.radius*frame->header.radius, outside = 0;
     for (u32 i = 0; i < 2; i++) {
-        const los_overlay_point *p = i ? pb : pa;
+        const world_overlay_point *p = i ? pb : pa;
         float x = p->position[0]-frame->header.origin[0], y = p->position[1]-frame->header.origin[1];
         outside += x*x+y*y > radius;
     }
@@ -91,9 +91,9 @@ static void los_contour_sample(los_overlay_frame *frame, const los_ground_contex
     if (frame->header.edge_next == frame->header.edge_count) return;
     u32 index = frame->header.edge_next;
     los_contour_edge *edge = &frame->edges[index];
-    const los_overlay_point *a = &frame->points[edge->a], *b = &frame->points[edge->b];
+    const world_overlay_point *a = &frame->points[edge->a], *b = &frame->points[edge->b];
     float *bounds = g_los_contour_bounds[index], fraction = (bounds[0]+bounds[1])*.5f;
-    los_overlay_point point;
+    world_overlay_point point;
     for (u32 axis = 0; axis < 3; axis++)
         point.position[axis] = a->position[axis]+(b->position[axis]-a->position[axis])*fraction;
     los_overlay_classify_disk(&frame->header,&point,ground,0);

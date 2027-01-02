@@ -121,7 +121,7 @@ static void pd_draw_frame(void *panel, void *ctx)
     pi_flush(&d);
     QueryPerformanceCounter(&t1);
 
-    u32 us = los_elapsed_us(t0,t1);
+    u32 us = elapsed_us(t0,t1);
     g_pd_us_last = us; g_pd_rects_last = d.rects;
     g_pd_us_sum += us; if (us > g_pd_us_max) g_pd_us_max = us;
     if (++g_pd_frames == 600) {

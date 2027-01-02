@@ -12,7 +12,7 @@ static const pm_sim_unit *pm_sim_view(u32 slot, const u8 *data)
     (void)slot; (void)data;
     return have_snapshot ? &snapshot : 0;
 }
-static void pm_wstr(u32 handle, char *out, u32 cap)
+static void wide_text(u32 handle, char *out, u32 cap)
 {
     static const char *names[] = {"M61", "AIM-54", "AIM-9", "ALT"};
     snprintf(out, cap, "%s", handle < 4 ? names[handle] : "?");

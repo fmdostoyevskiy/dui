@@ -143,10 +143,10 @@ static ar_correction ar_corrected(u32 target, u32 team)
     /* Each object is copied out in one guarded read (probe_copy) and read from the copy: the sim frees and recycles
      * these between a check and a later read, so a pointer found mapped is not trusted to stay so. */
     ar_correction c = {-1,0xFFFFFFFFu,0,0xFFFFFFFFu};
-    const u8 *tp = od_object(target);
+    const u8 *tp = uo_object(target);
     u8 t[0x144], owner[0x60], vis[0x28+20*16], side[0x40];
     if (!heap_ptr(tp) || !probe_copy(t,tp,sizeof t) || *(const u32 *)(t+0x20) != target || team >= 20) return c;
-    const u8 *op = od_object(*(const u32 *)(t+0x24));
+    const u8 *op = uo_object(*(const u32 *)(t+0x24));
     if (!heap_ptr(op) || !probe_copy(owner,op,sizeof owner)) return c;
     c.owner_team = *(const u32 *)(owner+0x5C);
     c.relation = ar_relation(c.owner_team,team);
@@ -168,15 +168,15 @@ static ar_correction ar_corrected(u32 target, u32 team)
 /* Unit id's current order if it is an attack (Attack, Attack2, Shoot): its target id, and the token's offset. */
 static u32 ar_order_target(u32 id, u32 *token_offset)
 {
-    const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
+    const u8 *se = sim_module(0,0xC8,id,UO_VT_STATE_ENGINE);
     if (!mapped_ptr(se,0x1C)) return 0xFFFFFFFFu;
     u32 token = *(const u32 *)(se+0x10);
     static const u32 attack[3] = {0x24,0x28,0x30};
     u32 i = 0;
-    while (i < 3 && od_token(attack[i]) != token) i++;
+    while (i < 3 && uo_token(attack[i]) != token) i++;
     if (i == 3 || !token) return 0xFFFFFFFFu;
-    od_params p;
-    od_read_params((const u8 *)*(const u32 *)(se+0x18),&p);
+    uo_params p;
+    uo_read_params((const u8 *)*(const u32 *)(se+0x18),&p);
     if (token_offset) *token_offset = attack[i];
     return p.target;
 }
@@ -186,8 +186,8 @@ static u32 ar_gun_target(u32 id, u32 company, u32 *token_offset)
 {
     u32 target = ar_order_target(id,token_offset), token = 0;
     if (target != 0xFFFFFFFFu) return target;
-    const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
-    if (!mapped_ptr(se,0x1C) || *(const u32 *)(se+0x10) != od_token(0x14)) return 0xFFFFFFFFu;
+    const u8 *se = sim_module(0,0xC8,id,UO_VT_STATE_ENGINE);
+    if (!mapped_ptr(se,0x1C) || *(const u32 *)(se+0x10) != uo_token(0x14)) return 0xFFFFFFFFu;
     target = ar_order_target(company,&token);
     if (token != 0x28) return 0xFFFFFFFFu;
     if (token_offset) *token_offset = token;
@@ -246,7 +246,7 @@ static float ar_predicted_radius(const u8 *ammo, float distance, int correct)
     float hi = *(const float *)(ammo+0x6C), lo = *(const float *)(ammo+0x70);
     float dmin = *(const float *)(ammo+0x9C), dmax = *(const float *)(ammo+0xA0), tan = *(const float *)(ammo+0x98);
     float corrected = *(const float *)(ammo+0xA4), g = *AR_SCATTER_G;
-    if (!los_finite(hi) || !los_finite(lo) || !los_finite(dmin) || !los_finite(dmax) || !los_finite(tan)) return 0;
+    if (!is_finite(hi) || !is_finite(lo) || !is_finite(dmin) || !is_finite(dmax) || !is_finite(tan)) return 0;
     float band = hi-lo > 1 ? hi-lo : 1, f = (distance-lo)/band;
     if (f < 0) f = 0;
     if (f > 1) f = 1;
@@ -254,7 +254,7 @@ static float ar_predicted_radius(const u8 *ammo, float distance, int correct)
     if (!(g > 0 && g < 100)) g = 1;
     if (!correct) r *= g;
     else if (corrected > 0 && corrected < 100) r *= corrected*g;
-    return r > 0 && los_finite(r) ? r : 0;
+    return r > 0 && is_finite(r) ? r : 0;
 }
 
 static int ar_ticks(void)   /* the sim clock, or -1 */
@@ -287,7 +287,7 @@ typedef struct {
     int first_puff;                       /* the earliest impact tick of the smoke salvo's rounds */
     float radius;                         /* the ring's radius at the last refresh, kept while it counts down */
     float aim[3];
-    char tag[AR_MAX_TAG+1];
+    char tag[TEAM_NAME_MAX+1];
     ar_gun gun[AR_MAX_PIECES];
 } ar_marker;
 static ar_marker g_ar_markers[AR_MAX_MARKERS];
@@ -359,7 +359,7 @@ static void ar_log_marker(const ar_marker *m, const ar_weapon *w)
     sb_s(&b,m->token == 0x24 ? " Attack" : m->token == 0x28 ? " Attack2" : " Shoot");
     sb_s(&b,", target "); sb_x(&b,m->target);
     sb_s(&b,m->unit_target ? " (a unit)" : " (ground)"); sb_s(&b," object vtable ");
-    const u8 *o = od_object(m->target);
+    const u8 *o = uo_object(m->target);
     sb_x(&b,o ? *(const u32 *)o : 0);
     sb_s(&b,", HE "); sb_u(&b,m->he); sb_s(&b,", AP "); sb_u(&b,m->ap); sb_s(&b," (PhysicalDamages "); sb_f(&b,*(const float *)(w->ammo+0xAC),2);
     sb_s(&b,")"); if (m->smoke) sb_s(&b,", smoke");
@@ -486,7 +486,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
                 for (u32 k = 0; k < g_ar_finished_count; k++) if (g_ar_finished[k].id == id) { ar_forget(k); break; }
                 continue;
             }
-            const u8 *owner = od_owner(id);
+            const u8 *owner = uo_owner(id);
             if (!mapped_ptr(owner,0x60)) continue;
             u32 owner_team = *(const u32 *)(owner+0x5C);
             int mine = owner == player;
@@ -495,7 +495,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
             if (!ar_weapon_of(id,&w)) continue;
             float aim[3];
             u32 unit_target;
-            int aimed = od_aim_point(target,team,aim,&unit_target);
+            int aimed = uo_aim_point(target,team,aim,&unit_target);
             if (ar_finished(id,target,unit_target,aimed ? aim : 0,ms)) continue;
             ar_marker *m = ar_find(company,target,id);
             if (m) {
@@ -526,13 +526,13 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
                 m->mine = (u32)mine; m->team = owner_team; m->unit_target = unit_target;
                 memcpy(m->aim,aim,sizeof m->aim);
                 float he = *(const float *)(w.ammo+0xAC);
-                m->he = los_finite(he) && he > 0 ? (u32)(he+.5f) : 0;
+                m->he = is_finite(he) && he > 0 ? (u32)(he+.5f) : 0;
                 /* A rocket's bomblets carry no HE of their own (PhysicalDamages is the stock 1) and an armour-piercing
                  * value instead, coded in the damage family, Arme +E8 (ar_card_ap). */
                 m->ap = m->he <= 1 ? ar_card_ap(*(const u32 *)(w.ammo+0xE8)) : 0;
                 if (m->ap) m->he = 0;
                 m->smoke = *(const u32 *)(w.ammo+0x10C) != 0;
-                if (!mine) ar_team_name_get(owner_team,m->tag);
+                if (!mine) team_name_get(owner_team,m->tag);
                 m->changed_tick = ar_ticks();
                 m->corrected = -1;
                 if (ar_once(AR_DIAG_ORDER)) log_s("dui: artillery: a stack's indirect-fire order found\n");
@@ -553,7 +553,7 @@ static void ar_scan(const u8 *player, u32 team, u32 ms)
             g->id = id; g->total = ar_salvo_rounds(&w); g->start_serial = serial;
             g->last_left = heap_ptr(w.S) ? *(const int *)(w.S+8) : -1;
             float t = *(const float *)(w.ammo+0x58);
-            g->aim_units = los_finite(t) && t >= 1 ? (u32)((t < AR_AIM_MAX_S ? t : AR_AIM_MAX_S)+.5f) : 1;
+            g->aim_units = is_finite(t) && t >= 1 ? (u32)((t < AR_AIM_MAX_S ? t : AR_AIM_MAX_S)+.5f) : 1;
             if (m->guns == 1) ar_log_marker(m,&w);
         }
     }
@@ -565,7 +565,7 @@ static void ar_refresh_marker(ar_marker *m, u32 team, int ticks, u32 ms)
     if (!m->unit_target) {   /* the game moves or recycles a ground target for a new order */
         float at[3];
         u32 unit;
-        if (od_aim_point(m->target,team,at,&unit) && (unit || ar_moved(at,m->aim))) {
+        if (uo_aim_point(m->target,team,at,&unit) && (unit || ar_moved(at,m->aim))) {
             u32 any = 0;
             for (u32 i = 0; i < m->guns; i++)
                 if (!m->gun[i].left) { m->gun[i].left = m->gun[i].cut = 1; any = 1; }
@@ -590,14 +590,14 @@ static void ar_refresh_marker(ar_marker *m, u32 team, int ticks, u32 ms)
     for (u32 i = 0; i < m->guns; i++) {
         ar_gun *g = &m->gun[i];
         ar_weapon w;
-        const u8 *unit = od_object(g->id);
+        const u8 *unit = uo_object(g->id);
         int alive = unit && *(const u32 *)(unit+0x20) == g->id && ar_weapon_of(g->id,&w);
         if (!alive) {   /* after its last round this is only the turret moving on; before it, the gun is gone */
             if (!g->cut && g->fired < g->total && ar_once(AR_DIAG_LOST))
                 log_s("dui: artillery: a gun left its salvo before its last round (lost or out of its weapon)\n");
             g->cut = 1; g->lost = 1; g->left = 1; continue;
         }
-        od_unit_position(unit,g->id,g->position);
+        uo_unit_position(unit,g->id,g->position);
         if (!g->left) {   /* after its last round too: off the order now, any order later is a new one */
             u32 token;
             if (ar_gun_target(g->id,m->company,&token) != m->target) g->cut = g->left = 1;
@@ -607,10 +607,10 @@ static void ar_refresh_marker(ar_marker *m, u32 team, int ticks, u32 ms)
             g->radius_predicted = ar_predicted_radius(w.ammo,ar_sqrt(dx*dx+dy*dy+dz*dz),m->corrected == 1);
         }
         float reach = *(const float *)(w.ammo+0x6C);   /* PorteeMaximale, native units; /units = the card's metres */
-        if (g_od_units > 0 && los_finite(reach) && reach >= AR_LONG_RANGE_M*g_od_units) m->long_range = 1;
+        if (g_od_units > 0 && is_finite(reach) && reach >= AR_LONG_RANGE_M*g_od_units) m->long_range = 1;
         int state = *(const int *)(w.T+0x84);
         float start = *(const float *)(w.T+0x2C), end = *(const float *)(w.T+0x28);
-        if (state == 2 && los_finite(start) && los_finite(end) && end > start) {
+        if (state == 2 && is_finite(start) && is_finite(end) && end > start) {
             u32 u = (u32)((end-start < AR_AIM_MAX_S ? end-start : AR_AIM_MAX_S)+.5f);
             g->aim_units = u ? u : 1;
             g->aim_start = start; g->aim_span = end-start;
@@ -666,7 +666,7 @@ static void ar_read_rounds(int ticks)
                 if (!m->unit_target) {   /* a unit target moves and adds its size: only a ground aim measures scatter */
                     const float *at = (const float *)(r+0x20);
                     float dx = at[0]-m->aim[0], dy = at[1]-m->aim[1], off = ar_sqrt(dx*dx+dy*dy);
-                    if (los_finite(off) && off > g->seen) g->seen = off;
+                    if (is_finite(off) && off > g->seen) g->seen = off;
                 }
                 if (ar_once(AR_DIAG_ROUND)) log_s("dui: artillery: rounds matched to their gun (record +08 = shooter id)\n");
                 ar_log_round(m,g,r,ticks);
@@ -835,7 +835,7 @@ static void ar_emit_notch(od_frame *f, const ar_ring_geo *g, float angle, float 
     float dx = sn, dy = -cs, tx = cs*g->notch_half, ty = sn*g->notch_half;
     int known;
     float z = ar_ground(g->x+dx*g->r,g->y+dy*g->r,g->z,&known)+lift;
-    od_strip_new(f,2,colour)->caps = LOS_RIBBON_START | LOS_RIBBON_END;
+    od_strip_new(f,2,colour)->caps = GD_RIBBON_START | GD_RIBBON_END;
     float r0 = g->r-length/2, r1 = g->r+length/2;
     if (r0 < g->notch_floor) r0 = g->notch_floor;
     od_point(&f->p[f->h.next++],g->x+dx*r0+tx,g->y+dy*r0+ty,z,known);
@@ -858,7 +858,7 @@ static void ar_text(od_frame *f, const ar_ring_geo *g, float down_screen, float 
     t->plate = plate; t->to = 0; t->px = px; t->tall = g->tall;
     t->fit = *g->caption;
     if (down_screen < 0) t->fit.edge = -t->fit.edge;
-    float width = los_overlay_label_width(t->s), height = LOS_OVERLAY_LABEL_HEIGHT*t->tall;
+    float width = gd_overlay_label_width(t->s), height = GD_OVERLAY_LABEL_HEIGHT*t->tall;
     float x = g->x+down_screen*axes[2], y = g->y+down_screen*axes[3];
     for (u32 i = 0; i < 4; i++) {
         float along = (i >= 2 ? .5f : -.5f)*width*px, down = (i & 1 ? .5f : -.5f)*height*px;
@@ -878,7 +878,7 @@ typedef struct { u32 base, aim, light; } ar_shades;
 static ar_shades ar_ring_shades(int mine)
 {
     u32 which = mine ? CO_SALVO_OWN : CO_SALVO_ALLY, rgb = g_co[which];
-    if (!g_los_true_colours && rgb == g_co_default[which]) {
+    if (!g_true_colours && rgb == g_co_default[which]) {
         ar_shades old = {GP_ARGB(GP_PLAYER_SELF_DARK),GP_ARGB(GP_PLAYER_SELF),GP_ARGB(GP_PLAYER_SELF_LIGHT)};
         if (!mine) { old.base = GP_ARGB(GP_PLAYER_ALLY_DARK); old.aim = GP_ARGB(GP_PLAYER_ALLY); old.light = GP_ARGB(GP_PLAYER_ALLY_LIGHT); }
         return old;
@@ -944,13 +944,13 @@ static void ar_emit(od_frame *f, const ar_marker *m, const ar_layout *l, float r
      * at whatever angle the minimap has turned to (view.h). */
     float axes[4];
     view_axes(axes);
-    float px = AR_TEXT_SCALE*r*.17f/LOS_OVERLAY_LABEL_HEIGHT;
+    float px = AR_TEXT_SCALE*r*.17f/GD_OVERLAY_LABEL_HEIGHT;
     if (px < u*.8f*AR_TEXT_SCALE) px = u*.8f*AR_TEXT_SCALE;
     if (px > u*4*AR_TEXT_SCALE) px = u*4*AR_TEXT_SCALE;
     ar_caption fit;
     ar_caption_size(&g,axes,&px,g_salvo_text_size,g_salvo_text_scaling,&fit);
     fit.edge = g.r+g.prog+g.outline;
-    float line = LOS_OVERLAY_LABEL_HEIGHT*px*g.tall, edge = fit.edge+line*.3f;
+    float line = GD_OVERLAY_LABEL_HEIGHT*px*g.tall, edge = fit.edge+line*.3f;
     u32 rgb[3] = {GP_LINE_1 >> 8, GP_TEXT_8 >> 8, c_light & 0xFFFFFF};
     u32 plate = AR_PLATE;
     char text[24];
@@ -1052,7 +1052,7 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
         if (m->unit_target && !following) m->hidden = 1;
         else if (m->unit_target) {   /* a unit target is followed only while the local team sees it; the guns may fire on */
             float at[3];
-            if (od_target_position(m->target,team,at)) memcpy(m->aim,at,sizeof at);
+            if (uo_target_position(m->target,team,at)) memcpy(m->aim,at,sizeof at);
             else m->hidden = 1;
         }
         float radius = 0;
@@ -1082,7 +1082,7 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
             continue;
         }
         if (!m->mine && !m->tag[0]) {
-            ar_team_name_get(m->team,m->tag);
+            team_name_get(m->team,m->tag);
             if (!m->tag[0] && ar_once(AR_DIAG_NAME)) log_s("dui: artillery: an ally's name is not known yet (roster); tag shows ALLY\n");
         }
         if (m->hidden && !layout.in_air) continue;   /* nothing of ours is on its way to where it was last seen */
@@ -1099,7 +1099,7 @@ static void ar_update(od_frame *f, const u8 *world, const u8 *player, u32 team, 
 }
 
 /* The font size a caption is drawn at, for a caption that shows `scale` screen pixels per layout unit (the layout
- * is the 14 px font's, los_overlay_label_width): the baked size nearest 14*scale, so one glyph pixel covers about
+ * is the 14 px font's, gd_overlay_label_width): the baked size nearest 14*scale, so one glyph pixel covers about
  * one screen pixel instead of a 14 px glyph magnified into soft blocks. Below 8 px the 8 px font, past the largest
  * baked size that one (magnified, as before). No scale known (0): the 14 px font, as before. */
 static const pf_size *ar_caption_font(float scale, const u8 **data)
@@ -1124,19 +1124,19 @@ static const pf_size *ar_caption_font(float scale, const u8 **data)
 /* Screen pixels per layout unit of a caption on its four corners (ar_text: 0/1 left, 2/3 right, odd at the
  * bottom): the geometric mean of its width's and its height's scales, which part as the ground tilts away from the
  * camera. 0 without a recent camera snapshot (view.h). */
-static float ar_caption_scale(const los_overlay_point *c, float width, u32 now)
+static float ar_caption_scale(const world_overlay_point *c, float width, u32 now)
 {
     float across = view_screen_distance(c[0].position,c[2].position,now)+
                    view_screen_distance(c[1].position,c[3].position,now);
     float down = view_screen_distance(c[0].position,c[1].position,now)+
                  view_screen_distance(c[2].position,c[3].position,now);
     if (!(across > 0 && down > 0)) return 0;
-    return wg_sqrt(across/(2*width)*(down/(2*LOS_OVERLAY_LABEL_HEIGHT)));
+    return wg_sqrt(across/(2*width)*(down/(2*GD_OVERLAY_LABEL_HEIGHT)));
 }
 
 /* The caption's corners c for this very frame. The producer lays it out some 30 times a second and in steps; here it takes the
  * size the camera asks for now, growing from the marker's edge, over the ground as its corners have it. */
-static void ar_refit(const od_text *t, los_overlay_point *c, u32 now)
+static void ar_refit(const od_text *t, world_overlay_point *c, u32 now)
 {
     float tall = 1, px = ar_caption_fit(&t->fit,now,&tall);
     memcpy(c,t->c,sizeof t->c);
@@ -1158,10 +1158,10 @@ static int ar_draw_text(void *batch, const od_text *t, u32 *quads)
 {
     for (u32 i = 0; i < 4; i++) if (t->c[i].state != 1) return 1;
     u32 now = GetTickCount();
-    los_overlay_point c[4];
+    world_overlay_point c[4];
     ar_refit(t,c,now);
-    float width = los_overlay_label_width(t->s);
-    if (!los_overlay_label_rect(batch,c,width,0,0,width,LOS_OVERLAY_LABEL_HEIGHT,t->plate,AR_LIFT*7,quads)) return 0;
+    float width = gd_overlay_label_width(t->s);
+    if (!gd_overlay_label_rect(batch,c,width,0,0,width,GD_OVERLAY_LABEL_HEIGHT,t->plate,AR_LIFT*7,quads)) return 0;
     const u8 *data;
     const pf_size *font = ar_caption_font(ar_caption_scale(c,width,now),&data);
     float k = 14.0f/font->px, advance = 0;
@@ -1174,7 +1174,7 @@ static int ar_draw_text(void *batch, const od_text *t, u32 *quads)
         u8 ch = (u8)t->s[i];
         if (ch < PF_FIRST || ch > PF_LAST) continue;
         const pf_glyph *glyph = &font->g[ch-PF_FIRST];
-        if (!los_overlay_label_glyph(batch,c,width,glyph,data,pen,baseline,k,
+        if (!gd_overlay_label_glyph(batch,c,width,glyph,data,pen,baseline,k,
                 t->rgb[t->colour[i] < 3 ? t->colour[i] : 0],AR_LIFT*7+26,quads)) return 0;
         pen += glyph->adv16/16.0f*k;
     }

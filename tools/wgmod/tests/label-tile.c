@@ -110,12 +110,12 @@ static void label(float px, float py, float u, float p, int firing, int dimmed, 
     fill(px, py, px + w, py + h, 0x6A7A88);
     fill(px + 1, py + 1, px + w - 1, py + h - 1, 0x28364A);
     float sz, gap;
-    lr_tile_slot(h, 1, &sz, &gap);
+    ut_tile_slot(h, 1, &sz, &gap);
     float x1 = snap(px - gap), y0 = snap(py + (h - sz) / 2);
     tile[0] = x1 - sz; tile[1] = y0; tile[2] = sz;
     if (p < 0) return;
     pdraw d = {0, 0, 1, 0, 0};
-    lr_lock_tile(&d, x1 - sz, y0, sz, p, firing, dimmed, u);
+    ut_lock_tile(&d, x1 - sz, y0, sz, p, firing, dimmed, u);
     flush();
 }
 
@@ -129,8 +129,8 @@ typedef struct {
     float aim0, aim1;
 } sim_tur;
 
-static lr_aim_mem g_m;
-static lr_aim_out g_o;
+static ut_aim_mem g_m;
+static ut_aim_out g_o;
 static sim_tur g_t;
 static float g_t_ms;   /* frame clock, ms */
 
@@ -138,14 +138,14 @@ static float g_t_ms;   /* frame clock, ms */
 static void frames(float until)
 {
     for (; g_t_ms < until * 1000; g_t_ms += 16) {
-        lr_aim_in in;
+        ut_aim_in in;
         memset(&in, 0, sizeof in);
         in.now = g_t_ms / 1000;
         in.ms = (u32)g_t_ms;
         in.rec = g_t.rec;
         in.target = g_t.target; in.turret = 0x1000; in.tstate = g_t.state; in.rounds = g_t.rounds;
         in.aim_start = g_t.aim0; in.aim_end = g_t.aim1;
-        g_o = lr_aim_step(&g_m, &in);
+        g_o = ut_aim_step(&g_m, &in);
     }
 }
 static int near(float a, float b, float e) { return fabsf(a - b) <= e; }
@@ -207,13 +207,13 @@ static void state_tests(void)
 
     /* Without a sim record: the game's aim value, as before (only used if the hooks are off). */
     memset(&g_m, 0, sizeof g_m);
-    lr_aim_in in;
+    ut_aim_in in;
     memset(&in, 0, sizeof in);
     in.aim = 0.4f;
-    g_o = lr_aim_step(&g_m, &in);
+    g_o = ut_aim_step(&g_m, &in);
     CHECK(near(g_o.p, 0.4f, 1e-6f));
     in.aim = 1; in.ms = 100; in.ammo_drop = 1;
-    g_o = lr_aim_step(&g_m, &in);
+    g_o = ut_aim_step(&g_m, &in);
     CHECK(g_o.p == 1 && g_o.flashing);
 }
 
@@ -225,26 +225,26 @@ int main(void)
 
     /* sincos against known angles */
     float s, c;
-    lr_sincos(0.125f, &s, &c);  CHECK(s > 0.7070f && s < 0.7072f && c > 0.7070f && c < 0.7072f);
-    lr_sincos(0.3f, &s, &c);    CHECK(s > 0.9510f && s < 0.9512f && c > -0.3091f && c < -0.3089f);   /* 108 deg */
-    lr_sincos(1.0f, &s, &c);    CHECK(s > -0.0001f && s < 0.0001f && c > 0.9999f);
+    ut_sincos(0.125f, &s, &c);  CHECK(s > 0.7070f && s < 0.7072f && c > 0.7070f && c < 0.7072f);
+    ut_sincos(0.3f, &s, &c);    CHECK(s > 0.9510f && s < 0.9512f && c > -0.3091f && c < -0.3089f);   /* 108 deg */
+    ut_sincos(1.0f, &s, &c);    CHECK(s > -0.0001f && s < 0.0001f && c > 0.9999f);
 
     /* the pulse: 0.4 s flash / 0.4 s dim while firing; a flash in progress finishes when firing stops */
     {
-        lr_pulse q = {0, 0, 0};
-        CHECK(!lr_pulse_update(&q, 1000, 0));
-        CHECK(lr_pulse_update(&q, 1000, 1) && lr_pulse_update(&q, 1399, 1));
-        CHECK(!lr_pulse_update(&q, 1400, 1) && !lr_pulse_update(&q, 1799, 1));
-        CHECK(lr_pulse_update(&q, 1800, 1));
-        CHECK(lr_pulse_update(&q, 2100, 0) && !lr_pulse_update(&q, 2200, 0));   /* stopped mid-flash: ends at 2200 */
-        CHECK(lr_pulse_update(&q, 5000, 1) && lr_pulse_update(&q, 5000, 0));   /* a lone shot gets a whole flash */
-        CHECK(lr_pulse_update(&q, 5399, 0) && !lr_pulse_update(&q, 5400, 0));
-        CHECK(!lr_pulse_update(&q, 5600, 0));                                   /* stopped in a dim phase: stays dim */
+        ut_pulse q = {0, 0, 0};
+        CHECK(!ut_pulse_update(&q, 1000, 0));
+        CHECK(ut_pulse_update(&q, 1000, 1) && ut_pulse_update(&q, 1399, 1));
+        CHECK(!ut_pulse_update(&q, 1400, 1) && !ut_pulse_update(&q, 1799, 1));
+        CHECK(ut_pulse_update(&q, 1800, 1));
+        CHECK(ut_pulse_update(&q, 2100, 0) && !ut_pulse_update(&q, 2200, 0));   /* stopped mid-flash: ends at 2200 */
+        CHECK(ut_pulse_update(&q, 5000, 1) && ut_pulse_update(&q, 5000, 0));   /* a lone shot gets a whole flash */
+        CHECK(ut_pulse_update(&q, 5399, 0) && !ut_pulse_update(&q, 5400, 0));
+        CHECK(!ut_pulse_update(&q, 5600, 0));                                   /* stopped in a dim phase: stays dim */
         /* 25 days after the system started the clock passes 2^31: a label that never fired does not flash. */
-        lr_pulse old = {0, 0, 0};
-        CHECK(!lr_pulse_update(&old, 0x90000000u, 0));
-        CHECK(lr_pulse_update(&old, 0x90000000u, 1) && lr_pulse_update(&old, 0x90000001u, 0));
-        CHECK(!lr_pulse_update(&old, 0x90000200u, 0) && !lr_pulse_update(&old, 0x20000000u, 0));
+        ut_pulse old = {0, 0, 0};
+        CHECK(!ut_pulse_update(&old, 0x90000000u, 0));
+        CHECK(ut_pulse_update(&old, 0x90000000u, 1) && ut_pulse_update(&old, 0x90000001u, 0));
+        CHECK(!ut_pulse_update(&old, 0x90000200u, 0) && !ut_pulse_update(&old, 0x20000000u, 0));
     }
 
     state_tests();
@@ -256,9 +256,9 @@ int main(void)
         int w0 = -1, band0 = -1;
         for (int i = 0; i < 40; i++) {
             float raw[4] = {100.03f + i * 0.0731f, 50.11f - i * 0.047f, 181.4f + i * 0.0731f, 75.62f - i * 0.047f}, r[4];
-            lr_plate_snap(raw, r);
+            ut_plate_snap(raw, r);
             CHECK(fabsf(r[0] - raw[0]) <= 0.5f && fabsf(r[1] - raw[1]) <= 0.5f);
-            float t = lr_px(3 * lr_unit(r[3] - r[1]));
+            float t = ut_px(3 * ut_unit(r[3] - r[1]));
             /* pixels whose centre lies in [a, b) */
             #define COVER(a, b) ((int)ceilf((b) - c) - (int)ceilf((a) - c))
             int w = COVER(r[0], r[2]), h = COVER(r[1], r[3]);
@@ -277,14 +277,14 @@ int main(void)
         for (int m = 6; m <= 16; m += 2) for (float hud = 1; hud < 2.1f; hud += 0.5f) {
             float last = 0, last_gap = 0;
             for (int i = 0; i < 6; i++) {
-                float h = f[i] * (26 + m) * hud, u = lr_unit(h), sz, gap;
-                lr_tile_slot(h, hud, &sz, &gap);
-                CHECK(sz >= last && gap >= last_gap && sz < h && gap >= lr_px(2 * u));
-                CHECK(sz >= lr_px(17 * u) && gap <= 4 * u + 0.01f);
-                if (h >= LR_PLATE_DEFAULT * hud) CHECK(sz == lr_px(17 * u) && gap == 4 * u);
+                float h = f[i] * (26 + m) * hud, u = ut_unit(h), sz, gap;
+                ut_tile_slot(h, hud, &sz, &gap);
+                CHECK(sz >= last && gap >= last_gap && sz < h && gap >= ut_px(2 * u));
+                CHECK(sz >= ut_px(17 * u) && gap <= 4 * u + 0.01f);
+                if (h >= UT_PLATE_DEFAULT * hud) CHECK(sz == ut_px(17 * u) && gap == 4 * u);
                 last = sz; last_gap = gap;
                 if (m == 12 && hud == 1) {
-                    printf("label size %d: plate %.1f tile %.0f (was %.0f) gap %.1f (was %.1f)\n", i, h, sz, lr_px(17 * u), gap, 4 * u);
+                    printf("label size %d: plate %.1f tile %.0f (was %.0f) gap %.1f (was %.1f)\n", i, h, sz, ut_px(17 * u), gap, 4 * u);
                     float t[3];
                     label(40 + i * 110, 175, h / 34, 0.35f, 0, 0, t);
                 }

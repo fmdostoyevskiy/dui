@@ -90,7 +90,7 @@ static void wb_control_add(u8 *component, u8 *button, const float *r)
 static int wb_control_hit(float x, float y)
 {
     for (u32 i = 0; i < g_wb_ncontrol; i++)
-        if (pl_in(g_wb_control[i].r, x, y)) return (int)i + 1;
+        if (wd_in(g_wb_control[i].r, x, y)) return (int)i + 1;
     return 0;
 }
 
@@ -156,7 +156,7 @@ static int wb_refresh_toggle(u8 *W, u8 *b, int blocked)
 static int wb_container(const u8 *w)
 {
     const u32 *vt = *(const u32 *const *)w;
-    return vt_ptr(vt) && readable(vt + 10, 4) && vt[10] == WB_VT_KIDS;
+    return vt_ptr(vt) && readable(vt + 10, 4) && vt[10] == NW_VT_KIDS;
 }
 
 static void wb_walk(u8 *w, u8 *parent, u32 depth, int shown)
@@ -330,9 +330,9 @@ static void wb_input(const wb_spot *s, void *in, u8 *event)
 /* On the panel as drawn: its body, or a fire-detail block standing on it. The space beside a block is the map's. */
 static int wb_panel_hit(float x, float y)
 {
-    if (pl_in(g_pl_hits.frame, x, y)) return 1;
+    if (wd_in(g_pl_hits.frame, x, y)) return 1;
     for (u32 k = 0; k < PM_COLS; k++)
-        if (g_pl_hits.detail_shown[k] && pl_in(g_pl_hits.detail[k], x, y)) return 1;
+        if (g_pl_hits.detail_shown[k] && wd_in(g_pl_hits.detail[k], x, y)) return 1;
     return 0;
 }
 

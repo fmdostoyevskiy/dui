@@ -51,14 +51,14 @@ static int los_adaptive_split(const los_overlay_frame *frame, u32 x, u32 y, u32 
     float z01 = frame->points[base+step*stride].position[2];
     float z11 = frame->points[base+step*stride+step].position[2];
     for (u32 j = 0; j <= step; j += half) for (u32 i = 0; i <= step; i += half) {
-        const los_overlay_point *point = &frame->points[base+j*stride+i];
+        const world_overlay_point *point = &frame->points[base+j*stride+i];
         if (point->state == 4) continue; /* Only children missing the disk use it. */
         if (point->state != state) return 1;
         if (state != 2) continue;
         float u = (float)i/step, v = (float)j/step;
         float expected = i+j <= step ? z00+(z10-z00)*u+(z01-z00)*v :
             z11+(z01-z11)*(1-u)+(z10-z11)*(1-v);
-        if (!los_close(point->position[2],expected,13)) return 1;
+        if (!world_close(point->position[2],expected,13)) return 1;
     }
     return 0;
 }

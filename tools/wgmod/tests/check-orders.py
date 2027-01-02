@@ -22,13 +22,13 @@ for address, length, expected in guards:
 
 # Every class constant is the vtable of the class it is named for (RTTI complete object locator).
 classes = {
-    'OD_VT_STATE_ENGINE': 'TStateEngineModule', 'OD_VT_GROUPABLE': 'TGroupableUnitModule',
-    'OD_VT_GROUP': 'TGroupModule', 'OD_VT_LAND_HANDLER': 'TMouvementHandlerLandVehicle',
-    'OD_VT_LINK_TEAM': 'TLinkTeamModule', 'OD_VT_DESTINATION': 'TOrderWithDestinationParameters',
-    'OD_VT_TARGET': 'TOrderWithTargetParameters', 'OD_VT_DEST_TARGET': 'TOrderWithDestinationOrTargetParameters',
-    'OD_VT_MOVE': 'TMoveOrderParameters', 'OD_VT_ATTACK': 'TAttackOrderParameters',
+    'UO_VT_STATE_ENGINE': 'TStateEngineModule', 'UO_VT_GROUPABLE': 'TGroupableUnitModule',
+    'UO_VT_GROUP': 'TGroupModule', 'OD_VT_LAND_HANDLER': 'TMouvementHandlerLandVehicle',
+    'UO_VT_LINK_TEAM': 'TLinkTeamModule', 'UO_VT_DESTINATION': 'TOrderWithDestinationParameters',
+    'UO_VT_TARGET': 'TOrderWithTargetParameters', 'UO_VT_DEST_TARGET': 'TOrderWithDestinationOrTargetParameters',
+    'UO_VT_MOVE': 'TMoveOrderParameters', 'UO_VT_ATTACK': 'TAttackOrderParameters',
     'IN_VT_GHOST': 'TGhostManager', 'IN_VT_PRODUCTION': 'TProductionRenfort',
-    'OD_VT_SHOOT': 'TShootOrderParameters', 'OD_VT_LOAD': 'TOrderLoadParameters',
+    'UO_VT_SHOOT': 'TShootOrderParameters', 'UO_VT_LOAD': 'TOrderLoadParameters',
 }
 for name, cls in classes.items():
     value = int(re.search(rf'#define {name}\s+(0x[0-9A-F]+)u', source).group(1), 16)
@@ -48,13 +48,13 @@ for m in re.finditer(rb'\x68(....)\x8d\x4e(.)\xe8|\x68(....)\x8d\x8e(....)\xe8',
         names[struct.unpack('<I', m.group(4))[0]] = pe.cstr(struct.unpack('<I', m.group(3))[0])
 names[0x10] = pe.cstr(0x1947C80)
 # Each mapped token's name in orders.h is the one the constructor gives that field.
-mapped = re.findall(r'\{(0x[0-9A-F]+),OD_[A-Z_]+,"(\w+)"\}', source)
+mapped = re.findall(r'\{(0x[0-9A-F]+),UO_[A-Z_]+,"(\w+)"\}', source)
 assert len(mapped) >= 24
 for offset, name in mapped:
     o = int(offset, 16)
     assert names.get(o) == name, f'token +{o:#x} is {names.get(o)}, not {name}'
-assert re.search(r'#define OD_TOKEN_MOVE\s+0x18\n', source) and names[0x18] == 'Move'
-assert re.search(r'#define OD_TOKEN_FOLLOW\s+0x2C\n', source) and names[0x2C] == 'FollowFormation'
+assert re.search(r'#define UO_TOKEN_MOVE\s+0x18\n', source) and names[0x18] == 'Move'
+assert re.search(r'#define UO_TOKEN_FOLLOW\s+0x2C\n', source) and names[0x2C] == 'FollowFormation'
 
 # Order id -> token (0xD2DB70, byte table 0xD2DD9C, jump table 0xD2DD38): UnloadFromTransport (0xE) takes the default
 # case, whose getter 0xB6F5B0 returns the None token (+0x10); Move (4) has a case of its own.
@@ -63,7 +63,7 @@ case = lambda i: pe.u32(0xD2DD38 + 4 * pe.d[pe.va2off(0xD2DD9C + i)])
 assert case(0xE) == 0xD2DD24 and case(4) != 0xD2DD24, 'order id to token switch'
 off = pe.va2off(0xB6F5B0)
 assert pe.d[off:off + 8] == bytes.fromhex('a1 20 af 03 02 8b 48 10'), 'None token getter'
-assert re.search(r'#define OD_ORDER_ID_UNLOAD\s+0x0E\n', source)
+assert re.search(r'#define UO_ORDER_ID_UNLOAD\s+0x0E\n', source)
 off = pe.va2off(0xAC1B38)     # the group's init stores property 0x48 at +0x8C
 assert pe.d[off:off + 6] == bytes.fromhex('89 85 8c 00 00 00'), 'group order id'
 
@@ -79,7 +79,7 @@ for at, field, name in ((0xCFF849, 0x24, 'FXFeedbackMove'), (0xCFF862, 0x28, 'FX
     o = pe.va2off(at)
     assert pe.d[o] == 0x6A and pe.d[o + 1] == field and pe.d[o + 4] == 0x68, f'{name} registration'
     assert pe.cstr(pe.u32(at + 5)) == name, f'{name} registration'
-assert re.search(r'#define OD_GROUP_OPTIONS\s+0xD0\n', source)
+assert re.search(r'#define UO_GROUP_OPTIONS\s+0xD0\n', source)
 
 # The map's box (od_map_read): 0xBB0B50 keeps a point between [world+30]'s +10/+14 and +18/+1C; the order executor calls it.
 off = pe.va2off(0xBB0B50)

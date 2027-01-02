@@ -57,14 +57,14 @@ static void los_check_note(const los_ground_context *ground, const float *eye, c
 
 /* Average of n calls, in microseconds. */
 static float los_check_average(long long ticks, u32 n)
-{ return n ? (float)((double)ticks*1000000.0/(double)g_los_frequency/(double)n) : 0; }
+{ return n ? (float)((double)ticks*1000000.0/(double)g_clock_frequency/(double)n) : 0; }
 
 static void los_check_report(void)
 {
     u32 tick = GetTickCount();
     if (tick-g_los_check_log_tick < 1000 || !(g_los_check_stats.points+g_los_check_stats.skipped)) return;
     g_los_check_log_tick = tick;
-    float points = g_los_check_stats.points ? (float)g_los_check_stats.points : 1, units = los_units_per_metre();
+    float points = g_los_check_stats.points ? (float)g_los_check_stats.points : 1, units = world_units_per_metre();
     sbuf b = SBUF(512);
     sb_s(&b,"dui: LOS check points="); sb_u(&b,g_los_check_stats.points);
     sb_s(&b," same_pct="); sb_f(&b,100*(float)g_los_check_stats.agree/points,3);
@@ -134,7 +134,7 @@ static void los_check_explain(const los_check_item *item, const los_type_rules *
     los_trace_result with, moved;
     if (los_trace(&g_los_tracer,&g_los_world,rules,&item->query,&item->relief,&with) != LOS_TRACE_OK) return;
     int terrain = with.state == item->state, within = 0;
-    float metre = los_units_per_metre();
+    float metre = world_units_per_metre();
     for (int side = -1; side <= 1 && !within; side += 2) {
         los_trace_query query = item->query;
         query.to[2] += metre*(float)side;
@@ -180,7 +180,7 @@ static void los_check_run(void)
     while (g_los_checks.tail != g_los_checks.head) {
         const los_check_item *item = &g_los_checks.item[g_los_checks.tail % LOS_CHECK_QUEUE];
         QueryPerformanceCounter(&now);
-        if (los_elapsed_us(start,now) >= LOS_CHECK_BUDGET_US) break;
+        if (elapsed_us(start,now) >= LOS_CHECK_BUDGET_US) break;
         /* Smoke came or went after the engine answered, while this waited. */
         if (item->epoch != g_los_world_of.obstacle_epoch) { g_los_check_stats.stale++; g_los_checks.tail++; continue; }
         const los_type_rules *rules = los_world_rules_for(item->kind,item->forest);

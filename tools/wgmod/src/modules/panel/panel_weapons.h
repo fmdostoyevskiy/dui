@@ -72,7 +72,7 @@ static void pm_unit_weapons(pm_model *pm, u32 slot, const u8 *wd, float now, int
             int take = first || ((int)w == active && ((tur[0x14] & 0x80) || !o->engaged));
             if (take) {
                 if (slot == 0) {
-                    pm_wstr(*(const u32 *)(wp + 4), pm->wname[c], sizeof pm->wname[c]);
+                    wide_text(*(const u32 *)(wp + 4), pm->wname[c], sizeof pm->wname[c]);
                     pm->wicon[c] = *(const u32 *)(wp + 0x24);
                 }
                 o->on = wp[0x28] != 0;

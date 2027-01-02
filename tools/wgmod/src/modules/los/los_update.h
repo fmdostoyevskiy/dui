@@ -33,7 +33,7 @@ static int los_watch_changed(const los_overlay_frame *frame, const los_ground_co
         h->grid[0] != frame->header.grid[0] || h->grid[1] != frame->header.grid[1] ||
         h->radius != frame->header.radius || h->detection.mode != frame->header.detection.mode) return 0;
     /* Same sight point to the engine unit: a re-test then differs only if the world did. */
-    for (u32 i = 0; i < 3; i++) if (!los_close(h->eye[i],ground->eye[i],1)) return 0;
+    for (u32 i = 0; i < 3; i++) if (!world_close(h->eye[i],ground->eye[i],1)) return 0;
     /* Per sweep, not per publication: a sweep in progress publishes ten times a second. */
     if (g_los_watch_sweep != h->started_tick) {
         g_los_watch_sweep = h->started_tick; g_los_watch_changes = 0;
@@ -43,9 +43,9 @@ static int los_watch_changed(const los_overlay_frame *frame, const los_ground_co
     for (u32 tried = 0, probed = 0; tried < 4*LOS_WATCH_PER_CALL && probed < LOS_WATCH_PER_CALL; tried++) {
         if (g_los_watch_next >= watched) { g_los_watch_next = 0; g_los_watch_changes = 0; }
         u32 index = los_overlay_grid_index_stride(cells,g_los_watch_next++,stride);
-        const los_overlay_point *old = &published->points[index];
+        const world_overlay_point *old = &published->points[index];
         if (old->state != 1 && old->state != 2) continue;
-        los_overlay_point fresh = *old;
+        world_overlay_point fresh = *old;
         los_overlay_classify_disk(h,&fresh,ground,1);   /* the ground itself does not move */
         probed++;
         if ((fresh.state == 1 || fresh.state == 2) && fresh.state != old->state && ++g_los_watch_changes >= 2) {
@@ -54,7 +54,7 @@ static int los_watch_changed(const los_overlay_frame *frame, const los_ground_co
         }
         long long now;
         QueryPerformanceCounter(&now);
-        if (los_elapsed_us(start,now) >= g_los_overlay_budget/4) break;
+        if (elapsed_us(start,now) >= g_los_overlay_budget/4) break;
     }
     return 0;
 }
@@ -71,7 +71,7 @@ static void los_overlay_follow_published(void)
     if (!published->header.active || !published->header.detection.count ||
         !view_axes_moved(published->header.label_axes,axes)) return;
     static los_overlay_header header;
-    static los_overlay_point labels[LOS_OVERLAY_MAX_RINGS*4];
+    static world_overlay_point labels[LOS_OVERLAY_MAX_RINGS*4];
     header = published->header;
     memcpy(labels,published->labels,sizeof labels);
     los_overlay_relabel(&header,labels,axes);
@@ -130,7 +130,7 @@ static void los_update(void *cursor, const float *position)
     los_unit unit;
     long long start = 0, end = 0;
     QueryPerformanceCounter(&start);
-    if (!(los_units_per_metre() > 0)) { los_update_none(); return; }
+    if (!(world_units_per_metre() > 0)) { los_update_none(); return; }
     if (detached) {
         if (!los_ground_prepare_cursor(&ground,&unit,position)) {
             los_update_none(); return;
@@ -182,11 +182,11 @@ static void los_update(void *cursor, const float *position)
     }
     los_log_once(LOS_DIAG_QUERY,"dui: LOS ground sight ready; sampling terrain\n");
     u32 tick = GetTickCount();
-    float units = los_units_per_metre();
+    float units = world_units_per_metre();
     int same_unit = g_los_motion_id == unit.id;
     int moved = 0;
     if (same_unit) for (u32 i = 0; i < 3; i++)
-        if (!los_close(g_los_motion_position[i],ground.snapshot[i],units*0.1f)) moved = 1;
+        if (!world_close(g_los_motion_position[i],ground.snapshot[i],units*0.1f)) moved = 1;
     /* Entering/leaving a district, or losing a firing position, needs the fast
      * preview even when the squad's centre has not moved. */
     if (same_unit && !los_garrison_equal(&g_los_sweep_garrison,&ground.garrison)) moved = 1;
@@ -205,7 +205,7 @@ static void los_update(void *cursor, const float *position)
      * Restarting the dense sweep instead blanked the overlay on every change. */
     const los_overlay_header *shown = &g_los_overlay_work.header;
     if (same_unit && shown->active && shown->shooter_id == unit.id && shown->detection.mode == detection.mode &&
-        (!los_detection_equal(&shown->detection,&detection) || !los_close(shown->radius,radius,units)))
+        (!los_detection_equal(&shown->detection,&detection) || !world_close(shown->radius,radius,units)))
         g_los_motion_tick = tick;
     int moving = tick-g_los_motion_tick < 400;
     u32 cells = g_los_overlay_cells;
@@ -227,10 +227,10 @@ static void los_update(void *cursor, const float *position)
         frame->header.cells != cells ||
         frame->header.units_per_metre != units ||
         tick-g_los_overlay_last_query_tick > 2000 ||
-        !los_close(g_los_sweep_range,ground.range,moving ? radius/4 : units) ||
-        !los_close(frame->header.radius,radius,moving ? radius/4 : units);
+        !world_close(g_los_sweep_range,ground.range,moving ? radius/4 : units) ||
+        !world_close(frame->header.radius,radius,moving ? radius/4 : units);
     for (u32 i = 0; i < 3; i++)
-        if (!los_close(frame->header.eye[i],ground.eye[i],tolerance)) restart = 1;
+        if (!world_close(frame->header.eye[i],ground.eye[i],tolerance)) restart = 1;
     if (frame->header.adaptive != (u32)moving) {
         int resume = !restart && !moving && ground.range == g_los_sweep_range &&
             ground.forest == g_los_sweep_forest;
@@ -266,9 +266,9 @@ static void los_update(void *cursor, const float *position)
          * changes favor a fresh preview. Only the producer writes the header. */
         const los_overlay_header *published = &g_los_overlay_published.header;
         g_los_retain_detail = retain && published->complete && published->cells == cells &&
-            published->units_per_metre == units && los_close(published->radius,radius,units*25);
+            published->units_per_metre == units && world_close(published->radius,radius,units*25);
         for (u32 i = 0; i < 3; i++)
-            if (!los_close(published->eye[i],ground.eye[i],radius/16)) g_los_retain_detail = 0;
+            if (!world_close(published->eye[i],ground.eye[i],radius/16)) g_los_retain_detail = 0;
         /* While moving, keep the last finished sweep on screen until the next
          * one finishes, like WARNO's completed-result swap. Publishing every
          * coarse preview over it made the overlay alternate between two
@@ -334,12 +334,12 @@ static void los_update(void *cursor, const float *position)
         }
         frame->header.complete = frame->header.sampled && frame->header.edge_next == frame->header.edge_count;
         QueryPerformanceCounter(&end);
-        if (los_elapsed_us(start,end) >= g_los_overlay_budget) break;
+        if (elapsed_us(start,end) >= g_los_overlay_budget) break;
     }
     tick = GetTickCount();
     if (g_los_profile) {
         QueryPerformanceCounter(&end);
-        u32 elapsed = los_elapsed_us(start,end);
+        u32 elapsed = elapsed_us(start,end);
         g_los_profile_query.chunks++;
         if (elapsed > g_los_profile_query.max_chunk_us) g_los_profile_query.max_chunk_us = elapsed;
         if (!had_preview && frame->header.next >= coarse_end)

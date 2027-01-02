@@ -29,7 +29,7 @@ static struct {
 /* Cells up to now, for the last block of a row that is shorter. */
 static u32 los_soft_blocks(u32 cells) { return (cells+LOS_SOFT_BLOCK-1)/LOS_SOFT_BLOCK; }
 
-static int los_soft_known(const los_overlay_point *p) { return p->state == 1 || p->state == 2; }
+static int los_soft_known(const world_overlay_point *p) { return p->state == 1 || p->state == 2; }
 
 /* The points of a row within the disk: beyond it everything is out of sight, and the rim would look like a boundary. */
 static void los_soft_span(const los_overlay_header *h, u32 y, int *from, int *to)
@@ -173,10 +173,10 @@ static void los_soft_block(los_overlay_frame *frame, u32 bx, u32 by)
     u32 cells = frame->header.cells, width = cells+1, x0 = bx*LOS_SOFT_BLOCK, y0 = by*LOS_SOFT_BLOCK;
     los_soft_ground *g = &frame->ground[by*los_soft_blocks(cells)+bx];
     int whole = x0+LOS_SOFT_BLOCK <= cells && y0+LOS_SOFT_BLOCK <= cells;
-    const los_overlay_point *p = &frame->points[y0*width+x0];
+    const world_overlay_point *p = &frame->points[y0*width+x0];
     g->low = 1e9f; g->high = -1e9f;
     for (u32 y = 0; y <= LOS_SOFT_BLOCK && y0+y <= cells; y++) for (u32 x = 0; x <= LOS_SOFT_BLOCK && x0+x <= cells; x++) {
-        const los_overlay_point *q = &p[y*width+x];
+        const world_overlay_point *q = &p[y*width+x];
         if (!(q->position[2] < LOS_SOFT_NO_HEIGHT)) { whole = 0; continue; }
         if (q->position[2] < g->low) g->low = q->position[2];
         if (q->position[2] > g->high) g->high = q->position[2];

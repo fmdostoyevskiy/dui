@@ -135,7 +135,7 @@ static int los_world_lost(const char *why) { g_los_world_of.floor = 0; g_los_wor
 /* Brings the copy in line with the map now loaded, its terrain apart: los_world_load. 0 when there is nothing usable; g_los_world_of.failed says why. */
 static int los_world_begin(void)
 {
-    const u8 *floor = los_floor_object(), *types = *g_los_types_manager;
+    const u8 *floor = world_floor_object(), *types = *g_los_types_manager;
     g_los_world_of.busy = 0;
     if (!floor || !mapped_ptr(types,0xD0)) return los_world_lost("no map");
     u32 mask = *(const u32 *)(types+0xCC);               /* +C4, by the walk's eighth argument: 2 */
@@ -164,7 +164,7 @@ static int los_world_begin(void)
     memcpy(w->min,floor+0x20,sizeof w->min); memcpy(w->max,floor+0x30,sizeof w->max);
     const char *failed = 0;
     for (u32 i = 0; i < 2; i++)
-        if (!los_finite(w->min[i]) || !los_finite(w->max[i]) || !(w->max[i] > w->min[i])) failed = "unexpected map edges";
+        if (!is_finite(w->min[i]) || !is_finite(w->max[i]) || !(w->max[i] > w->min[i])) failed = "unexpected map edges";
     if (!failed) {
         float columns = (w->max[0]-w->min[0])/LOS_FACE_CELL, rows = (w->max[1]-w->min[1])/LOS_FACE_CELL;
         if (columns >= 4096 || rows >= 4096 || columns*rows >= LOS_GRID_MAX/2) failed = "map too large";
@@ -173,7 +173,7 @@ static int los_world_begin(void)
     if (!failed) failed = los_world_copy_zones(engine,mask);
     g_los_world_of.failed = failed;
     QueryPerformanceCounter(&end);
-    g_los_world_of.copy_us = los_elapsed_us(start,end);
+    g_los_world_of.copy_us = elapsed_us(start,end);
     return !failed;
 }
 
@@ -222,7 +222,7 @@ static const char *los_world_parts(const u8 *floor, los_parts *p)
         u32 class = *(const u32 *)at;
         if (class == LOS_FLOOR_FLAT) {
             float height = *(const float *)(at+0x98);
-            if (!los_finite(height)) return "unexpected water height";
+            if (!is_finite(height)) return "unexpected water height";
             if (height > p->water) p->water = height;
         } else if (class == LOS_FLOOR_MESH) {
             failed = los_world_add_tree(p,*(const u32 *)(at+0xA8));
@@ -330,7 +330,7 @@ static const char *los_world_next_page(const u8 *floor)
     u32 indices = los_tree_indices(&tree,number);
     if (indices % 3 || indices/3 > g_los_world_load.faces[which]-g_los_world.faces.count) return "the terrain changed";
     const float *base = (const float *)(tree.object+0x80), *scale = (const float *)(tree.object+0xA0);
-    for (u32 k = 0; k < 3; k++) if (!los_finite(base[k]) || !(scale[k] > 0 && scale[k] < 10000)) return "unexpected terrain scale";
+    for (u32 k = 0; k < 3; k++) if (!is_finite(base[k]) || !(scale[k] > 0 && scale[k] < 10000)) return "unexpected terrain scale";
     los_page page;
     memset(&page,0,sizeof page); page.page = 0xFFFFFFFFu;
     void *cache = tree.object+0x158;
@@ -383,19 +383,19 @@ static const char *los_world_load_step(const u8 *floor)
 static int los_world_load(long long start, int budget)
 {
     if (g_los_world_load.stage == LOS_LOAD_DONE) return 1;
-    const u8 *floor = los_floor_object();
+    const u8 *floor = world_floor_object();
     if (!floor || floor != g_los_world_of.floor) { g_los_world_of.failed = "the terrain changed"; return 0; }
     long long before, now;
     QueryPerformanceCounter(&before);
     now = before;
     g_los_world_load.slices++;
-    while (g_los_world_load.stage != LOS_LOAD_DONE && los_elapsed_us(start,now) < (u32)budget) {
+    while (g_los_world_load.stage != LOS_LOAD_DONE && elapsed_us(start,now) < (u32)budget) {
         g_los_world_of.failed = "the copy did not finish";    /* as in los_world_begin: a fault on the way ends this call */
         g_los_world_of.failed = los_world_load_step(floor);
         if (g_los_world_of.failed) return 0;
         QueryPerformanceCounter(&now);
     }
-    g_los_world_load.load_us += los_elapsed_us(before,now);
+    g_los_world_load.load_us += elapsed_us(before,now);
     return g_los_world_load.stage == LOS_LOAD_DONE;
 }
 

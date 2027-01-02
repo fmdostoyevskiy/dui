@@ -142,8 +142,8 @@ static int click(const st_layout *l, const float *r)
     static int pressed;
     float x = (r[0]+r[2])/2, y = (r[1]+r[3])/2;
     int hit = st_hit(l, x, y);
-    rh_click(&pressed, hit, 1, 0);
-    return rh_click(&pressed, hit, 2, 0);
+    wd_click(&pressed, hit, 1, 0);
+    return wd_click(&pressed, hit, 2, 0);
 }
 
 static void steps(void)
@@ -317,9 +317,9 @@ static void texts(void)     /* at the page's least width: two lines hold every h
             float width = (ST_WIDTH-2*ST_PAD)*s;
             st_hint(&b, (int)i, 0);
             u32 cut = st_break(small, b.b, width);
-            if (pl_text_w(small, b.b+(cut ? cut+1 : 0)) > width) { printf("%s at %.2f: ", b.b, s); CHECK(!"the hint fits two lines"); }
+            if (wd_text_w(small, b.b+(cut ? cut+1 : 0)) > width) { printf("%s at %.2f: ", b.b, s); CHECK(!"the hint fits two lines"); }
             float room = width-(r->kind == ST_COLOR ? ST_VALUE : 0)*s-(ST_CONTROL+ST_PAD+20+(st_slides(r) ? ST_VALUE : 0))*s;
-            float name = pl_text_w(text, r->label)+(r->when == ST_RESTART ? pl_text_w(small, "AFTER RESTART")+8*s : 0);
+            float name = wd_text_w(text, r->label)+(r->when == ST_RESTART ? wd_text_w(small, "AFTER RESTART")+8*s : 0);
             if (name > room) { printf("%s at %.2f (%.0f of %.0f): ", r->label, s, name, room); CHECK(!"the name fits"); }
         }
     }

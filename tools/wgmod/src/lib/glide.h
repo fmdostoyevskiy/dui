@@ -16,7 +16,7 @@ typedef struct { u32 id; wg_glide way; float step_ms; long long stepped; } wg_gl
 
 static void glide_at(const wg_glide *g, long long now, float *out)
 {
-    float t = g->length_ms > 0 ? (float)los_elapsed_us(g->began,now)/1000/g->length_ms : 1;
+    float t = g->length_ms > 0 ? (float)elapsed_us(g->began,now)/1000/g->length_ms : 1;
     if (!(t < 1)) { for (u32 i = 0; i < 3; i++) out[i] = g->to[i]; return; }
     for (u32 i = 0; i < 3; i++) out[i] = g->from[i]+(g->to[i]-g->from[i])*t;
 }
@@ -33,7 +33,7 @@ static int glider_step(wg_glider *g, u32 id, const float *at, float units, long 
         return 1;
     }
     if (!(far > units*units*GLIDE_STILL*GLIDE_STILL)) return 0;
-    float shown[3], ms = (float)los_elapsed_us(g->stepped,now)/1000;
+    float shown[3], ms = (float)elapsed_us(g->stepped,now)/1000;
     glide_at(&g->way,now,shown);
     if (ms <= GLIDE_PAUSE_MS) g->step_ms = (g->step_ms+ms)/2;
     /* A little longer than the step, so that the next one comes before the way ends. */

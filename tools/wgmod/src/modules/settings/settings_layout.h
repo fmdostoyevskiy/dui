@@ -9,7 +9,7 @@
  * which works as a slider over its cells, the colour itself beside it, and RESET.
  *
  * The page keeps a readable size ([panel] menu_scale) and scrolls by whole rows when a sub-tab does not fit.
- * Requires module.h, panel.h and rail_layout.h (rh_click). */
+ * Requires module.h, panel.h and rail_layout.h (wd_click). */
 #ifndef WGMOD_SETTINGS_LAYOUT_H
 #define WGMOD_SETTINGS_LAYOUT_H
 
@@ -156,7 +156,7 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     if (top > screen[3]-h-gap-th) top = screen[3]-h-gap-th;   /* high enough for our page to fit under it */
     if (top < screen[1]) top = screen[1];               /* no room above: over the page's title line */
     right = snap(right); top = snap(top);
-    pl_set(l->tab,right-tw,top,right,top+th);
+    wd_set(l->tab,right-tw,top,right,top+th);
     if (!open) return 1;
 
     float w = snap(ST_WIDTH*s), cx = (page[0]+page[2])/2;
@@ -167,13 +167,13 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     if (x0 < screen[0]) x0 = snap(screen[0]);
     if (page[3]-y0 > h) h = snap(page[3]-y0);
     if (y0+h > screen[3]) h = snap(screen[3]-y0);
-    pl_set(l->body,x0,y0,x0+w,y0+h);
+    wd_set(l->body,x0,y0,x0+w,y0+h);
     float y = y0+st_px(l,ST_HEAD), pad = st_px(l,ST_PAD), rh = st_px(l,ST_ROW), in = st_px(l,4), bw = st_px(l,26);
     float each = st_px(l,ST_SUB_W), fits = (float)(int)((w-2*pad-(ST_SUBS-1)*in)/ST_SUBS);
     if (each > fits) each = fits;
     for (int i = 0; i < ST_SUBS; i++) {
         float x = x0+pad+i*(each+in);
-        pl_set(l->sub[i],x,y+st_px(l,6),x+each,y+st_px(l,ST_SUB_H));
+        wd_set(l->sub[i],x,y+st_px(l,6),x+each,y+st_px(l,ST_SUB_H));
     }
     y += st_px(l,ST_SUB_H);
     /* Whole rows only. The last scroll position is the first from which the rest fits. */
@@ -190,27 +190,27 @@ static int st_arrange(st_layout *l, const float *page, const float *screen, floa
     if (last) {
         float width = st_px(l,ST_BAR_W), tall = snap(room-2*in), size = snap(tall*room/total);
         if (size < st_px(l,24)) size = st_px(l,24);
-        pl_set(l->bar,x0+w-in-width,y+in,x0+w-in,y+in+tall);
+        wd_set(l->bar,x0+w-in-width,y+in,x0+w-in,y+in+tall);
         float at = snap(l->bar[1]+(tall-size)*(float)l->scroll/(float)last);
-        pl_set(l->thumb,l->bar[0],at,l->bar[2],at+size);
+        wd_set(l->thumb,l->bar[0],at,l->bar[2],at+size);
         x1 = l->bar[0]-st_px(l,8);
     }
     for (int k = l->scroll; k < count; k++) {
         int i = st_row_of(shown,k);
         if (y+st_row_height(l,i) > foot) break;
         if (st_headed((u32)i)) y += st_px(l,ST_GROUP);
-        pl_set(l->row[i],x0+pad,y,x1,y+rh);
-        if (g_st_rows[i].kind == ST_TOGGLE) pl_set(l->up[i],x1-cw,y+in,x1,y+rh-in);
+        wd_set(l->row[i],x0+pad,y,x1,y+rh);
+        if (g_st_rows[i].kind == ST_TOGGLE) wd_set(l->up[i],x1-cw,y+in,x1,y+rh-in);
         else if (g_st_rows[i].kind == ST_COLOR) {
             /* whole pixels per cell, so that all are the same size */
             float reset = x1-st_px(l,ST_RESET), cell = (float)(int)((reset-in-(x1-cw))/CO_COLUMNS), tall = (float)(int)((rh-in)/CO_SHADES);
             float top = y+(float)(int)((rh-tall*CO_SHADES)/2);
-            pl_set(l->up[i],reset,y+in,x1,y+rh-in);
-            pl_set(l->track[i],reset-in-cell*CO_COLUMNS,top,reset-in,top+tall*CO_SHADES);
+            wd_set(l->up[i],reset,y+in,x1,y+rh-in);
+            wd_set(l->track[i],reset-in-cell*CO_COLUMNS,top,reset-in,top+tall*CO_SHADES);
         } else {
-            pl_set(l->down[i],x1-cw,y+in,x1-cw+bw,y+rh-in);
-            pl_set(l->up[i],x1-bw,y+in,x1,y+rh-in);
-            if (st_slides(&g_st_rows[i])) pl_set(l->track[i],l->down[i][2]+in,y+in,l->up[i][0]-in,y+rh-in);
+            wd_set(l->down[i],x1-cw,y+in,x1-cw+bw,y+rh-in);
+            wd_set(l->up[i],x1-bw,y+in,x1,y+rh-in);
+            if (st_slides(&g_st_rows[i])) wd_set(l->track[i],l->down[i][2]+in,y+in,l->up[i][0]-in,y+rh-in);
         }
         y += rh;
     }
@@ -222,7 +222,7 @@ static void st_knob(const st_layout *l, u32 i, u32 k, float *o)
 {
     const float *t = l->track[i];
     float w = st_px(l,10), n = (float)(st_steps(&g_st_rows[i])-1), x = snap(t[0]+(t[2]-t[0]-w)*(n > 0 ? (float)k/n : 0));
-    pl_set(o,x,t[1],x+w,t[3]);
+    wd_set(o,x,t[1],x+w,t[3]);
 }
 static u32 st_step_at(const st_layout *l, u32 i, float x)
 {
@@ -250,22 +250,22 @@ static int st_scroll_at(const st_layout *l, float y)
 
 static int st_hit(const st_layout *l, float x, float y)
 {
-    if (pl_in(l->tab,x,y)) return ST_TAB;
-    if (l->open) for (int i = 0; i < ST_SUBS; i++) if (pl_in(l->sub[i],x,y)) return ST_SUB0+i;
-    if (l->open && pl_in(l->bar,x,y)) return ST_SCROLL;
+    if (wd_in(l->tab,x,y)) return ST_TAB;
+    if (l->open) for (int i = 0; i < ST_SUBS; i++) if (wd_in(l->sub[i],x,y)) return ST_SUB0+i;
+    if (l->open && wd_in(l->bar,x,y)) return ST_SCROLL;
     if (l->open) for (u32 i = 0; i < g_st_count; i++) {
-        if (pl_in(l->down[i],x,y)) return ST_DOWN0+(int)i;
-        if (pl_in(l->up[i],x,y)) return ST_UP0+(int)i;
-        if (pl_in(l->track[i],x,y)) return ST_TRACK0+(int)i;
+        if (wd_in(l->down[i],x,y)) return ST_DOWN0+(int)i;
+        if (wd_in(l->up[i],x,y)) return ST_UP0+(int)i;
+        if (wd_in(l->track[i],x,y)) return ST_TRACK0+(int)i;
     }
     return ST_NONE;
 }
 static int st_over(const st_layout *l, float x, float y)
-{ return pl_in(l->tab,x,y) || (l->open && pl_in(l->body,x,y)); }
+{ return wd_in(l->tab,x,y) || (l->open && wd_in(l->body,x,y)); }
 
 static int st_row_at(const st_layout *l, float x, float y)
 {
-    if (l->open) for (u32 i = 0; i < g_st_count; i++) if (pl_in(l->row[i],x,y)) return (int)i;
+    if (l->open) for (u32 i = 0; i < g_st_count; i++) if (wd_in(l->row[i],x,y)) return (int)i;
     return -1;
 }
 
@@ -346,26 +346,26 @@ static void st_hint(sbuf *b, int row, int unsaved)
 }
 
 static void st_text_c(pdraw *d, const pf_size *f, const float *r, const char *s, u32 rgba)
-{ pd_text(d,f,(r[0]+r[2]-pl_text_w(f,s))/2,pl_base(f,r[1],r[3]),s,rgba); }
+{ pd_text(d,f,(r[0]+r[2]-wd_text_w(f,s))/2,wd_base(f,r[1],r[3]),s,rgba); }
 
 static void st_button(pdraw *d, const pf_size *f, const float *r, const char *s, float t, int lit, int hover, u32 rgba)
 {
-    pd_rect(d,r[0],r[1],r[2],r[3],lit ? GP_BLOCK_32 : PL_BG);
-    pl_button(d,r[0],r[1],r[2],r[3],t,0);
-    if (hover) pl_hover(d,r[0],r[1],r[2],r[3],t);
-    st_text_c(d,f,r,s,hover ? PL_TEXT : rgba);   /* the wash swallows the muted colour */
+    pd_rect(d,r[0],r[1],r[2],r[3],lit ? GP_BLOCK_32 : WD_BG);
+    wd_button(d,r[0],r[1],r[2],r[3],t,0);
+    if (hover) wd_hover(d,r[0],r[1],r[2],r[3],t);
+    st_text_c(d,f,r,s,hover ? WD_TEXT : rgba);   /* the wash swallows the muted colour */
 }
 
 #define ST_LATER "AFTER RESTART"
 /* Where s has to go on in a second line to fit the width: the last space the first has room for. 0: it fits. */
 static u32 st_break(const pf_size *f, char *s, float width)
 {
-    if (pl_text_w(f,s) <= width) return 0;
+    if (wd_text_w(f,s) <= width) return 0;
     u32 best = 0;
     for (u32 i = 1; s[i]; i++) {
         if (s[i] != ' ') continue;
         s[i] = 0;
-        int fits = pl_text_w(f,s) <= width;
+        int fits = wd_text_w(f,s) <= width;
         s[i] = ' ';
         if (!fits) break;
         best = i;
@@ -383,7 +383,7 @@ static void st_draw_color(pdraw *d, const st_layout *l, u32 i, u32 v, int hover,
     if (held) v = st_step(r,held_cell);
     float x1 = g[0]-st_px(l,ST_PAD)/2, x0 = x1-st_px(l,ST_VALUE-ST_PAD);
     pd_rect(d,x0,g[1],x1,g[3],v << 8 | 0xFF);
-    pd_frame(d,x0,g[1],x1,g[3],t,off ? PL_OFF : PL_EDGE);
+    pd_frame(d,x0,g[1],x1,g[3],t,off ? WD_OFF : WD_EDGE);
     int chosen = -1;
     for (u32 k = 0; k < CO_CELLS; k++) {
         float x = g[0]+w*(float)(k%CO_COLUMNS), y = g[1]+h*(float)(k/CO_COLUMNS);
@@ -396,7 +396,7 @@ static void st_draw_color(pdraw *d, const st_layout *l, u32 i, u32 v, int hover,
         pd_frame(d,x,y,x+w,y+h,t,0xFFFFFFFF);
     }
     int changed = *r->value != st_next(r,v,1);
-    st_button(d,small,up,"RESET",t,0,changed && hover == ST_UP0+(int)i,changed ? PL_TEXT : PL_OFF);
+    st_button(d,small,up,"RESET",t,0,changed && hover == ST_UP0+(int)i,changed ? WD_TEXT : WD_OFF);
 }
 
 /* hover: st_hit's; row: the row under the mouse or -1, whose hint is shown; unsaved: dui.ini could not be written. drag: the
@@ -408,11 +408,11 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
     if (l->open) {
         const float *b = l->body;
         pd_rect(d,b[0],b[1],b[2],b[3],GP_BLOCK_33);   /* opaque: the menu's backdrop is busy, and the native page is not drawn */
-        pd_rect(d,b[0],b[1],b[2],b[1]+st_px(l,ST_HEAD),PL_BTN);
-        pd_frame(d,b[0],b[1],b[2],b[3],t,PL_EDGE);
-        pd_text(d,title,b[0]+pad,pl_base(title,b[1],b[1]+st_px(l,ST_HEAD)),"DOSTOYEVSKY UI",PL_TEXT);
+        pd_rect(d,b[0],b[1],b[2],b[1]+st_px(l,ST_HEAD),WD_BTN);
+        pd_frame(d,b[0],b[1],b[2],b[3],t,WD_EDGE);
+        pd_text(d,title,b[0]+pad,wd_base(title,b[1],b[1]+st_px(l,ST_HEAD)),"DOSTOYEVSKY UI",WD_TEXT);
         for (int i = 0; i < ST_SUBS; i++)
-            st_button(d,text,l->sub[i],g_st_subs[i],t,l->shown == i,hover == ST_SUB0+i,l->shown == i ? PL_TEXT : PL_MUTE);
+            st_button(d,text,l->sub[i],g_st_subs[i],t,l->shown == i,hover == ST_SUB0+i,l->shown == i ? WD_TEXT : WD_MUTE);
         for (u32 i = 0; i < g_st_count; i++) {
             const st_row *r = &g_st_rows[i];
             const float *q = l->row[i];
@@ -420,65 +420,65 @@ static void st_draw(pdraw *d, const st_layout *l, int hover, int row, int unsave
             u32 v = *st_value(i);
             int off = st_blocker(i,r->when == ST_LIVE) >= 0;
             if (st_headed(i)) {
-                pd_text(d,small,q[0],pl_base(small,q[1]-st_px(l,ST_GROUP-6),q[1]),r->group,PL_MUTE);
-                pd_rect(d,q[0],q[1]-t,q[2],q[1],PL_LINE);
+                pd_text(d,small,q[0],wd_base(small,q[1]-st_px(l,ST_GROUP-6),q[1]),r->group,WD_MUTE);
+                pd_rect(d,q[0],q[1]-t,q[2],q[1],WD_LINE);
             }
-            if ((int)i == row) pd_rect(d,q[0]-pad/2,q[1],q[2]+pad/2,q[3],PL_HEAD);
+            if ((int)i == row) pd_rect(d,q[0]-pad/2,q[1],q[2]+pad/2,q[3],WD_HEAD);
             const float *up = l->up[i], *down = l->down[i];
             int slides = st_slides(r);
             int color = r->kind == ST_COLOR;
             float room = (r->kind == ST_TOGGLE ? up[0] : color ? l->track[i][0] : down[0])-q[0]-pad-(slides || color ? st_px(l,ST_VALUE) : 0);
             if (st_pending(i)) {
-                float w = pl_text_w(small,ST_LATER);
-                pd_text(d,small,q[0]+room-w,pl_base(small,q[1],q[3]),ST_LATER,GP_BLOCK_30);
+                float w = wd_text_w(small,ST_LATER);
+                pd_text(d,small,q[0]+room-w,wd_base(small,q[1],q[3]),ST_LATER,GP_BLOCK_30);
                 room -= w+pad/2;
             }
-            pl_text_fit(d,text,q[0],pl_base(text,q[1],q[3]),r->label,room,off ? PL_OFF : PL_TEXT);
+            wd_text_fit(d,text,q[0],wd_base(text,q[1],q[3]),r->label,room,off ? WD_OFF : WD_TEXT);
             sbuf b2 = SBUF(24);
             st_value_text(&b2,i);
-            if (r->kind == ST_TOGGLE) { st_button(d,text,up,b2.b,t,v != 0,hover == ST_UP0+(int)i,v ? PL_TEXT : PL_MUTE); continue; }
+            if (r->kind == ST_TOGGLE) { st_button(d,text,up,b2.b,t,v != 0,hover == ST_UP0+(int)i,v ? WD_TEXT : WD_MUTE); continue; }
             if (color) { st_draw_color(d,l,i,v,hover,drag == ST_TRACK0+(int)i,drag_step,off); continue; }
             int choice = r->kind == ST_CHOICE;
-            st_button(d,text,down,choice ? "<" : "-",t,0,hover == ST_DOWN0+(int)i,PL_TEXT);
-            st_button(d,text,up,choice ? ">" : "+",t,0,hover == ST_UP0+(int)i,PL_TEXT);
+            st_button(d,text,down,choice ? "<" : "-",t,0,hover == ST_DOWN0+(int)i,WD_TEXT);
+            st_button(d,text,up,choice ? ">" : "+",t,0,hover == ST_UP0+(int)i,WD_TEXT);
             if (!slides) {
                 float middle[4] = {down[2],q[1],up[0],q[3]};
-                st_text_c(d,small,middle,b2.b,off ? PL_OFF : PL_TEXT);
+                st_text_c(d,small,middle,b2.b,off ? WD_OFF : WD_TEXT);
                 continue;
             }
             /* The slider: a groove, filled up to the knob, and the value left of the buttons. */
             int held = drag == ST_TRACK0+(int)i;
             u32 k = held ? drag_step : st_step_near(r,v);
             if (held) { sb_clear(&b2); st_number_text(&b2,r,st_step(r,k)); }
-            pl_text_fit(d,value,down[0]-pad/2-pl_text_w(value,b2.b),pl_base(value,q[1],q[3]),b2.b,st_px(l,ST_VALUE),off ? PL_OFF : PL_TEXT);
+            wd_text_fit(d,value,down[0]-pad/2-wd_text_w(value,b2.b),wd_base(value,q[1],q[3]),b2.b,st_px(l,ST_VALUE),off ? WD_OFF : WD_TEXT);
             const float *g = l->track[i];
             float knob[4], mid = snap((g[1]+g[3])/2), thick = st_px(l,2);
             st_knob(l,i,k,knob);
-            pd_rect(d,g[0],mid-thick,g[2],mid+thick,PL_BTN);
-            pd_rect(d,g[0],mid-thick,knob[0],mid+thick,off ? PL_OFF : PL_TEXT);
-            pd_rect(d,knob[0],knob[1],knob[2],knob[3],off ? PL_OFF : PL_TEXT);
-            if (held || hover == ST_TRACK0+(int)i) pl_hover(d,knob[0],knob[1],knob[2],knob[3],t);
+            pd_rect(d,g[0],mid-thick,g[2],mid+thick,WD_BTN);
+            pd_rect(d,g[0],mid-thick,knob[0],mid+thick,off ? WD_OFF : WD_TEXT);
+            pd_rect(d,knob[0],knob[1],knob[2],knob[3],off ? WD_OFF : WD_TEXT);
+            if (held || hover == ST_TRACK0+(int)i) wd_hover(d,knob[0],knob[1],knob[2],knob[3],t);
         }
         if (l->bar[2] > l->bar[0]) {
-            pd_rect(d,l->bar[0],l->bar[1],l->bar[2],l->bar[3],PL_BTN);
-            pd_rect(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],PL_EDGE);
-            if (drag == ST_SCROLL || hover == ST_SCROLL) pl_hover(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],t);
+            pd_rect(d,l->bar[0],l->bar[1],l->bar[2],l->bar[3],WD_BTN);
+            pd_rect(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],WD_EDGE);
+            if (drag == ST_SCROLL || hover == ST_SCROLL) wd_hover(d,l->thumb[0],l->thumb[1],l->thumb[2],l->thumb[3],t);
         }
         float fy = b[3]-st_px(l,ST_FOOT);
-        pd_rect(d,b[0]+pad,fy,b[2]-pad,fy+t,PL_LINE);
+        pd_rect(d,b[0]+pad,fy,b[2]-pad,fy+t,WD_LINE);
         sbuf hint = SBUF(160);
         st_hint(&hint,row,unsaved);
         /* one line, or two */
         float width = b[2]-b[0]-2*pad, mid = snap((fy+b[3])/2), in = st_px(l,4);
-        u32 cut = st_break(small,hint.b,width), color = unsaved ? PL_BAD : PL_TEXT;
-        if (!cut) pl_text_fit(d,small,b[0]+pad,pl_base(small,fy,b[3]),hint.b,width,color);
+        u32 cut = st_break(small,hint.b,width), color = unsaved ? WD_BAD : WD_TEXT;
+        if (!cut) wd_text_fit(d,small,b[0]+pad,wd_base(small,fy,b[3]),hint.b,width,color);
         else {
             hint.b[cut] = 0;
-            pl_text_fit(d,small,b[0]+pad,pl_base(small,fy+in,mid+in/2),hint.b,width,color);
-            pl_text_fit(d,small,b[0]+pad,pl_base(small,mid-in/2,b[3]-in),hint.b+cut+1,width,color);
+            wd_text_fit(d,small,b[0]+pad,wd_base(small,fy+in,mid+in/2),hint.b,width,color);
+            wd_text_fit(d,small,b[0]+pad,wd_base(small,mid-in/2,b[3]-in),hint.b+cut+1,width,color);
         }
     }
-    st_button(d,text,l->tab,"DOSTOYEVSKY UI",t,l->open,hover == ST_TAB,PL_TEXT);
+    st_button(d,text,l->tab,"DOSTOYEVSKY UI",t,l->open,hover == ST_TAB,WD_TEXT);
 }
 
 #endif

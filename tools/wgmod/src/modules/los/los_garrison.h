@@ -28,7 +28,7 @@ static int los_garrison_prepare(los_garrison *out, u32 id)
         for (u32 i = 0; i < out->count; i++) for (u32 axis = 0; axis < 3; axis++) {
             float v = data[i*5+axis] + ((const float *)(descriptor+0x18))[axis];
             out->eye[i][axis] = v;
-            if (!los_finite(v)) valid = 0;
+            if (!is_finite(v)) valid = 0;
         }
     }
     g_los_district_points_cleanup(points);

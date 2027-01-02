@@ -74,12 +74,12 @@ typedef void(THISCALL *fn_plate_draw)(void *k, void *ctx, const float *rect);
 static fn_void orig_label_update = (fn_void)LP_LABEL_UPDATE;
 static fn_panel_draw orig_unit_icon_draw = (fn_panel_draw)LP_ICON_DRAW;
 /* With the redesign on, vanilla's plate, the morale ring, stripes and tiles all use the snapped rectangle
- * (lr_plate_snap), so the ring stays flush with the plate edge it covers. The label's children keep their own
+ * (ut_plate_snap), so the ring stays flush with the plate edge it covers. The label's children keep their own
  * positions. */
 static void THISCALL lp_plate_draw(void *k, void *ctx, const float *rect)
 {
     float r[4];
-    if (g_label_redesign) lr_plate_snap(rect, r);
+    if (g_label_redesign) ut_plate_snap(rect, r);
     else memcpy(r, rect, sizeof r);
     ((fn_plate_draw)LP_PLATE_DRAW)(k, ctx, r);
     g_lp_plate_k = k;
@@ -293,7 +293,7 @@ static void lr_log_miss(const char *what, void *elem, u8 *k)
 static u8 *lr_label(u8 *k)
 {
     u8 *l = pointer_map_get(&g_lp_label, k);
-    if (!heap_ptr(l) || *(u32 *)l != LP_LABEL_VT) return 0;
+    if (!heap_ptr(l) || *(u32 *)l != UL_LABEL_VT) return 0;
     u8 *c = *(u8 **)(l + LP_L_K);
     return heap_ptr(c) && *(u8 **)c == k ? l : 0;
 }
@@ -361,10 +361,10 @@ static float lr_stun_duration(u8 *m)   /* as 0xCA0637 / 0xCA070F */
 static float lr_stun_left(const u8 *l)
 {
     lr_stun s;
-    if (!g_los_frequency || !record_get(&g_lr_stun, l, &s) || !(s.dur > 0)) return -1;
+    if (!g_clock_frequency || !record_get(&g_lr_stun, l, &s) || !(s.dur > 0)) return -1;
     long long t;
     QueryPerformanceCounter(&t);
-    float real = (float)((double)(t - s.qpc) / (double)g_los_frequency);
+    float real = (float)((double)(t - s.qpc) / (double)g_clock_frequency);
     if (real < 0) real = 0;
     if (real > 0.5f) real = 0.5f;   /* paused or no tick since: stop at the last known value + half a second */
     float f = (s.dur - (s.now - s.start) - real * g_lr_rate) / s.dur;
@@ -377,12 +377,12 @@ static void lr_stun_tick(void *mod, void *tick)
     (void)mod;
     if (!tick) return;
     float now = ((const float *)tick)[2];
-    if (now != g_lr_last_now && g_los_frequency) {   /* sim clock rate, measured over a second or more */
+    if (now != g_lr_last_now && g_clock_frequency) {   /* sim clock rate, measured over a second or more */
         long long q;
         QueryPerformanceCounter(&q);
         if (!g_lr_q0 || now < g_lr_last_now) { g_lr_q0 = q; g_lr_now0 = now; }
-        else if (q - g_lr_q0 >= g_los_frequency) {
-            float r = (float)((now - g_lr_now0) / ((double)(q - g_lr_q0) / (double)g_los_frequency));
+        else if (q - g_lr_q0 >= g_clock_frequency) {
+            float r = (float)((now - g_lr_now0) / ((double)(q - g_lr_q0) / (double)g_clock_frequency));
             if (r > 0.05f && r < 20) g_lr_rate = r;
             g_lr_q0 = q; g_lr_now0 = now;
         }
@@ -398,7 +398,7 @@ typedef void(__attribute__((cdecl)) *lr_fn_unit)(void *, void *, void *, void *,
 static lr_fn_unit orig_dmg_unit;
 static void lr_dmg_unit_note(void *units, void *id, void *rec)
 {
-    u8 *m = lr_unit_module(units, id);
+    u8 *m = ul_unit_module(units, id);
     if (!m || !m[LR_DMG_STUNNED]) return;
     float start = *(float *)(m + LR_DMG_STUN_T0), dur = lr_stun_duration(m), left = dur - (g_lr_last_now - start);
     if (g_lr_acc.rec != rec || g_lr_acc.now != g_lr_last_now || left > g_lr_acc.left) {
@@ -535,14 +535,14 @@ static void lr_hatch(pdraw *d, float x0, float y0, float x1, float y1, float f, 
     int nb = (int)(h / (2 * u)) + 1;
     if (nb > 16) nb = 16;
     for (float bx = x0 - h - w; bx < cx1; bx += per) {
-        if (bx >= x0 && bx + w + h <= cx1) { lr_quad(d, bx, y0, bx + w, y1, h, h, col); continue; }
+        if (bx >= x0 && bx + w + h <= cx1) { ut_quad(d, bx, y0, bx + w, y1, h, h, col); continue; }
         for (int i = 0; i < nb; i++) {
             float ya = y0 + h * i / nb, yb = y0 + h * (i + 1) / nb;
             float la = bx + (y1 - ya), lb = bx + (y1 - yb), ra = la + w, rb = lb + w;
             la = la < x0 ? x0 : la > cx1 ? cx1 : la;  ra = ra < x0 ? x0 : ra > cx1 ? cx1 : ra;
             lb = lb < x0 ? x0 : lb > cx1 ? cx1 : lb;  rb = rb < x0 ? x0 : rb > cx1 ? cx1 : rb;
             if (ra <= la && rb <= lb) continue;
-            lr_quad(d, lb, ya, rb, yb, la - lb, ra - rb, col);
+            ut_quad(d, lb, ya, rb, yb, la - lb, ra - rb, col);
         }
     }
 }
@@ -568,7 +568,7 @@ static void lr_note_icon_style(const u8 *k)
     const u8 *icon = *(const u8 *const *)(k+0xC4);
     if (!readable(icon,0xD0) || *(const u32 *)icon != LP_ICON_VT) return;
     u32 style = *(const u32 *)(icon+0xCC);
-    if (style == 1 || style == 2) g_lr_icon_style = style;
+    if (style == 1 || style == 2) g_ul_icon_style = style;
 }
 static void lr_plate(u8 *k, void *ctx, const float *r)
 {
@@ -594,13 +594,13 @@ static void lr_plate(u8 *k, void *ctx, const float *r)
     if (words) g_lr_n[LR_CRITS]++;
     pdraw d;
     if (!lr_begin(k, ctx, &d)) return;
-    float u = lr_unit(r[3] - r[1]);
+    float u = ut_unit(r[3] - r[1]);
     if (stunned) {
         if (stun_f < 1) g_lr_n[LR_TIMER]++;
         lr_hatch(&d, r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, stun_f, u, stripe_col);
     }
     if (ring)
-        pd_frame(&d, r[0], r[1], r[2], r[3], lr_px(morale * u),
+        pd_frame(&d, r[0], r[1], r[2], r[3], ut_px(morale * u),
                  morale == 3 ? GP_TEXT_6 : morale == 2 ? GP_TEXT_3 : GP_TEXT_12);
     if (words) lr_line_draw(&d, r, u, lr_text_px(k, d.s), text, words, col);
     lr_end(&d);
@@ -724,7 +724,7 @@ static void lr_feedback_tiles(void *f, void *ctx)
     g_lr_n[LR_TILES]++;
     pdraw d;
     if (!lr_begin(k, ctx, &d)) return;
-    float h = r[3] - r[1], u = lr_unit(h), gap = lr_px(u), sz = snap((h - gap) / 2);
+    float h = r[3] - r[1], u = ut_unit(h), gap = ut_px(u), sz = snap((h - gap) / 2);
     float x0 = snap(r[2] + 2 * u), ytop = snap((r[1] + r[3]) / 2 - gap / 2 - sz);
     if (vanilla_x1 + gap > x0) x0 = snap(vanilla_x1 + gap);   /* tiles continue right of vanilla's squares */
     for (int j = 0; j < 2; j++) {
@@ -732,7 +732,7 @@ static void lr_feedback_tiles(void *f, void *ctx)
         for (int i = 0; i < 3; i++) {
             u32 idx = row[j][i];
             if (!have[idx]) continue;
-            lr_tile(&d, x, y, sz, idx, refill[idx]);
+            ut_tile(&d, x, y, sz, idx, refill[idx]);
             x += sz + gap;
         }
     }
@@ -763,7 +763,7 @@ static void THISCALL lr_feedback_draw(void *f, void *ctx)
 typedef struct {
     u8 *l;
     float ammo[3];       /* L's ammo fractions last frame */
-    lr_aim_mem m;
+    ut_aim_mem m;
 } lr_aim_slot;
 static lr_aim_slot g_lr_aim[LR_AIM_SLOTS];
 
@@ -779,7 +779,7 @@ static lr_aim_slot *lr_aim_slot_of(u8 *l, int add)
     lr_aim_slot *s = &g_lr_aim[spare != LR_AIM_SLOTS ? spare : h & (LR_AIM_SLOTS - 1)];
     memset(s, 0, sizeof *s);
     s->l = l;
-    memcpy(s->ammo, l + LR_L_AMMO, sizeof s->ammo);
+    memcpy(s->ammo, l + UL_LABEL_AMMO, sizeof s->ammo);
     return s;
 }
 
@@ -796,30 +796,30 @@ static void lr_aim_idle(u8 *l)
     if (s) s->m.init = 0;
 }
 
-/* The tile's state for label L (lr_aim_step). aim: the game's own aim progress, used without a sim record. */
-static lr_aim_out lr_aim_state(u8 *l, float aim)
+/* The tile's state for label L (ut_aim_step). aim: the game's own aim progress, used without a sim record. */
+static ut_aim_out lr_aim_state(u8 *l, float aim)
 {
-    lr_aim_out o = {aim >= 1 ? 1 : aim, 0, 0, 0};
+    ut_aim_out o = {aim >= 1 ? 1 : aim, 0, 0, 0};
     lr_aim_slot *s = l ? lr_aim_slot_of(l, 1) : 0;
     if (!s) return o;
-    lr_aim_in in;
+    ut_aim_in in;
     memset(&in, 0, sizeof in);
     in.now = sim_now();
     in.ms = GetTickCount();
     in.aim = aim;
-    const float *a = (const float *)(l + LR_L_AMMO);
+    const float *a = (const float *)(l + UL_LABEL_AMMO);
     for (int i = 0; i < 3; i++) {
         if (a[i] >= 0 && s->ammo[i] >= 0 && a[i] < s->ammo[i]) in.ammo_drop = 1;
         s->ammo[i] = a[i];
     }
-    lr_wpn_rec w;
+    ul_wpn_rec w;
     if (record_get(&g_lr_wpn, l, &w) && in.now >= 0 && in.now - w.written < 2 && in.now + 1 >= w.written &&
-        w.d.target != LR_NO_TARGET) {
+        w.d.target != UT_NO_TARGET) {
         in.rec = 1;
         in.target = w.d.target; in.turret = w.d.turret; in.tstate = w.d.tstate; in.rounds = w.d.rounds;
         in.aim_start = w.d.aim_start; in.aim_end = w.d.aim_end;
     }
-    o = lr_aim_step(&s->m, &in);
+    o = ut_aim_step(&s->m, &in);
     if (o.shot) g_lr_n[LR_SHOTS]++;
     return o;
 }
@@ -839,16 +839,16 @@ static void lr_icon(u8 *icon, void *ctx)
     float aim = l ? (float)*(const int *)(l + LR_L_AIM) * 0.01f : 1 - *(float *)(a + LR_AIM_LEFT);
     if (!(aim >= 0)) aim = 0;
     if (aim > 0.999f) aim = 1;
-    lr_aim_out st = lr_aim_state(l, aim);
+    ut_aim_out st = lr_aim_state(l, aim);
     pdraw d;
     if (!lr_begin(k, ctx, &d)) return;
     /* Design slot: 17 px wide, 4 px left of the plate, the tile centred on the plate's height. Merged labels sit side
      * by side, so there the tile goes where vanilla puts its merged aiming icon [K+0xF0]: centred above the plate,
      * 4 px up. The icon being drawn tells which: merged labels draw their compact icon [K+0xE8]. Labels below the
-     * default size get a larger, closer tile (lr_tile_slot). */
+     * default size get a larger, closer tile (ut_tile_slot). */
     const float *r = lr_plate_rect(k);
-    float u = lr_unit(r[3] - r[1]), sz, gap, x0, y0;
-    lr_tile_slot(r[3] - r[1], d.s, &sz, &gap);
+    float u = ut_unit(r[3] - r[1]), sz, gap, x0, y0;
+    ut_tile_slot(r[3] - r[1], d.s, &sz, &gap);
     if (*(u8 **)(k + LR_K_ICON2) == icon) {
         x0 = snap((r[0] + r[2] - sz) / 2);
         y0 = snap(r[1] - gap) - sz;
@@ -856,7 +856,7 @@ static void lr_icon(u8 *icon, void *ctx)
         x0 = snap(r[0] - gap) - sz;
         y0 = snap((r[1] + r[3] - sz) / 2);
     }
-    lr_lock_tile(&d, x0, y0, sz, st.p, st.flashing, st.dimmed, u);
+    ut_lock_tile(&d, x0, y0, sz, st.p, st.flashing, st.dimmed, u);
     lr_end(&d);
 }
 
@@ -869,7 +869,7 @@ static void THISCALL lr_aim_draw(void *a, void *ctx)
 
 static float lr_text_w(const pf_size *f, const char *s)
 {
-    return pl_text_w(f, s);
+    return wd_text_w(f, s);
 }
 
 static const char *const lr_evac_word[5] = {0, "BINGO", "WINCHESTER", "CRIT", "EVAC"};
@@ -944,7 +944,7 @@ static float lr_text_px(u8 *k, float s)
 static void lr_line_draw(pdraw *d, const float *r, float u, float px, char text[LR_LINE_MAX][24], u32 n, const u32 col[LR_LINE_MAX])
 {
     const pf_size *f = pf_num(pf_pick(px));   /* tabular digits: a ticking "12s" keeps the line still */
-    float dot = lr_px(2 * px / 11), sp = lr_px(3 * px / 11), total = 0;
+    float dot = ut_px(2 * px / 11), sp = ut_px(3 * px / 11), total = 0;
     for (u32 i = 0; i < n; i++) total += lr_text_w(f, text[i]) + (i ? 2 * sp + dot : 0);
     float left = snap((r[0] + r[2]) / 2 - total / 2), base = snap(r[1] - 3 * u - f->descent);
     float dy = snap(base - f->ascent * 0.35f - dot / 2);
@@ -1062,7 +1062,7 @@ static int lr_checks(void)
         !bytes_match(0xBFE087, c_unit, 56) || !bytes_match(0xBFE161, c_ustun, 13) ||
         !bytes_match(0xC01993, c_lrec, 8) || !bytes_match(0x11BE80E, c_xroot, 6))
         return 0;
-    if (original_u32(LP_LABEL_VT) != LR_LABEL_DTOR || original_u32(LR_FEEDBACK_VT + 8) != LR_FEEDBACK_DRAW ||
+    if (original_u32(UL_LABEL_VT) != LR_LABEL_DTOR || original_u32(LR_FEEDBACK_VT + 8) != LR_FEEDBACK_DRAW ||
         original_u32(LR_AIM_VT + 8) != LR_AIM_DRAW || original_u32(LR_CRITS_VT + 8) != LR_CRITS_DRAW ||
         original_u32(LR_TEXT_VT + 8) != LR_TEXT_DRAW)
         return 0;
@@ -1095,7 +1095,7 @@ static void install_labels(void)
         !bytes_match(0x9B4E5C, c_crits, 6) || !bytes_match(0x11CC29B, c_critsz, 6) ||
         !bytes_match(LP_PLATE_CALL1, c_call1, 5) || !bytes_match(LP_PLATE_CALL2, c_call2, 5) ||
         !bytes_match(LP_PLATE_DRAW, c_plate, 7) ||
-        original_u32(LP_ICON_VT + 8) != LP_ICON_DRAW || original_u32(LP_LABEL_VT + 0x14) != LP_LABEL_UPDATE) {
+        original_u32(LP_ICON_VT + 8) != LP_ICON_DRAW || original_u32(UL_LABEL_VT + 0x14) != LP_LABEL_UPDATE) {
         log_s("dui: label redesign disabled (expected WarGame3.exe build 131544)\n");
         g_label_redesign = 0;
         return;
@@ -1112,8 +1112,8 @@ static void install_labels(void)
     /* Shared plumbing: the plate draw also maps each label's elements (lr_scan), which the tiles and crit line use. */
     patch_call(LP_PLATE_CALL1, (void *)lp_plate_draw);
     patch_call(LP_PLATE_CALL2, (void *)lp_plate_draw);
-    hook_slot(LP_LABEL_VT + 0x14, LP_LABEL_UPDATE, (void *)lp_update, &orig_label_update);
-    hook_slot(LP_LABEL_VT, LR_LABEL_DTOR, (void *)lr_label_dtor, &orig_label_dtor);
+    hook_slot(UL_LABEL_VT + 0x14, LP_LABEL_UPDATE, (void *)lp_update, &orig_label_update);
+    hook_slot(UL_LABEL_VT, LR_LABEL_DTOR, (void *)lr_label_dtor, &orig_label_dtor);
     if (g_label_tiles) hook_slot_replace(LR_FEEDBACK_VT + 8, LR_FEEDBACK_DRAW, (void *)lr_feedback_draw, &orig_feedback_draw);
     if (g_label_lock_tile) {
         hook_slot(LP_ICON_VT + 8, LP_ICON_DRAW, (void *)lp_icon_draw, &orig_unit_icon_draw);

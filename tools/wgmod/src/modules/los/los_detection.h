@@ -32,24 +32,24 @@ static int los_detection_prepare(los_detection_profile *out, u32 mode, const u8 
     memset(out,0,sizeof *out);
     out->mode = mode;
     float scale = *g_los_stealth_distance_scale, visibility = 0;
-    if (!los_finite(scale) || scale <= 0) return 0;
+    if (!is_finite(scale) || scale <= 0) return 0;
     if (mode == LOS_MODE_EXPOSURE) {
         /* Unit+140 is the visibility module, also used at BB0DCE. No write or
          * recomputation: read the simulation's current cover/noise result. */
         const u8 *module = unit && mapped_ptr(unit,0x144) ? (const u8 *)(*(u32 *)(unit+0x140) & ~3u) : 0;
         if (unit && !mapped_ptr(module,0x28)) return 0;
         visibility = unit ? *(const float *)(module+0x24) : scale; /* Poor stealth = 1. */
-        if (!los_finite(visibility) || visibility <= 0) return 0;
+        if (!is_finite(visibility) || visibility <= 0) return 0;
         ground->range = g_los_reference_ground_sight;
         out->count = 6;
     } else {
-        if (!los_finite(ground->optical_strength) || ground->optical_strength <= 0) return 0;
+        if (!is_finite(ground->optical_strength) || ground->optical_strength <= 0) return 0;
         out->count = 5;
     }
     for (u32 i = 0; i < out->count; i++) {
         float range = LOS_DETECTION_CALIBRATION*(mode == LOS_MODE_EXPOSURE ? g_los_reference_optics[i]/visibility :
             ground->optical_strength/(g_los_reference_stealth[i]*scale));
-        if (!los_finite(range)) return 0;
+        if (!is_finite(range)) return 0;
         if (range > ground->range) range = ground->range;
         if (range < *g_los_overlay_minimum_range) range = *g_los_overlay_minimum_range;
         out->ranges[i] = range;
@@ -62,7 +62,7 @@ static int los_detection_equal(const los_detection_profile *a, const los_detecti
     if (a->mode != b->mode || a->count != b->count) return 0;
     /* Refresh even when only an inner ring changes; the outer sight cap can
      * stay constant when optics or cover changes. */
-    for (u32 i = 0; i < a->count; i++) if (!los_close(a->ranges[i],b->ranges[i],los_units_per_metre())) return 0;
+    for (u32 i = 0; i < a->count; i++) if (!world_close(a->ranges[i],b->ranges[i],world_units_per_metre())) return 0;
     return 1;
 }
 

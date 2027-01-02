@@ -5,7 +5,7 @@
 #define WGMOD_MINIMAP_H
 
 #include "minimap_layout.h"
-#include "lib/camera_follow.h"   /* MM_VT */
+#include "lib/camera_follow.h"   /* MINIMAP_VT */
 
 static fn_panel_draw mm_native_draw = (fn_panel_draw)0x0120DF10;
 typedef void *(__attribute__((cdecl)) *mm_sincos_fn)(float *, float);
@@ -65,7 +65,7 @@ static void install_minimap(void)
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: minimap compass disabled (build/layout fingerprint mismatch)\n"); return;
     }
-    hook_slot(MM_VT+8,0x120DF10,(void *)mm_draw_minimap,&mm_native_draw);
+    hook_slot(MINIMAP_VT+8,0x120DF10,(void *)mm_draw_minimap,&mm_native_draw);
     log_s("dui: minimap compass enabled (N/E/S/W)\n");
 }
 

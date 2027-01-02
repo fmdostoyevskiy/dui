@@ -26,7 +26,7 @@ typedef struct {
 } los_extras_header;
 typedef struct {
     los_extras_header header;
-    los_overlay_point points[LOS_EXTRA_MAX_POINTS];
+    world_overlay_point points[LOS_EXTRA_MAX_POINTS];
 } los_extras_frame;
 static los_extras_frame g_los_extras_work, g_los_extras_published;
 static volatile u32 g_los_extras_exchange;
@@ -38,7 +38,7 @@ static volatile u32 g_los_way_exchange;
 static void los_way_step(const los_unit *unit, long long now)
 {
     if (!unit->has_position || !__sync_bool_compare_and_swap(&g_los_way_exchange,0,1)) return;
-    glider_step(&g_los_way_work,unit->id,unit->position,los_units_per_metre(),now);
+    glider_step(&g_los_way_work,unit->id,unit->position,world_units_per_metre(),now);
     g_los_way_published = g_los_way_work.way;
     __sync_lock_release(&g_los_way_exchange);
 }
@@ -88,14 +88,14 @@ static u32 los_extras_label_base(const los_extras_header *h)
 /* Weapon rings carry captions; the supply radius (rings[0] if any) does not. */
 static u32 los_extras_total(const los_extras_header *h)
 { return los_extras_label_base(h)+(h->count-h->supply)*4; }
-/* Caption angle of ring i (los_overlay_ring_direction index): six places 60
+/* Caption angle of ring i (world_overlay_ring_direction index): six places 60
  * degrees apart, as the detection captions, then the same set turned 30. */
 static u32 los_extras_label_angle(u32 i)
-{ return (30+i*60+(i/6)*30)%LOS_OVERLAY_RING; }
+{ return (30+i*60+(i/6)*30)%WORLD_OVERLAY_RING; }
 
 static void los_weapon_add_ring(los_extras_header *out, float radius, u32 weapon, u32 minimum)
 {
-    if (!los_finite(radius) || radius <= 0) return;
+    if (!is_finite(radius) || radius <= 0) return;
     for (u32 i = 0; i < out->count; i++)
         if (out->rings[i].radius == radius && out->rings[i].weapon == weapon &&
             out->rings[i].minimum == minimum) return;
@@ -207,7 +207,7 @@ static void los_weapon_ranges(los_extras_header *out, const u8 *manager)
             for (u32 category = 0; category < 3; category++) {
                 float hi = *(const float *)(ammo+0x6C+category*8);
                 float lo = *(const float *)(ammo+0x70+category*8);
-                if (!los_finite(hi) || hi <= 0 || !los_finite(lo) || lo < 0 || lo > hi) continue;
+                if (!is_finite(hi) || hi <= 0 || !is_finite(lo) || lo < 0 || lo > hi) continue;
                 if (hi > max) { max = hi; min = lo; }
                 if (category == 0) break;
             }
@@ -226,10 +226,10 @@ static int los_extras_prepare(los_extras_header *out, const u8 *shooter, u32 fla
     los_capture_unit(&unit,(u8 *)shooter,0);
     out->flags = flags & (LOS_CONTROL_WEAPONS | LOS_CONTROL_ARMOR);
     if (!out->flags) return 0;
-    out->units = los_units_per_metre();
+    out->units = world_units_per_metre();
     view_axes(out->axes);
     if (!unit.has_position || !(out->units > 0)) return 0;
-    for (u32 i = 0; i < 3; i++) if (!los_finite(unit.position[i])) return 0;
+    for (u32 i = 0; i < 3; i++) if (!is_finite(unit.position[i])) return 0;
     out->id = unit.id;
     memcpy(out->origin,unit.position,sizeof out->origin);
     /* WPN shows a supplier's radius first, then any weapons it carries.
@@ -259,8 +259,8 @@ static int los_extras_prepare(los_extras_header *out, const u8 *shooter, u32 fla
          * -X is front (C84253), so the display points along positive hull X. */
         float x = *(const float *)(spatial+0xA0), y = *(const float *)(spatial+0xA4);
         float squared = x*x+y*y, threshold = *g_los_front_threshold;
-        if (los_finite(squared) && squared > .0001f && squared < 4 &&
-            los_finite(threshold) && threshold > 0 && threshold <= 1) {
+        if (is_finite(squared) && squared > .0001f && squared < 4 &&
+            is_finite(threshold) && threshold > 0 && threshold <= 1) {
             float length = wg_sqrt(squared);
             out->forward[0] = x/length; out->forward[1] = y/length;
             out->threshold = threshold; out->armor = 1;
@@ -275,8 +275,8 @@ static int los_extras_equal(const los_extras_header *a, const los_extras_header 
     if (a->flags != b->flags || a->id != b->id || a->count != b->count || a->weapons != b->weapons ||
         a->armor != b->armor || a->supply != b->supply ||
         a->units != b->units || a->threshold != b->threshold) return 0;
-    for (u32 i = 0; i < 3; i++) if (!los_close(a->origin[i],b->origin[i],a->units)) return 0;
-    for (u32 i = 0; i < 2; i++) if (!los_close(a->forward[i],b->forward[i],.002f)) return 0;
+    for (u32 i = 0; i < 3; i++) if (!world_close(a->origin[i],b->origin[i],a->units)) return 0;
+    for (u32 i = 0; i < 2; i++) if (!world_close(a->forward[i],b->forward[i],.002f)) return 0;
     for (u32 i = 0; i < a->count; i++)
         if (a->rings[i].radius != b->rings[i].radius || a->rings[i].weapon != b->rings[i].weapon ||
             a->rings[i].minimum != b->rings[i].minimum) return 0;
@@ -293,7 +293,7 @@ static void los_extras_copy_frame(los_extras_frame *to, const los_extras_frame *
 static void los_extras_sample(los_extras_frame *frame, u32 index)
 {
     const los_extras_header *h = &frame->header;
-    los_overlay_point *p = &frame->points[index];
+    world_overlay_point *p = &frame->points[index];
     float x, y, width = h->units*2;
     if (h->armor && index < LOS_ARMOR_POINTS) {
         /* Fixed LOS_ARMOR_LENGTH display extent; only the opening describes armor.
@@ -328,7 +328,7 @@ rotate:;
         u32 slot = index-los_extras_ring_base(h);
         const los_weapon_ring *ring = &h->rings[slot/LOS_EXTRA_RING_POINTS];
         u32 pair = slot%LOS_EXTRA_RING_POINTS;
-        los_overlay_ring_direction((pair/2%LOS_EXTRA_SEGMENTS)*(LOS_OVERLAY_RING/LOS_EXTRA_SEGMENTS),&x,&y);
+        world_overlay_ring_direction((pair/2%LOS_EXTRA_SEGMENTS)*(WORLD_OVERLAY_RING/LOS_EXTRA_SEGMENTS),&x,&y);
         float r = ring->radius+(pair & 1 ? width : -width);
         if (r < 0) r = 0;
         x *= r; y *= r;
@@ -376,7 +376,7 @@ static u32 los_extras_update_candidate(los_extras_header candidate, long long st
     for (u32 i = 0; i < 128 && frame->header.next < frame->header.total; i++) {
         long long now;
         QueryPerformanceCounter(&now);
-        if (los_elapsed_us(start,now) >= budget) break;
+        if (elapsed_us(start,now) >= budget) break;
         los_extras_sample(frame,frame->header.next++);
     }
     frame->header.tick = GetTickCount();

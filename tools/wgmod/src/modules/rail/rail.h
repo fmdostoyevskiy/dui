@@ -10,7 +10,7 @@
 #include "lib/hud_root.h"
 #include "lib/native_widgets.h"
 #include "lib/players.h"
-#include "lib/camera_follow.h"   /* MM_VT */
+#include "lib/camera_follow.h"   /* MINIMAP_VT */
 
 #define RH_SCORE_VT   0x01A00D70u
 #define RH_FLARE_VT   0x01A00514u
@@ -127,7 +127,7 @@ static int rh_container(u8 *w)
 {
     if (!readable(w,0x60) || !vt_ptr(*(void **)w)) return 0;
     u32 method = (*(u32 **)w)[10];
-    return method == WB_VT_KIDS || method == 0x118D9C0 || method == 0x11E4910;
+    return method == NW_VT_KIDS || method == 0x118D9C0 || method == 0x11E4910;
 }
 
 static void rh_find(u8 *w, int depth, int visible)
@@ -139,7 +139,7 @@ static void rh_find(u8 *w, int depth, int visible)
         if (vt == RH_SCORE_VT) g_rh_score = w;
         if (vt == RH_FLARE_VT) g_rh_flare = w;
         if (vt == RH_SPEED_VT) g_rh_speed = w;
-        if (vt == MM_VT) g_rh_minimap = w;
+        if (vt == MINIMAP_VT) g_rh_minimap = w;
         if (vt == RH_ORDER_VT) g_rh_orders = w;
     }
     if (!rh_container(w)) return;
@@ -156,7 +156,7 @@ static void rh_resolve(void *text, char *out, u32 cap)
     if (!readable(text,16)) return;
     u32 handle = 0;
     TextResolve(text,&handle);
-    if (handle) { pm_wstr(handle,out,cap); StrRelease(&handle); }
+    if (handle) { wide_text(handle,out,cap); StrRelease(&handle); }
 }
 
 /* A roster row's TTeam state (+0x13C), or -1. The chain, all read on this UI callback:
@@ -262,12 +262,12 @@ static int rh_collect(rh_model *m)
             int number;
             p->state = rh_team_state(g_rh_score,item,&number);
             if (number >= 0 && number == local_number) own = (int)t;
-            ar_team_name_put(number,p->name);
+            team_name_put(number,p->name);
             rh_team_log(p,number);
         }
     }
     if (sides == 2) m->own = own;
-    if (m->own >= 0) g_in_side = m->own;
+    if (m->own >= 0) g_player_side = m->own;
     float margin = sides == 2 ? events_win_margin() : 0;
     if (margin) {
         /* team 0's standing */
@@ -343,12 +343,12 @@ static void rh_editor_unfocus(void)
 static void rh_flare_none(void)
 {
     RH_FLARE_STATE(g_rh_flare,4);
-    RH_INVALIDATE(g_rh_flare,0);
+    NW_INVALIDATE(g_rh_flare,0);
     rh_editor_unfocus();
 }
 
 static void THISCALL rh_score_children(void *w, void *ctx)
-{ if (!g_rh_replacing) RH_CHILDREN(w,ctx); }
+{ if (!g_rh_replacing) NW_CHILDREN(w,ctx); }
 
 static void rh_reset(void)
 {
@@ -357,8 +357,8 @@ static void rh_reset(void)
     g_rh_visible = g_rh_replacing = g_rh_open = g_rh_pressed = g_rh_hover = g_rh_custom_placing = 0;
     g_rh_los_open = 0;
     g_rh_clock_ran = 0;
-    g_in_side = -1;
-    for (int i = 0; i < 20; i++) ar_team_name_put(i,"");   /* artillery tags: not the last match's players */
+    g_player_side = -1;
+    for (int i = 0; i < 20; i++) team_name_put(i,"");   /* artillery tags: not the last match's players */
     g_rh_timer_view = 0;   /* a new match starts on the countdown */
     memset(&g_rh_roster,0,sizeof g_rh_roster);
     for (int i = 0; i < 20; i++) g_rh_team_seen[i] = -2;
@@ -461,13 +461,13 @@ static void THISCALL rh_draw_main(void *root, void *ctx)
     if (!g_rh_frame.done) {
         /* The native draw above skipped these. */
         g_rh_visible = g_rh_pressed = 0; g_pb_n = 0;
-        RH_CHILDREN(g_rh_score,ctx);
-        if (g_rh_flare) RH_CHILDREN(g_rh_flare,ctx);
-        if (g_rh_speed) RH_CHILDREN(g_rh_speed,ctx);
+        NW_CHILDREN(g_rh_score,ctx);
+        if (g_rh_flare) NW_CHILDREN(g_rh_flare,ctx);
+        if (g_rh_speed) NW_CHILDREN(g_rh_speed,ctx);
         return;
     }
     if (g_rh_frame.edit) {
-        if (g_rh_frame.move) RH_SET_RECT(g_rh_frame.edit,g_rh_frame.to);
+        if (g_rh_frame.move) NW_SET_RECT(g_rh_frame.edit,g_rh_frame.to);
         ((fn_panel_draw)(*(void ***)g_rh_frame.edit)[2])(g_rh_frame.edit,ctx);
     }
 }
@@ -532,16 +532,16 @@ static void rh_hud_input(void *root, void *input, u8 *event)
             if (revision && revision == g_rh_event_press) events_navigate(revision);
             g_rh_event_press = 0;
         }
-        int action = rh_click(&g_rh_pressed,hit,left,blocked);
+        int action = wd_click(&g_rh_pressed,hit,left,blocked);
         g_rh_hover = blocked ? 0 : hit;
         if (action) rh_action(action);
         u8 *edit = rh_editor();
-        int in_editor = edit && rh_contains((float *)(edit+0x14),x,y);
+        int in_editor = edit && wd_contains((float *)(edit+0x14),x,y);
         /* The outermost hundredth scrolls the map (the camera's own margin), which a consumed move would stop. */
         if (x >= g_rh_layout.rect[2]*0.99f && !left && !*(int *)(event+0x28) && !(*(u32 *)(event+0x2C)&0xFFFF0000u) &&
             !event[0x30] && !*(int *)(event+0x3C)) return;
-        if (!blocked && !in_editor && (rh_contains(g_rh_layout.rect,x,y) ||
-            (g_rh_layout.open && rh_contains(g_rh_layout.players,x,y)))) {
+        if (!blocked && !in_editor && (wd_contains(g_rh_layout.rect,x,y) ||
+            (g_rh_layout.open && wd_contains(g_rh_layout.players,x,y)))) {
             event[0x33] = 1; *(u32 *)(event+0x34) = 0;
             return;
         }

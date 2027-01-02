@@ -14,7 +14,7 @@
 
 #define SL_HELI_VT   0x019BA3FCu    /* TMouvementHandlerHelicopter: state +160 */
 
-typedef struct { u32 label; lr_wpn_data d; u8 smoke; float written; } sl_sim_rec;
+typedef struct { u32 label; ul_wpn_data d; u8 smoke; float written; } sl_sim_rec;
 /* style: an order look (orders.h). height: metres above the ground, known when there is a ground there. */
 typedef struct { u8 style, heli, moving, known; float height, written; } sl_order_rec;
 RECORD_TABLE(g_sl_sim, sl_sim_rec, 1024);
@@ -46,7 +46,7 @@ static void sl_link(u32 n)
     for (u32 i = 0; i < n; i++) {
         u32 shown = g_sl_watched[i];
         if (g_sl_link[i].shown == shown && g_sl_link[i].sim != ~0u &&
-            sl_shown_id(sim_module(0,0xC8,g_sl_link[i].sim,OD_VT_STATE_ENGINE)) == shown) continue;
+            sl_shown_id(sim_module(0,0xC8,g_sl_link[i].sim,UO_VT_STATE_ENGINE)) == shown) continue;
         g_sl_link[i].shown = shown; g_sl_link[i].sim = ~0u;
         missing++;
     }
@@ -55,7 +55,7 @@ static void sl_link(u32 n)
     for (u32 s = 0; s < 2; s++)
         for (u32 k = 0; missing && k < spans[s].n && k < 65536; k++) {
             const u8 *se = module_slot(&spans[s],k);
-            if (!mapped_ptr(se,0x1C) || *(const u32 *)se != OD_VT_STATE_ENGINE) continue;
+            if (!mapped_ptr(se,0x1C) || *(const u32 *)se != UO_VT_STATE_ENGINE) continue;
             u32 shown = sl_shown_id(se);
             if (shown == ~0u || !sl_watched(shown)) continue;
             for (u32 i = 0; i < n; i++)
@@ -81,7 +81,7 @@ static void sl_order_say(u32 id, u32 state, u32 order, u32 style)
     sbuf b = SBUF(200);
     sb_s(&b,"dui: selection panel: unit "); sb_x(&b,id); sb_s(&b,", state "); sb_x(&b,state);
     sb_s(&b,", its stack's order "); sb_x(&b,order); sb_s(&b,": ");
-    sb_s(&b,g_od_style_names[style < OD_STYLES ? style : OD_OTHER]);
+    sb_s(&b,g_uo_style_names[style < UO_STYLES ? style : UO_OTHER]);
     sb_log(&b);
 }
 
@@ -90,22 +90,22 @@ static void sl_order_say(u32 id, u32 state, u32 order, u32 style)
  * the queue, state DoNothing). */
 static u32 sl_order(u32 id)
 {
-    const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
+    const u8 *se = sim_module(0,0xC8,id,UO_VT_STATE_ENGINE);
     if (!mapped_ptr(se,0x1C)) se = 0;
     u32 stack;
-    const u8 *queue = od_queue_find(id,&stack);
+    const u8 *queue = uo_queue_find(id,&stack);
     const u32 *group = mapped_ptr(queue,0x24) && *(const u32 *)(queue+0x20) ? (const u32 *)*(const u32 *)(queue+0x1C) : 0;
-    const u8 *front = mapped_ptr(group,4) ? sim_module(1,0x88,group[0],OD_VT_GROUP) : 0;
-    if (!mapped_ptr(front,OD_GROUP_OPTIONS+2)) front = 0;
-    u32 token = se ? *(const u32 *)(se+0x10) : ~0u, order = front ? od_group_token(front) : ~0u, offset = 0, front_offset = 0;
+    const u8 *front = mapped_ptr(group,4) ? sim_module(1,0x88,group[0],UO_VT_GROUP) : 0;
+    if (!mapped_ptr(front,UO_GROUP_OPTIONS+2)) front = 0;
+    u32 token = se ? *(const u32 *)(se+0x10) : ~0u, order = front ? uo_group_token(front) : ~0u, offset = 0, front_offset = 0;
     const char *name;
-    u32 style = se ? od_style(token,&offset,&name) : OD_NONE;
-    u32 look = front ? od_style(order,&front_offset,&name) : OD_NONE;
-    int goes = look == OD_MOVE || look == OD_REVERSE || look == OD_HUNT || look == OD_SUPPLY || look == OD_UNLOAD;
-    if (offset == OD_TOKEN_FOLLOW && goes) style = look;
-    if (style == OD_NONE && (goes || look == OD_LOAD || look == OD_EVACUATE || look == OD_ALTITUDE)) { style = look; offset = front_offset; }
-    if (offset == 0x44) style = OD_MOVE;     /* climbing */
-    if (style == OD_MOVE && front && !front[OD_GROUP_OPTIONS+1]) style = OD_QUICK_MOVE;   /* as od_unit draws it */
+    u32 style = se ? uo_style(token,&offset,&name) : UO_NONE;
+    u32 look = front ? uo_style(order,&front_offset,&name) : UO_NONE;
+    int goes = look == UO_MOVE || look == UO_REVERSE || look == UO_HUNT || look == UO_SUPPLY || look == UO_UNLOAD;
+    if (offset == UO_TOKEN_FOLLOW && goes) style = look;
+    if (style == UO_NONE && (goes || look == UO_LOAD || look == UO_EVACUATE || look == UO_ALTITUDE)) { style = look; offset = front_offset; }
+    if (offset == 0x44) style = UO_MOVE;     /* climbing */
+    if (style == UO_MOVE && front && !front[UO_GROUP_OPTIONS+1]) style = UO_QUICK_MOVE;   /* as od_unit draws it */
     sl_order_say(id,token,order,style);
     return style;
 }
@@ -113,20 +113,20 @@ static u32 sl_order(u32 id)
 /* The engaged turret that fires next, and whether its weapon in use lays smoke. */
 static void sl_turret(const u32 *units, const void *id, sl_sim_rec *r)
 {
-    const u8 *m = lr_unit_module(units,id);
+    const u8 *m = ul_unit_module(units,id);
     if (!mapped_ptr(m,0x28)) return;
     u8 *const *tur = *(u8 *const *const *)(m+0x20);
     u32 n = *(const u32 *)(m+0x24);
     if (n > 16 || !mapped_ptr(tur,n*4)) return;
     for (u32 t = 0; t < n; t++) {
         u8 *T = tur[t];
-        if (!mapped_ptr(T,LR_T_UI+0x18)) continue;
-        const u8 *ui = T+LR_T_UI;
-        if (*(const int *)(ui+4) == -1 || (signed char)ui[0x14] >= 0) continue;   /* as lr_wpn_unit_note */
-        lr_wpn_turret(T,&r->d);
+        if (!mapped_ptr(T,TURRET_UI+0x18)) continue;
+        const u8 *ui = T+TURRET_UI;
+        if (*(const int *)(ui+4) == -1 || (signed char)ui[0x14] >= 0) continue;   /* as ul_wpn_unit_note */
+        ul_wpn_turret(T,&r->d);
         u32 active = *(const u32 *)(T+0x80);
-        const u8 *w = *(const u8 *const *)(T+LR_T_WEAPONS)+active*LR_W_SIZE;
-        const u8 *holder = active < 16 && mapped_ptr(w,LR_W_SIZE) ? *(const u8 *const *)(w+0x14) : 0;
+        const u8 *w = *(const u8 *const *)(T+TURRET_WEAPONS)+active*TURRET_WEAPON_SIZE;
+        const u8 *holder = active < 16 && mapped_ptr(w,TURRET_WEAPON_SIZE) ? *(const u8 *const *)(w+0x14) : 0;
         const u8 *ammo = mapped_ptr(holder,0x10) ? *(const u8 *const *)(holder+0xC) : 0;
         r->smoke = mapped_ptr(ammo,0x110) && *(const u32 *)(ammo+0x10C) != 0;
         return;
@@ -139,18 +139,18 @@ static void sl_sim_unit(const u32 *units, const void *id, const void *rec)
 {
     if (g_sl_acc.rec != rec) { g_sl_acc.rec = rec; g_sl_acc.n = 0; }
     if (!g_sl_watched_n || g_sl_acc.n == 8) return;
-    u32 unit = sl_shown_id(sim_module(0,0xC8,*(const u32 *)id,OD_VT_STATE_ENGINE));
+    u32 unit = sl_shown_id(sim_module(0,0xC8,*(const u32 *)id,UO_VT_STATE_ENGINE));
     if (unit == ~0u || !sl_watched(unit)) return;
     sl_sim_rec *r = &g_sl_acc.r[g_sl_acc.n];
     memset(r,0,sizeof *r);
-    r->d.target = LR_NO_TARGET; r->d.rounds = -1;
+    r->d.target = UT_NO_TARGET; r->d.rounds = -1;
     sl_turret(units,id,r);
     g_sl_acc.id[g_sl_acc.n++] = unit;
 }
 static void sl_sim_label(const void *l, const void *rec)
 {
     u32 n = g_sl_acc.rec == rec ? g_sl_acc.n : 0;
-    float now = lr_sim_clock();
+    float now = ul_sim_clock();
     g_sl_acc.rec = 0; g_sl_acc.n = 0;
     if (now < 0) return;
     for (u32 i = 0; i < n && i < 8; i++) {
@@ -169,7 +169,7 @@ static void sl_order_update(void)
     int ticks = sim_ticks();
     if (!g_selection || tick-last < SL_ORDERS_MS || ticks < 0) return;
     last = tick;
-    float metre = los_units_per_metre();
+    float metre = world_units_per_metre();
     u32 n = g_sl_watched_n;
     if (n > SL_UNITS) n = SL_UNITS;
     sl_link(n);
@@ -183,7 +183,7 @@ static void sl_order_update(void)
             float at[3], ground;
             r.heli = 1;
             r.moving = !(state == 2 || state == 3 || state == 10 || state == 17);   /* its own IsMoving, 0xCE1E60 */
-            if (metre > 0 && od_unit_position(od_object(id),id,at) && world_ground_height(at[0],at[1],&ground)) {
+            if (metre > 0 && uo_unit_position(uo_object(id),id,at) && world_ground_height(at[0],at[1],&ground)) {
                 r.known = 1; r.height = (at[2]-ground)/metre;
             }
         }

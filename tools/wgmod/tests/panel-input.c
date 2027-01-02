@@ -54,7 +54,7 @@ static void button_input(void *button, void *in, u8 *event)
     (void)in;
     u8 *b = button;
     float *r = (float *)(b + WB_HIT);
-    int hit = pl_in(r, *(float *)(event + 0x20), *(float *)(event + 0x24));
+    int hit = wd_in(r, *(float *)(event + 0x20), *(float *)(event + 0x24));
     int blocked = !enabled || locked || event[0x2C] || event[0x33];
     int phase = *(int *)(event + 0x38);
     if (phase == 1) pressed = hit && !blocked;
@@ -71,7 +71,7 @@ static void input(u8 *panel, int phase, float x, float y, int blocked)
     *(float *)(event + 0x20) = x; *(float *)(event + 0x24) = y;
     *(int *)(event + 0x38) = phase; event[0x2C] = (u8)blocked;
     hk_panel_input(panel, 0, event);
-    if (!blocked && pl_in(g_pl_hits.frame, x, y)) CHECK(event[0x33]);
+    if (!blocked && wd_in(g_pl_hits.frame, x, y)) CHECK(event[0x33]);
 }
 
 #ifndef PANEL_DISCOVERY_TEST
@@ -96,7 +96,7 @@ int main(void)
     g_wb_nspot = 1; g_wb_spot[0].w = button; g_wb_spot[0].vt = *(u32 *)button;
     float scaled[4] = {225, 190, 472, 219};
     memcpy(g_wb_spot[0].r, scaled, 16);
-    pl_set(g_pl_hits.frame, 225, 190, 975, 300); g_pl_hits.shown = 1;
+    wd_set(g_pl_hits.frame, 225, 190, 975, 300); g_pl_hits.shown = 1;
     input(panel, 1, 300, 200, 0);
     button[0x26] &= (u8)~8;   /* a native list became dirty between press and release */
     input(panel, 2, 300, 200, 0);
@@ -115,7 +115,7 @@ int main(void)
     input(panel, 0, 5, 5, 0); CHECK(fallback == 1);
     /* A fire-detail block stands above the frame: it takes the click, the space beside it does not. */
     g_pl_hits.shown = 1; g_wb_nspot = 0;
-    g_pl_hits.detail_shown[1] = 1; pl_set(g_pl_hits.detail[1], 475, 105, 722, 190);
+    g_pl_hits.detail_shown[1] = 1; wd_set(g_pl_hits.detail[1], 475, 105, 722, 190);
     for (int k = 0; k < 3; k++) {
         static const float at[3][2] = {{600, 150}, {300, 150}, {600, 100}};
         u8 event[0x50] = {0};

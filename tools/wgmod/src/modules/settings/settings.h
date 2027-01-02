@@ -222,7 +222,7 @@ static int st_input(const void *w, u8 *event)
         event[0x33] = 1; *(u32 *)(event+0x34) = 0;
         return 1;
     }
-    int action = rh_click(&g_st.pressed,hit,left,blocked);
+    int action = wd_click(&g_st.pressed,hit,left,blocked);
     g_st.hover = blocked ? ST_NONE : hit;
     g_st.row = blocked ? -1 : st_row_at(&g_st.l,x,y);
     if (!blocked && ours) { event[0x33] = 1; *(u32 *)(event+0x34) = 0; }

@@ -62,11 +62,11 @@ static u8 los_layer_corner(los_layer *to, los_record_chunk *c, const float *p)
     return (u8)number;
 }
 
-static int los_layer_quad(los_layer *to, const los_overlay_point *a, const los_overlay_point *b,
-                          const los_overlay_point *c, const los_overlay_point *d, u32 colour)
+static int los_layer_quad(los_layer *to, const world_overlay_point *a, const world_overlay_point *b,
+                          const world_overlay_point *c, const world_overlay_point *d, u32 colour)
 {
     los_record_chunk *chunk = to->chunks ? &to->chunk[to->chunks-1] : 0;
-    int next = !chunk || chunk->quads == LOS_BATCH_QUADS || chunk->colour != colour;
+    int next = !chunk || chunk->quads == GD_BATCH_QUADS || chunk->colour != colour;
     if (to->points+4 > to->point_room || to->quads == to->quad_room || (next && to->chunks == to->chunk_room)) {
         if (!los_layer_full(to)) return 0;
         next = 1;
@@ -97,12 +97,12 @@ typedef struct { los_record_key key; int valid; u32 tick, cost_ms; los_layer lay
 #define LOS_SETS 3
 #define LOS_ROOM(name,points,quads) \
     static los_record_point g_los_##name##_point[LOS_SETS][points]; static u8 g_los_##name##_quad[LOS_SETS][quads][4]; \
-    static los_record_chunk g_los_##name##_chunk[LOS_SETS][(quads)/LOS_BATCH_QUADS];
+    static los_record_chunk g_los_##name##_chunk[LOS_SETS][(quads)/GD_BATCH_QUADS];
 LOS_ROOM(fill,LOS_FILL_POINTS,LOS_FILL_QUADS)
 LOS_ROOM(stroke,LOS_STROKE_QUADS*4,LOS_STROKE_QUADS)
 LOS_ROOM(grid,LOS_GRID_QUADS*2,LOS_GRID_QUADS)
 #define LOS_LAYER(name,i,points,quads) \
-    {g_los_##name##_point[i],g_los_##name##_quad[i],g_los_##name##_chunk[i],points,quads,(quads)/LOS_BATCH_QUADS,0,0,0,0,0,0,0,0,0,{0}}
+    {g_los_##name##_point[i],g_los_##name##_quad[i],g_los_##name##_chunk[i],points,quads,(quads)/GD_BATCH_QUADS,0,0,0,0,0,0,0,0,0,{0}}
 #define LOS_SET_OF(i) {{0,0,0,0,0,0},0,0,0,{LOS_LAYER(fill,i,LOS_FILL_POINTS,LOS_FILL_QUADS), \
     LOS_LAYER(stroke,i,LOS_STROKE_QUADS*4,LOS_STROKE_QUADS),LOS_LAYER(grid,i,LOS_GRID_QUADS*2,LOS_GRID_QUADS)}}
 static los_record_set g_los_sets[LOS_SETS] = {LOS_SET_OF(0),LOS_SET_OF(1),LOS_SET_OF(2)};
@@ -183,11 +183,11 @@ static void los_grid_begin(los_grid *grid, const los_overlay_header *h, float sp
 }
 
 /* 0 when the piece does not fit the numbering or the buffer: the caller draws it on its own. */
-static int los_grid_add(los_grid *grid, u32 axis, int line, const los_overlay_point *a, const los_overlay_point *b)
+static int los_grid_add(los_grid *grid, u32 axis, int line, const world_overlay_point *a, const world_overlay_point *b)
 {
     int number = line-grid->first[axis];
     if (number < 0 || number >= LOS_GRID_LINES/2 || grid->count == LOS_GRID_PIECES) return 0;
-    if (a->position[1-axis] > b->position[1-axis]) { const los_overlay_point *swap = a; a = b; b = swap; }
+    if (a->position[1-axis] > b->position[1-axis]) { const world_overlay_point *swap = a; a = b; b = swap; }
     los_grid_piece *g = &grid->piece[grid->count++];
     g->line = (u32)number*2+axis;
     g->t0 = a->position[1-axis]; g->t1 = b->position[1-axis];
@@ -241,7 +241,7 @@ static int los_grid_flush(los_grid *grid, los_layer *out, const los_overlay_fram
         float from[2] = {g->t0,g->z0}, to[2] = {g->t1,g->z1}, at[2] = {g->t1,g->z1}, lo = -1e30f, hi = 1e30f;
         for (u32 k = i+1; k < n; k++) {
             const los_grid_piece *next = &grid->piece[order[k]];
-            if (next->line != line || !los_close(next->t0,at[0],LOS_GRID_GAP) || !los_close(next->z0,at[1],1)) break;
+            if (next->line != line || !world_close(next->t0,at[0],LOS_GRID_GAP) || !world_close(next->z0,at[1],1)) break;
             float along = at[0]-from[0], reach = next->t1-from[0];
             if (along > 0) {
                 float least = (at[1]-LOS_GRID_UNDER-from[1])/along, most = (at[1]+LOS_GRID_OVER-from[1])/along;

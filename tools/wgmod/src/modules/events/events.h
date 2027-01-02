@@ -241,7 +241,7 @@ static void events_unit(u8 *unit, char *name, u32 cap, float *position, int *loc
     ((unit_name_fn)0xB9C370)(descriptor,&ref,0,0,&empty);
     events_wstring(&ref,name,cap);
     ((fn_void)0x4F92A0)(&ref);
-    pm_strip_tags(name);
+    strip_tags(name);
 }
 /* The value a notification event carries under token, or 0. */
 static const u8 *events_value(const u8 *event, u32 token)

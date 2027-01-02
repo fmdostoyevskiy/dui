@@ -53,7 +53,7 @@ typedef void (THISCALL *sl_select_fn)(void *handler, const u32 *mode, const sl_i
 #define SL_HOLDER_UPDATE ((fn_void)0x011F8CE0)   /* its draw (0x11F9E90) is this, then the children */
 #define SL_H_STRIP       0xB8
 
-/* Selection handler: committed ids +84, count +88. Module keys (offsets in the table at PM_KEYS). */
+/* Selection handler: committed ids +84, count +88. Module keys (offsets in the table at UNIT_KEYS). */
 #define SL_KEY_TEAM    0x088
 #define SL_KEY_COMPANY 0x138
 #define SL_KEY_LABEL   0x174
@@ -65,7 +65,7 @@ typedef void (THISCALL *sl_select_fn)(void *handler, const u32 *mode, const sl_i
 /* ---- UI thread: state ---- */
 
 typedef struct { const void *map; char name[64]; u32 nato, rts; int plane; } sl_known;   /* a unit type */
-typedef struct { u32 stack, seen, supply_ms; float supply; int size; lr_aim_mem aim; } sl_memory;   /* a card's, between frames */
+typedef struct { u32 stack, seen, supply_ms; float supply; int size; ut_aim_mem aim; } sl_memory;   /* a card's, between frames */
 
 static u8 *g_sl_left;                  /* the block this state belongs to: one per match */
 static sl_track g_sl;                  /* the whole selection and what of it is picked */
@@ -129,7 +129,7 @@ static int sl_open(sl_game *g)
     g->logic = ((fn_ptr)(*(void ***)holder)[1])(holder);
     if (!readable(g->logic,0x30)) return 0;
     g->map = *(void **)(g->logic+LOGIC_MAP);
-    g->keys = *(const u8 *const *)PM_KEYS;
+    g->keys = *(const u8 *const *)UNIT_KEYS;
     const u8 *local = *(const u8 *const *)(g->logic+0x28);
     if (!readable(g->map,4) || !readable(g->keys,0x1B0) || !readable(local,0xC)) return 0;
     g->team = *(const u32 *)(local+8);
@@ -255,11 +255,11 @@ static const sl_known *sl_type_of(const sl_game *g, void *unit)
     if (g_sl_known_n == sizeof g_sl_known/sizeof g_sl_known[0]) g_sl_known_n = 0;
     sl_known *k = &g_sl_known[g_sl_known_n];
     memset(k,0,sizeof *k);
-    static pm_name_cache cache;
+    static unit_name_text_cache cache;
     cache.tok[0] = cache.tok[1] = ~0u;
-    pm_name(map,g->keys,k->name,sizeof k->name,&cache);
-    pm_strip_tags(k->name);
-    pl_up(k->name,sizeof k->name,k->name);
+    unit_name_text(map,g->keys,k->name,sizeof k->name,&cache);
+    strip_tags(k->name);
+    wd_up(k->name,sizeof k->name,k->name);
     /* The label's settings, symbols among them, belong to the stack's descriptor, not the unit's (as 0x11EC9B0). */
     u32 stack_key = *(const u32 *)(g->keys+SL_KEY_COMPANY), key = *(const u32 *)(g->keys+SL_KEY_LABEL);
     const u8 *link = DescFind(map,&stack_key);
@@ -277,21 +277,21 @@ static const sl_known *sl_type_of(const sl_game *g, void *unit)
     return k;
 }
 
-/* The symbol the player has the battlefield labels show (g_lr_icon_style, labels.h). */
+/* The symbol the player has the battlefield labels show (g_ul_icon_style, labels.h). */
 static u32 sl_icon(const sl_known *k)
-{ return g_lr_icon_style == 1 ? (k->rts ? k->rts : k->nato) : (k->nato ? k->nato : k->rts); }
+{ return g_ul_icon_style == 1 ? (k->rts ? k->rts : k->nato) : (k->nato ? k->nato : k->rts); }
 
 /* Health as the unit panel shows it (pm_unit_read). */
 static int sl_health(const sl_game *g, void *unit, float *hp, float *max)
 {
-    const u8 *dm = sl_module(g,unit,PM_KEY_DAMAGE,0x24);
+    const u8 *dm = sl_module(g,unit,UNIT_KEY_DAMAGE,0x24);
     if (!dm) return 0;
-    float top = pm_f(dm,0x18), f = top > 0 ? (top-pm_f(dm,0x1C))/top : -1;
+    float top = float_at(dm,0x18), f = top > 0 ? (top-float_at(dm,0x1C))/top : -1;
     if (!(top > 0)) return 0;
     int shown = 0;
     void *map = *(void **)((u8 *)unit+4);
     if (readable(map,0x34)) {
-        u32 key = *(const u32 *)(g->keys+PM_KEY_HPDESC);
+        u32 key = *(const u32 *)(g->keys+UNIT_KEY_HPDESC);
         const u8 *e = DescFind(map,&key), *d = readable(e,0x1C) ? *(const u8 *const *)(e+0x18) : 0;
         if (readable(d,0x10)) shown = *(const int *)(d+0xC);
     }
@@ -319,19 +319,19 @@ static int sl_first(int a, int b) { return !a ? b : !b ? a : a < b ? a : b; }   
 /* What the label of the unit's stack says (labels.h, applied values): refills, and what is below 25 %. */
 static int sl_label_state(const u8 *l, int *ammo)
 {
-    if (!readable(l,0x1B8) || *(const u32 *)l != LP_LABEL_VT) return SL_IDLE;
+    if (!readable(l,0x1B8) || *(const u32 *)l != UL_LABEL_VT) return SL_IDLE;
     int state = SL_IDLE;
     static const u8 tile[3] = {4,5,3};                       /* fractions: missiles, shells, bullets */
     static const unsigned short refill[3] = {0x160,0x162,0x15E};
-    float fuel_max = pm_f(l,0x60), fuel = pm_f(l,0x64), max = pm_f(l,0x98);
+    float fuel_max = float_at(l,0x60), fuel = float_at(l,0x64), max = float_at(l,0x98);
     if (fuel_max > 0 && fuel <= 0) state = SL_NO_FUEL;
     if (l[0xC8]) state = sl_first(state,SL_REPAIR);
     for (int i = 0; i < 3; i++) if (l[refill[i]]) { state = sl_first(state,SL_REARM); if (state == SL_REARM) *ammo = tile[i]; }
     if (l[0x8C]) state = sl_first(state,SL_REFUEL);
-    if (max > 0 && max-pm_f(l,0x94) < max*0.25f) state = sl_first(state,SL_LOW_HEALTH);
+    if (max > 0 && max-float_at(l,0x94) < max*0.25f) state = sl_first(state,SL_LOW_HEALTH);
     if (fuel_max > 0 && fuel < fuel_max*0.25f) state = sl_first(state,SL_LOW_FUEL);
     for (int i = 0; i < 3; i++) {
-        float f = pm_f(l,LR_L_AMMO+4*i);
+        float f = float_at(l,UL_LABEL_AMMO+4*i);
         if (f >= 0 && f < 0.25f) { state = sl_first(state,SL_LOW_AMMO); if (state == SL_LOW_AMMO) *ammo = tile[i]; }
     }
     return state;
@@ -341,15 +341,15 @@ static int sl_move_state(const sl_order_rec *r)
 {
     if (r->heli) {
         int up = !r->known || r->height > 4;
-        if (r->style == OD_ALTITUDE) return up ? SL_LANDING : SL_LANDED;
-        if ((r->style == OD_NONE || r->style == OD_OTHER || r->style == OD_UNLOAD) && !r->moving)
+        if (r->style == UO_ALTITUDE) return up ? SL_LANDING : SL_LANDED;
+        if ((r->style == UO_NONE || r->style == UO_OTHER || r->style == UO_UNLOAD) && !r->moving)
             return !r->known ? SL_IDLE : up ? SL_HOVER : SL_LANDED;
     }
     switch (r->style) {
-    case OD_HUNT: return SL_HUNT;
-    case OD_QUICK_MOVE: return SL_FAST;
-    case OD_REVERSE: return SL_REVERSE;
-    case OD_MOVE: case OD_ATTACK: case OD_UNLOAD: case OD_LOAD: case OD_EVACUATE: case OD_SUPPLY: return SL_MOVE;
+    case UO_HUNT: return SL_HUNT;
+    case UO_QUICK_MOVE: return SL_FAST;
+    case UO_REVERSE: return SL_REVERSE;
+    case UO_MOVE: case UO_ATTACK: case UO_UNLOAD: case UO_LOAD: case UO_EVACUATE: case UO_SUPPLY: return SL_MOVE;
     default: return SL_IDLE;
     }
 }
@@ -365,7 +365,7 @@ static const u8 *sl_stack_label(const sl_game *g, u32 stack)
     void *proxy = UnitMapFind(g->map,stack);
     const u8 *m = readable(proxy,8) ? sl_module(g,proxy,SL_KEY_LABEL,0x4C) : 0;
     const u8 *l = m ? *(const u8 *const *)(m+0x48) : 0;
-    return readable(l,0x1B8) && *(const u32 *)l == LP_LABEL_VT ? l : 0;
+    return readable(l,0x1B8) && *(const u32 *)l == UL_LABEL_VT ? l : 0;
 }
 
 /* What the stack's label says, with or without the sim's record: refills, low levels, the engaged target. */
@@ -375,9 +375,9 @@ static void sl_card_label(const sl_game *g, sl_card *c, sl_sim_rec *engaged, flo
     if (!l) return;
     g_sl_seen |= SL_SEEN_LABEL;
     int ammo = 3, state = sl_label_state(l,&ammo);
-    lr_wpn_rec w;
-    if (engaged->d.target == LR_NO_TARGET && record_get(&g_lr_wpn,l,&w) && sl_recent(w.written,now) &&
-        w.d.target != LR_NO_TARGET && c->status.state != SL_SMOKE) { engaged->d = w.d; state = sl_first(state,SL_COMBAT); }
+    ul_wpn_rec w;
+    if (engaged->d.target == UT_NO_TARGET && record_get(&g_lr_wpn,l,&w) && sl_recent(w.written,now) &&
+        w.d.target != UT_NO_TARGET && c->status.state != SL_SMOKE) { engaged->d = w.d; state = sl_first(state,SL_COMBAT); }
     if (sl_first(state,c->status.state) != c->status.state) { c->status.state = state; c->status.ammo = ammo; }
 }
 
@@ -387,8 +387,8 @@ static void sl_card_unit(const sl_game *g, sl_card *c, sl_memory *mem, sl_sim_re
 {
     float hp, max;
     if (sl_health(g,unit,&hp,&max) && (!(c->hp_max > 0) || hp*c->hp_max < c->hp*max)) { c->hp = hp; c->hp_max = max; }
-    const u8 *load = sl_module(g,unit,PM_KEY_SUPPLY,0x24);
-    if (load) *supply = (*supply > 0 ? *supply : 0)+pm_f(load,0x20);
+    const u8 *load = sl_module(g,unit,UNIT_KEY_SUPPLY,0x24);
+    if (load) *supply = (*supply > 0 ? *supply : 0)+float_at(load,0x20);
     sl_sim_rec r;
     sl_order_rec order;
     int state = SL_IDLE, ammo = 3;
@@ -400,9 +400,9 @@ static void sl_card_unit(const sl_game *g, sl_card *c, sl_memory *mem, sl_sim_re
     if (!record_get(&g_sl_sim,sl_key(id),&r) || !sl_recent(r.written,now)) return;
     g_sl_seen |= SL_SEEN_SIM;
     state = sl_label_state((const u8 *)r.label,&ammo);
-    if (r.d.target != LR_NO_TARGET) {
+    if (r.d.target != UT_NO_TARGET) {
         state = sl_first(state,r.smoke ? SL_SMOKE : SL_COMBAT);
-        if (!r.smoke && (engaged->d.target == LR_NO_TARGET || r.d.turret == mem->aim.turret)) *engaged = r;
+        if (!r.smoke && (engaged->d.target == UT_NO_TARGET || r.d.turret == mem->aim.turret)) *engaged = r;
     }
     if (sl_first(state,c->status.state) != c->status.state) { c->status.state = state; c->status.ammo = ammo; }
 }
@@ -463,7 +463,7 @@ static void sl_collect(const sl_game *g, sl_model *m)
         t->cards++; t->size += c->size; t->on &= c->on; t->any |= c->on; m->partial |= !c->on;
         sl_memory *mem = sl_remember(c->stack,tick);
         sl_sim_rec engaged;
-        engaged.d.target = LR_NO_TARGET;
+        engaged.d.target = UT_NO_TARGET;
         float supply = -1;
         for (u32 i = 0; i < g_sl.n; i++)
             if (of[i] == best) sl_card_unit(g,c,mem,&engaged,&supply,sl_own(g,g_sl.unit[i].id),g_sl.unit[i].id,now);
@@ -472,14 +472,14 @@ static void sl_collect(const sl_game *g, sl_model *m)
         if (supply >= 0 && supply < mem->supply && c->size == mem->size) mem->supply_ms = tick | 1;
         mem->supply = supply; mem->size = c->size;
         if (mem->supply_ms && tick-mem->supply_ms < SL_SUPPLY_MS) c->status.state = sl_first(c->status.state,SL_SUPPLY);
-        lr_aim_in in;
+        ut_aim_in in;
         memset(&in,0,sizeof in);
         in.now = now; in.ms = tick;
-        if (engaged.d.target != LR_NO_TARGET) {
+        if (engaged.d.target != UT_NO_TARGET) {
             in.rec = 1; in.target = engaged.d.target; in.turret = engaged.d.turret; in.tstate = engaged.d.tstate;
             in.rounds = engaged.d.rounds; in.aim_start = engaged.d.aim_start; in.aim_end = engaged.d.aim_end;
         }
-        lr_aim_out o = lr_aim_step(&mem->aim,&in);
+        ut_aim_out o = ut_aim_step(&mem->aim,&in);
         c->status.aim = o.p; c->status.flashing = o.flashing; c->status.dimmed = o.dimmed;
         m->cards++;
     }
@@ -631,7 +631,7 @@ static void sl_move_list(void *list, const float *to)
     if (!(*flags & 8)) WbLayout(list);
     else if (!memcmp((u8 *)list+0x14,to,16)) return;
     *flags |= 0x10;
-    RH_SET_RECT(list,to);
+    NW_SET_RECT(list,to);
     *flags &= (u8)~0x10u;
 }
 
@@ -770,7 +770,7 @@ static void THISCALL sl_left_draw(void *l, void *ctx)
     if (g_sl_frame.close) {
         SL_SET_CHECKED(*(void **)((u8 *)l+SL_L_BUTTON),0);
         SL_EMPTY_LIST(*(void **)((u8 *)l+SL_L_AIRPORT));
-        RH_INVALIDATE(l,0);
+        NW_INVALIDATE(l,0);
     }
     if (on && g_sl_active) {
         if (!(((u8 *)l)[0x26] & 8)) SL_LAYOUT(l);
@@ -778,7 +778,7 @@ static void THISCALL sl_left_draw(void *l, void *ctx)
     }
     u8 *hide = g_sl_frame.hide;
     if (hide) hide[0x26] &= (u8)~1u;
-    RH_CHILDREN(l,ctx);
+    NW_CHILDREN(l,ctx);
     if (hide) hide[0x26] |= 1;
     if (g_sl_frame.draw) {
         WG_GUARD(WF_SELECTION) { sl_draw_panel(); }
@@ -812,7 +812,7 @@ static void THISCALL sl_holder_draw(void *holder, void *ctx)
     SL_HOLDER_UPDATE(holder);
     if (g_selection && !WG_FEATURE_OFF(WF_SELECTION)) { WG_GUARD(WF_SELECTION) { hide = sl_strip_replaced(holder); } }
     g_sl_strip_off = hide ? holder : 0;
-    if (!hide) RH_CHILDREN(holder,ctx);
+    if (!hide) NW_CHILDREN(holder,ctx);
 }
 
 /* Nor does the hidden strip take the mouse: the battlefield is under it now. */
@@ -828,7 +828,7 @@ static void sl_airport_set(u8 *l, int open)
 {
     if (open == sl_airport_open(l)) return;
     SL_SET_CHECKED(*(void **)(l+SL_L_BUTTON),open);
-    if (open) SL_OPEN_AIRPORT(l); else { SL_EMPTY_LIST(*(void **)(l+SL_L_AIRPORT)); RH_INVALIDATE(l,0); }
+    if (open) SL_OPEN_AIRPORT(l); else { SL_EMPTY_LIST(*(void **)(l+SL_L_AIRPORT)); NW_INVALIDATE(l,0); }
     g_sl_tab = open ? SL_AIRPORT_TAB : g_sl_tab == SL_AIRPORT_TAB ? SL_UNITS_TAB : g_sl_tab;
 }
 
@@ -890,14 +890,14 @@ static void sl_input_ours(u8 *l, u8 *event)
     float x = *(float *)(event+0x20), y = *(float *)(event+0x24);
     int hit = sl_hit(&g_sl_layout,&g_sl_model,x,y), over = sl_over(&g_sl_layout,x,y);
     g_sl_hover = blocked ? SL_NONE : hit;
-    int action = rh_click(&g_sl_pressed,hit,left,blocked);
+    int action = wd_click(&g_sl_pressed,hit,left,blocked);
     if (action) sl_action(action,sl_shift());
     /* Every picked unit died: a click on the battlefield drops the rest of the whole too. */
     if (!blocked && !over && left == 1 && !g_sl.sent_n) sl_whole_clear();
     /* As the game's block, a click on it goes no further; but not on the room the 3D view has in it. */
     const float *r = (const float *)(l+0x14), *a = (const float *)(*(u8 **)(l+SL_L_AIRPORT)+0x14);
-    over |= rh_contains(r,x,y) && y >= g_sl_bar_top;
-    over |= sl_airport_open(l) && rh_contains(a,x,y);
+    over |= wd_contains(r,x,y) && y >= g_sl_bar_top;
+    over |= sl_airport_open(l) && wd_contains(a,x,y);
     if (!event[0x2C] && over) { event[0x33] = 1; *(u32 *)(event+0x34) = 0; }
 }
 

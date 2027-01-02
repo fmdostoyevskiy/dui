@@ -345,7 +345,7 @@ static void glyphs(void)
             for (int x = x0+2; x < x0+sz-2; x++) if (fb[y][x][1] > 0.6f) right = x;
             CHECK(right > last); last = right;
         }
-        float g = sz*0.8f/20, tip = x0+sz*0.1f+13*g+lr_px(2.2f*g)*0.7071f;
+        float g = sz*0.8f/20, tip = x0+sz*0.1f+13*g+ut_px(2.2f*g)*0.7071f;
         CHECK(last >= tip-2 && last <= tip);
     }
     FILE *f = fopen("build/selection-glyphs.ppm", "wb");

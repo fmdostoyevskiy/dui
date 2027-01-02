@@ -58,7 +58,7 @@ static void pm_snap_weapon(pm_sim_wpn *s, const u8 *W, const u8 *T)
 {
     memset(s, 0, sizeof *s);
     if (!readable(W, 0x70)) return;
-    s->last = pm_f(W, 0x30);
+    s->last = float_at(W, 0x30);
     const u8 *S = *(const u8 *const *)(W + 0x6C);
     if (readable(S, 0x30)) {
         s->stock = 1;
@@ -67,12 +67,12 @@ static void pm_snap_weapon(pm_sim_wpn *s, const u8 *W, const u8 *T)
         s->per = *(const int *)(S + 0x10);
         s->shots = *(const int *)(S + 0x14);
         s->cap = *(const int *)(S + 0x18);
-        s->ready = pm_f(S, 0x20);
+        s->ready = float_at(S, 0x20);
         s->guid_wait = *(const int *)(S + 0x28) == 3 && *(const int *)(S + 4) > 0;
     }
     const u8 *mount = *(const u8 *const *)(W + 0x14);
     const u8 *A = readable(mount, 0x10) ? *(const u8 *const *)(mount + 0xC) : 0;
-    if (readable(A, 0xD4)) { s->base_shot = pm_f(A, 0x5C); s->base_salvo = pm_f(A, 0xD0); }
+    if (readable(A, 0xD4)) { s->base_shot = float_at(A, 0x5C); s->base_salvo = float_at(A, 0xD0); }
     s->unstabilised = readable(mount, 0x1D) && !mount[0x1C];
     s->guiding = *(const u32 *)(W + 0x28) != 0;
     s->disabled = W[0x69] != 0;
@@ -95,8 +95,8 @@ static void pm_snap_turret(pm_sim_tur *s, const u8 *T)
     s->ok = 1;
     int st = *(const int *)(T + 0x84);
     s->state = st >= 0 && st <= 6 ? (signed char)st : -1;
-    s->end = pm_f(T, 0x28);
-    s->start = pm_f(T, 0x2C);
+    s->end = float_at(T, 0x28);
+    s->start = float_at(T, 0x2C);
 }
 
 /* Weapon w of turret t in a snapshot, or 0. */

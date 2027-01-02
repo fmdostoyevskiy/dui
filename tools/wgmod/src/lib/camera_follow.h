@@ -17,12 +17,12 @@ static void camera_hud_draw(void *root, void *ctx)
     if (g_view_camera_ok && camera_matrix(matrix)) view_set_camera(matrix,GetTickCount());
 }
 
-#define MM_VT 0x01A02AF8u
+#define MINIMAP_VT 0x01A02AF8u
 /* Ground captions turn with the map (view.h): its applied rotation while RotateWithCamera is on, else the
  * world frame. Read after native Draw, which refreshes +0xD0 only while the minimap is shown. UI thread only. */
 static void view_follow_minimap(u8 *w)
 {
-    if (!readable(w,0xD4) || *(u32 *)w != MM_VT || !(*(float *)(w+0xC4) > 0)) return;
+    if (!readable(w,0xD4) || *(u32 *)w != MINIMAP_VT || !(*(float *)(w+0xC4) > 0)) return;
     u8 *resource = *(u8 **)(w+0x90);
     if (!readable(resource,0x59)) return;
     view_set_angle(resource[0x58] ? *(float *)(w+0xD0) : 0);
@@ -45,7 +45,7 @@ static void install_camera(void)
     g_view_camera_ok = images_match(camera,sizeof camera/sizeof camera[0]);
     if (!g_view_camera_ok) log_s("dui: camera layout fingerprint mismatch, lines not pulled toward the eye\n");
     handler_add(WH_HUD_DRAW,WF_CAMERA,0,(void *)camera_hud_draw);
-    if (images_match(map,2)) hook_slot(MM_VT+8,0x120DF10,(void *)hk_camera_minimap,&orig_camera_minimap);
+    if (images_match(map,2)) hook_slot(MINIMAP_VT+8,0x120DF10,(void *)hk_camera_minimap,&orig_camera_minimap);
     else log_s("dui: minimap layout fingerprint mismatch, captions do not turn with it\n");
 }
 

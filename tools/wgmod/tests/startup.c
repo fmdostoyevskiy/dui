@@ -372,8 +372,8 @@ static void label_checks(void)
     assert(!pointer_map_get(&map,b) && pointer_map_get(&map,c) == la);
 
     /* The stun timer runs on with the wall clock between sim ticks, by at most half a second. */
-    long long saved = g_los_frequency, qpc;
-    g_los_frequency = 1LL << 62;   /* no wall time passes */
+    long long saved = g_clock_frequency, qpc;
+    g_clock_frequency = 1LL << 62;   /* no wall time passes */
     QueryPerformanceCounter(&qpc);
     lr_stun stun = {10,8,12,qpc};
     record_store(&g_lr_stun,la,0,&stun);
@@ -382,7 +382,7 @@ static void label_checks(void)
     assert(lr_stun_left(la) == (6-.5f*g_lr_rate)/8);
     stun.now = 30; record_store(&g_lr_stun,la,0,&stun); assert(lr_stun_left(la) == 0);
     stun.dur = 0; record_store(&g_lr_stun,la,0,&stun); assert(lr_stun_left(la) == -1);
-    g_los_frequency = saved;
+    g_clock_frequency = saved;
 
     /* Low-fuel blinking is independent of resupply. The cached widget count may be stale. */
     union { u32 align; u8 bytes[0x140]; } feedback = {0};
@@ -409,7 +409,7 @@ static void label_checks(void)
         for (int refilling = 0; refilling < 2; refilling++) {
             pdraw d = {0};
             g_pb_n = 0;
-            lr_tile(&d, 0, 0, 17, index, refilling);
+            ut_tile(&d, 0, 0, 17, index, refilling);
             assert(g_pb_n > 2 && g_pb[0].argb == 0xFF000000);
             assert(g_pb[1].argb == (refilling ? 0xFFCDD700 : 0xFFD6D6D6));
             for (u32 i = 2; i < g_pb_n; i++) assert(g_pb[i].argb == 0xFF000000);
@@ -591,7 +591,7 @@ static void minimap_checks(void)
     fixture(); g_minimap_compass = 0;
     patch_begin("minimap disabled"); install_minimap();
     assert(!g_patch_count && patch_commit());
-    assert(*(u32 *)(MM_VT+8) == 0x120DF10);
+    assert(*(u32 *)(MINIMAP_VT+8) == 0x120DF10);
     g_minimap_compass = 1;
     const u32 dependencies[] = {0x120DF10,0x1210100,0x531870,0x10D7860};
     for (u32 i = 0; i < sizeof dependencies/sizeof dependencies[0]; i++) for (int unreadable = 0; unreadable < 2; unreadable++) {
@@ -607,7 +607,7 @@ static void minimap_checks(void)
         }
         patch_begin("minimap dependency rejection"); install_minimap();
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
-        assert(patch_commit() && *(u32 *)(MM_VT+8) == 0x120DF10);
+        assert(patch_commit() && *(u32 *)(MINIMAP_VT+8) == 0x120DF10);
     }
     for (int failure = 0; failure < 3; failure++) {
         fixture();
@@ -616,16 +616,16 @@ static void minimap_checks(void)
         /* This feature uses shared rendering without requiring the redesigned panel or rail. */
         g_panel_redraw = g_rail_redraw = 0;
         patch_begin("standalone minimap"); install_minimap();
-        assert(g_patch_count == 1 && *(u32 *)(MM_VT+8) == 0x120DF10);
+        assert(g_patch_count == 1 && *(u32 *)(MINIMAP_VT+8) == 0x120DF10);
         assert(patch_commit() == !failure);
-        assert(*(u32 *)(MM_VT+8) == (failure ? 0x120DF10 : (u32)mm_draw_minimap));
+        assert(*(u32 *)(MINIMAP_VT+8) == (failure ? 0x120DF10 : (u32)mm_draw_minimap));
         for (u32 i = 0; i < WG_IMAGE_SIZE/4096; i++) assert(protections[i] == 0x20);
     }
     fixture();
     /* Ground captions take the map's applied rotation, and the world frame when the map does not rotate. */
     {
         static u8 widget[0x100], resource[0x60];
-        *(u32 *)widget = MM_VT; *(float *)(widget+0xC4) = 1; *(u8 **)(widget+0x90) = resource;
+        *(u32 *)widget = MINIMAP_VT; *(float *)(widget+0xC4) = 1; *(u8 **)(widget+0x90) = resource;
         *(float *)(widget+0xD0) = 1.5707963f; resource[0x58] = 1;
         view_follow_minimap(widget);
         assert(g_view_right[0] > -1e-6f && g_view_right[0] < 1e-6f && g_view_right[1] < -.999999f);
@@ -790,7 +790,7 @@ static void executable_checks(void)
     assert(orig_pm_damage_update && orig_pm_damage_publish);
     assert(orig_damage_tick && *(u8 *)DAMAGE_TICK == 0xE9);
     assert(g_panel_dtor_ok && orig_icon_dtor && orig_set_refit_bar && orig_icon_draw);
-    assert(g_los_overlay && orig_cursor_input && orig_cursor_feedback && orig_los_proxy_update && orig_los_proxy_destroy);
+    assert(g_los_overlay && orig_cursor_input && orig_cursor_feedback && orig_world_proxy_update && orig_world_proxy_destroy);
     assert(*(u8 *)0xBDFEF0 == 0xE9 && *(u8 *)0xBDE0D0 == 0xE9);
     assert(orig_los_battle_ctor && orig_los_battle_dtor && orig_los_armory_ctor);
     assert(*(u8 *)0x11E8A60 == 0xE9 && *(u8 *)0x11EA500 == 0xE9 && *(u8 *)0x12C9600 == 0xE9);
@@ -800,13 +800,13 @@ static void executable_checks(void)
     assert(*(u8 *)0xC95E00 == 0xE9 && *(u8 *)0xCA04C0 == 0xE9);
     assert(orig_panel_destroy && *(u8 *)0x11D60A0 == 0xE9);
     assert(*(u32 *)(PANEL_VTABLE) == 0x11D6C50);
-    assert(*(u32 *)(LP_LABEL_VT) == (u32)lr_label_dtor);
+    assert(*(u32 *)(UL_LABEL_VT) == (u32)lr_label_dtor);
     assert(*(u32 *)(LR_FEEDBACK_VT+8) == (u32)lr_feedback_draw && *(u32 *)(LR_AIM_VT+8) == (u32)lr_aim_draw);
     assert(*(u32 *)(LP_ICON_VT+8) == (u32)lp_icon_draw && *(u32 *)(LR_TEXT_VT+8) == (u32)lr_text_draw);
     /* The HUD root's service comes before the rail, the minimap's rotation is read after the compass. */
     assert(*(u32 *)(HUD_ROOT_VT+8) == (u32)hk_hud_draw && orig_hud_draw == rh_draw_main && (u32)rh_main_draw == 0x11FA310);
     assert(*(u32 *)(ST_LISTENER_VT) == (u32)st_menu_button);
-    assert(*(u32 *)(MM_VT+8) == (u32)hk_camera_minimap && orig_camera_minimap == mm_draw_minimap);
+    assert(*(u32 *)(MINIMAP_VT+8) == (u32)hk_camera_minimap && orig_camera_minimap == mm_draw_minimap);
     for (u32 i = 0; i < 3; i++)
         assert(g_income_calls[i]+5+*(u32 *)(g_income_calls[i]+1) ==
                (i == 2 ? (u32)income_format_shared : (u32)income_format));
@@ -897,7 +897,7 @@ static void panel_damage_snapshot_checks(void)
         *(u32 *)(damage_ui[i]+0x20) = 1;
     }
     *(int *)(mod+0x1B0) = 1;
-    *(u32 *)(keys+PM_KEY_DAMAGE) = 1;
+    *(u32 *)(keys+UNIT_KEY_DAMAGE) = 1;
     pm_damage_data d;
     assert(!record_find(&g_pm_damage,damage_ui[0],&d) && !record_find(&g_pm_damage,0,&d));
     orig_pm_damage_update = damage_update_mock;
@@ -1139,7 +1139,7 @@ static void label_option_checks(void)
     assert(*(u32 *)(LR_TEXT_VT + 8) == LR_TEXT_DRAW);
     assert(!memcmp((void *)DAMAGE_TICK, executable_image() + DAMAGE_TICK - WG_IMAGE_BASE, 6));
     assert(!memcmp((void *)LR_CRIT_BUILD, executable_image() + LR_CRIT_BUILD - WG_IMAGE_BASE, 5));
-    assert(*(u32 *)LP_LABEL_VT == (u32)lr_label_dtor && *(u32 *)(LP_LABEL_VT + 0x14) == (u32)lp_update);
+    assert(*(u32 *)UL_LABEL_VT == (u32)lr_label_dtor && *(u32 *)(UL_LABEL_VT + 0x14) == (u32)lp_update);
     assert(LP_PLATE_CALL1 + 5 + *(u32 *)(LP_PLATE_CALL1 + 1) == (u32)lp_plate_draw);
 
     /* The crit line alone: its hook, not the stun ones. */
@@ -1330,7 +1330,7 @@ static void feature_off_checks(void)
     *(float *)(event+0x20) = 150; *(float *)(event+0x24) = 60; *(int *)(event+0x38) = 1;
     static u8 panel[P_SHOWN+4]; panel[P_SHOWN] = 1;
     g_wb_actions_enabled = g_pl_hits.shown = 1; g_wb_panel = panel; g_wb_tick = GetTickCount();
-    g_wb_ncontrol = 1; memset(&g_wb_control[0],0,sizeof g_wb_control[0]); pl_set(g_wb_control[0].r,100,50,200,70);
+    g_wb_ncontrol = 1; memset(&g_wb_control[0],0,sizeof g_wb_control[0]); wd_set(g_wb_control[0].r,100,50,200,70);
     g_ui_mouse_ok = 0;
     handler_add(WH_HUD_INPUT,WF_RAIL,HUD_INPUT_RAIL,(void *)rh_hud_input);
     handler_add(WH_HUD_INPUT,WF_PANEL,HUD_INPUT_PANEL,(void *)wb_controls_input);
@@ -1597,7 +1597,7 @@ static void selection_view_checks(void)
         *(void **)(list+0x54) = list+0x54; *(void **)(list+0x58) = *(void **)(list+0x5C) = cell+8;   /* its one child */
         *(void **)(cell+8) = *(void **)(cell+0xC) = list+0x54;
         *(void **)(cell+0x54) = *(void **)(cell+0x58) = *(void **)(cell+0x5C) = cell+0x54;
-        if (fixed) sl_move_list(list,to); else RH_SET_RECT(list,to);
+        if (fixed) sl_move_list(list,to); else NW_SET_RECT(list,to);
         assert(!memcmp(list+0x14,to,16) && !(cell[0x26] & 8));          /* the cell will lay itself out at the new place */
         assert(!!(list[0x26] & 8) == fixed && !(list[0x26] & 0x10));
     }
@@ -1668,7 +1668,7 @@ static void selection_key_checks(void)
     *(u32 *)(sl_t_company[0]+0x18) = 0x50; *(u32 *)(sl_t_company[1]+0x18) = 0x50; *(u32 *)(sl_t_company[2]+0x18) = 0x51;
     sl_t_loaded = 0x11+3;
     assert(!mprotect((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_WRITE|PROT_EXEC));
-    *(void **)SEL_HANDLER = handler; *(void **)PM_KEYS = keys;
+    *(void **)SEL_HANDLER = handler; *(void **)UNIT_KEYS = keys;
 
     sl_game g;
     assert(sl_open(&g));
@@ -1738,35 +1738,35 @@ static void selection_key_checks(void)
     sl_t_tables[0x101+GROUP] = (u32)&sl_t_collection[GROUP];
     g_module_keys = &mkeys_p; g_module_tables = sl_t_tables;
     for (u32 i = 0; i < 0x40; i++) sl_t_tokens[i] = i-3;
-    static u32 tokens_p; tokens_p = (u32)sl_t_tokens; g_od_tokens = &tokens_p;
+    static u32 tokens_p; tokens_p = (u32)sl_t_tokens; g_uo_tokens = &tokens_p;
     u8 *engine[3];
     for (u32 i = 0; i < 6; i++) {
         /* the sim's ids are not the UI's: units 11..13 are 21..23 there, and its 11..13 are other, idle units */
         u32 id = i < 3 ? 0x21+i : 0x11+i-3, shown = i < 3 ? 0x11+i : 0x31+i;
-        u8 *se = sl_t_put(ENGINE,id,OD_VT_STATE_ENGINE), *bridge = calloc(1,0x24), *data = calloc(1,0x1C);
+        u8 *se = sl_t_put(ENGINE,id,UO_VT_STATE_ENGINE), *bridge = calloc(1,0x24), *data = calloc(1,0x1C);
         *(u32 *)(se+0x10) = 2; *(void **)(se+0xC) = bridge;
         *(u32 *)bridge = SL_STATE_BRIDGE_VT; *(void **)(bridge+0x1C) = data;
         *(u32 *)data = SL_STATE_DATA_VT; *(u32 *)(data+0x14) = shown;
         if (i >= 3) continue;
         engine[i] = se;
-        u8 *q = sl_t_put(QUEUE,id,OD_VT_GROUPABLE); *(void **)(q+0x1C) = front; *(u32 *)(q+0x20) = 1;
+        u8 *q = sl_t_put(QUEUE,id,UO_VT_GROUPABLE); *(void **)(q+0x1C) = front; *(u32 *)(q+0x20) = 1;
     }
-    u8 *group = sl_t_put(GROUP,front[0],OD_VT_GROUP);
-    *(u32 *)(group+0x88) = 3; *(u32 *)(group+0x8C) = 4; group[OD_GROUP_OPTIONS+1] = 1;
+    u8 *group = sl_t_put(GROUP,front[0],UO_VT_GROUP);
+    *(u32 *)(group+0x88) = 3; *(u32 *)(group+0x8C) = 4; group[UO_GROUP_OPTIONS+1] = 1;
     *(void **)SIM_CLOCK = clock; *(int *)(clock+0xD0) = 500;
     sl_watch();
     static const struct { u32 token, order; u8 fast; int state; } move[] = {
         {2,9,1,SL_IDLE}, {2,3,1,SL_MOVE}, {2,3,0,SL_FAST}, {8,3,1,SL_MOVE}, {8,3,0,SL_FAST}, {8,0x13,1,SL_REVERSE}, {8,0x10,1,SL_HUNT}, {3,3,1,SL_MOVE}, {3,3,0,SL_FAST}};
     for (u32 i = 0; i < sizeof move/sizeof move[0]; i++) {
         for (u32 k = 0; k < 3; k++) *(u32 *)(engine[k]+0x10) = move[i].token;
-        *(u32 *)(group+0x88) = move[i].order; group[OD_GROUP_OPTIONS+1] = move[i].fast;
+        *(u32 *)(group+0x88) = move[i].order; group[UO_GROUP_OPTIONS+1] = move[i].fast;
         test_ms += SL_ORDERS_MS;
         sl_order_tick(0,0,0);
         sl_order_rec r;
         assert(record_get(&g_sl_orders,sl_key(0x13),&r));
         assert(sl_move_state(&r) == move[i].state);
         sl_card card; sl_memory mem; sl_sim_rec engaged; float supply = -1;
-        memset(&card,0,sizeof card); memset(&mem,0,sizeof mem); engaged.d.target = LR_NO_TARGET;
+        memset(&card,0,sizeof card); memset(&mem,0,sizeof mem); engaged.d.target = UT_NO_TARGET;
         sl_card_unit(&g,&card,&mem,&engaged,&supply,sl_own(&g,0x13),0x13,sim_now());
         assert(card.status.state == move[i].state);
     }

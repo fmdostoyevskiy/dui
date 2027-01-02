@@ -27,7 +27,7 @@ static u32 los_profile_end(long long start, u32 *total, u32 *calls)
     if (!g_los_profile) return 0;
     long long end = 0;
     QueryPerformanceCounter(&end);
-    u32 elapsed = los_elapsed_us(start,end);
+    u32 elapsed = elapsed_us(start,end);
     if (total) *total += elapsed;
     if (calls) (*calls)++;
     return elapsed;

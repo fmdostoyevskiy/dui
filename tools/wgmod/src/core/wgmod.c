@@ -64,7 +64,7 @@ static void screen_size_log(void *root, void *ctx)
 /* One patch transaction per module: all of it goes in, or none and the module is off. */
 static void install_game_features(void)
 {
-    QueryPerformanceFrequency(&g_los_frequency);
+    QueryPerformanceFrequency(&g_clock_frequency);
     handler_add(WH_HUD_DRAW,WF_HUD,0,(void *)screen_size_log);
     u32 wanted = modules_wanted(), in = 0;
     for (u32 i = 1; i < WF_COUNT; i++) {
@@ -104,7 +104,7 @@ BOOL WINAPI DllMain(HANDLE self, u32 reason, void *reserved)
             return 1;
         }
         guard_register_lock(&g_events_lock);
-        guard_register_lock(&g_los_overlay_render_busy);
+        guard_register_lock(&g_gd_overlay_render_busy);
         marker_apply(g_fault_self_stamp);
         install_game_features();
     }

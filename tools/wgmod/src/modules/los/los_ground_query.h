@@ -70,7 +70,7 @@ static float los_ground_optical_strength(u32 id)
 {
     const u8 *optics = los_ground_optics(id);
     float strength = optics ? *(const float *)(optics+0x30) : 0;
-    return los_finite(strength) && strength > 0 ? strength : 0;
+    return is_finite(strength) && strength > 0 ? strength : 0;
 }
 
 #include "los_garrison.h"
@@ -88,13 +88,13 @@ static int los_ground_prepare(los_ground_context *out, void *shooter, const void
     if (snapshot) memcpy(out->snapshot, snapshot, sizeof out->snapshot);
     else g_los_snapshot(out->snapshot, out->spatial);
     memcpy(out->eye, unit.eye, sizeof out->eye);
-    for (u32 i = 0; i < 3; i++) if (!los_finite(out->eye[i]) || !los_finite(out->snapshot[i])) return 0;
+    for (u32 i = 0; i < 3; i++) if (!is_finite(out->eye[i]) || !is_finite(out->snapshot[i])) return 0;
     out->kind = g_los_kind(shooter);
     if (!los_garrison_prepare(&out->garrison,unit.id)) return 0;
     out->relief = unit.spatial_kind == 4 || *g_los_relief_enabled;
     out->obstacles = *g_los_obstacles_enabled != 0;
     out->forest = unit.spatial_kind == 4 ? g_los_altitude(out->spatial, out->snapshot[11]) : 0;
-    if (!los_finite(out->forest)) return 0;
+    if (!is_finite(out->forest)) return 0;
     /* Both detection modes need ground optics. Suppliers without them get only
      * their WPN resupply radius in los_update, without detection queries. */
     const u8 *optics = los_ground_optics(unit.id);
@@ -103,7 +103,7 @@ static int los_ground_prepare(los_ground_context *out, void *shooter, const void
     /* Exposure depends on the selected unit's visibility, never its optics. */
     if (mode == LOS_MODE_EXPOSURE) { out->range = g_los_reference_ground_sight; return 1; }
     out->range = g_los_ground_range(out->spatial, out->snapshot, (u8 *)optics);
-    if (!los_finite(out->range)) return 0;
+    if (!is_finite(out->range)) return 0;
     if (*g_los_overlay_minimum_range > out->range) out->range = *g_los_overlay_minimum_range;
     return out->range > 0;
 }
@@ -113,7 +113,7 @@ static int los_ground_prepare(los_ground_context *out, void *shooter, const void
 static int los_ground_prepare_cursor(los_ground_context *out, los_unit *unit, const float *position)
 {
     if (!position) return 0;
-    for (u32 i = 0; i < 3; i++) if (!los_finite(position[i])) return 0;
+    for (u32 i = 0; i < 3; i++) if (!is_finite(position[i])) return 0;
     float height;
     if (!los_ground_height(position[0],position[1],&height)) return 0;
     memset(out,0,sizeof *out); memset(unit,0,sizeof *unit);
@@ -165,13 +165,13 @@ static float los_ground_trace(const los_ground_context *context, const float *ey
     if (length_squared == 0 || !context->obstacles) return range;
     if (context->relief) {
         float hit[3];
-        if (g_los_terrain(*g_los_terrain_manager, eye, to, hit, 0)) {
+        if (g_world_terrain(*g_world_terrain_manager, eye, to, hit, 0)) {
             float squared = 0;
             for (u32 i = 0; i < 3; i++) { float d = hit[i]-eye[i]; squared += d*d; }
             float distance = g_los_trace_relief = wg_sqrt(squared);
             if (distance < cutoff) { cutoff = distance; *blocked = 1; }
             float reach = cutoff, minimum = *g_los_overlay_minimum_range;
-            if (los_finite(minimum) && minimum > reach) reach = minimum;
+            if (is_finite(minimum) && minimum > reach) reach = minimum;
             reach += LOS_ENDPOINT_TOLERANCE;
             if (decide && *blocked && length_squared > reach*reach) return cutoff;
         }
@@ -244,9 +244,9 @@ static u32 los_ground_classify_from(const los_ground_context *ground, const floa
     long long start = 0;
     if (g_los_check) QueryPerformanceCounter(&start);
     float range = los_ground_trace(ground,eye,endpoint,offset,&blocked,1);
-    if (!los_finite(range) || range < 0) return 3;
+    if (!is_finite(range) || range < 0) return 3;
     float minimum = *g_los_overlay_minimum_range;
-    if (los_finite(minimum) && minimum > range) range = minimum;
+    if (is_finite(minimum) && minimum > range) range = minimum;
     range += LOS_ENDPOINT_TOLERANCE;
     float squared = 0;
     for (u32 axis = 0; axis < 3; axis++) {

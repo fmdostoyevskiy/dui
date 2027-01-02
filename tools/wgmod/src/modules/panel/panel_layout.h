@@ -37,7 +37,7 @@
  * Weapon names have their native texture icon on the left, tinted with the name when switched off.
  */
 
-#include "lib/text_ascii.h"   /* pm_strip_tags */
+#include "lib/text_ascii.h"   /* strip_tags */
 #include "lib/widgets.h"
 
 #define PM_COLS 3
@@ -245,12 +245,12 @@ static void pl_weapon(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, int
     pd_rect(d, x0, y0, x1, y1, off ? PX_OFF_BG : prominent ? bg : PX_BLOCK);
     if (prominent) {
         const char *label = pl_block_word[blocked];
-        float w = pl_text_w(c->ammo, label);
-        pd_text(d, c->ammo, snap(x0 + (x1 - x0 - w) / 2), pl_base(c->ammo, y0, y1), label, PX_WAIT);
+        float w = wd_text_w(c->ammo, label);
+        pd_text(d, c->ammo, snap(x0 + (x1 - x0 - w) / 2), wd_base(c->ammo, y0, y1), label, PX_WAIT);
         return;
     }
 
-    float pad = pl_px(c, 8), base = pl_base(c->ammo, y0, y1), right = x1 - pad;
+    float pad = pl_px(c, 8), base = wd_base(c->ammo, y0, y1), right = x1 - pad;
     u32 mute = off ? PX_OFF_T : PX_MUTE;
     sbuf b = SBUF(160);
     if (known) {
@@ -287,8 +287,8 @@ static void pl_weapon(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, int
                                  off ? PX_OFF_T : PX_TEXT);
     if (icon_w > 0) name_x += icon_w + gap;
     float name_w = right - gap - name_x;
-    if (blocked == PM_BLOCK_MOVING) name_w -= gap + pl_text_w(c->tiny, "MOVING");
-    float end = pl_text_fit(d, c->wname, name_x, base, pl_up(nm, sizeof nm, m->wname[col]), name_w,
+    if (blocked == PM_BLOCK_MOVING) name_w -= gap + wd_text_w(c->tiny, "MOVING");
+    float end = wd_text_fit(d, c->wname, name_x, base, wd_up(nm, sizeof nm, m->wname[col]), name_w,
                             off ? PX_OFF_T : PX_TEXT);
     if (blocked == PM_BLOCK_MOVING) pd_text(d, c->tiny, end + gap, base, "MOVING", PX_MUTE);
 }
@@ -298,7 +298,7 @@ static void pl_supply(pdraw *d, const pl_ctx *c, const pm_model *m, float x0, fl
     float sup = 0, max = 0;
     for (u32 i = 0; i < m->n; i++) if (m->u[i].has_supply) { sup += m->u[i].supply; max += m->u[i].supply_max; }
     pd_rect(d, x0, y0, x1, y1, PX_BLOCK);
-    float pad = pl_px(c, 8), base = pl_base(c->ammo, y0, y1);
+    float pad = pl_px(c, 8), base = wd_base(c->ammo, y0, y1);
     float x = pd_text(d, c->wname, x0 + pad, base, "SUPPLY", PX_MUTE) + pl_px(c, 8);
     sbuf b = SBUF(160);
     if (m->enemy) {     /* the game's panel gives an enemy's max alone (T_SLAMMO, 0x11DDE8C): ???/max */
@@ -321,7 +321,7 @@ static void pl_supply_toggle(pdraw *d, const pl_ctx *c, const char *label, int o
                              float y1)
 {
     pd_rect(d, x0, y0, x1, y1, on ? PX_BLOCK : PX_OFF_BG);
-    float base = pl_base(c->wname, y0, y1), w = pl_text_w(c->wname, label);
+    float base = wd_base(c->wname, y0, y1), w = wd_text_w(c->wname, label);
     pd_text(d, c->wname, snap(x0 + (x1 - x0 - w) / 2), base, label, on ? PX_TEXT : PX_OFF_T);
 }
 
@@ -357,8 +357,8 @@ static float pl_detail(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, fl
     pd_rect(d, x0, top, x1, bottom, PX_CHIP);
 
     float mark = pl_px1(c, 2), idxw = n > 1 ? pl_px(c, 17) : pl_px(c, 4), accw = pl_px(c, 29), gap = pl_px(c, 5);
-    float padr = pl_px(c, 8), valw = pl_text_w(c->val, "EMPTY");
-    float w2 = pl_text_w(c->val, "00.0s");
+    float padr = pl_px(c, 8), valw = wd_text_w(c->val, "EMPTY");
+    float w2 = wd_text_w(c->val, "00.0s");
     if (w2 > valw) valw = w2;
     float ch = pl_px1(c, 2), ah = pl_px1(c, 2), g2 = pl_px1(c, 1);
 
@@ -373,12 +373,12 @@ static float pl_detail(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, fl
         float x = x0 + mark;
         if (n > 1) {
             sb_i(&b, (int)i + 1);
-            float base = pl_base(c->idx, ry, ry1);
-            pd_text(d, c->idx, snap(x + (idxw - pl_text_w(c->idx, b.b)) / 2), base, b.b, crit ? PX_CRIT : PX_MUTE);
+            float base = wd_base(c->idx, ry, ry1);
+            pd_text(d, c->idx, snap(x + (idxw - wd_text_w(c->idx, b.b)) / 2), base, b.b, crit ? PX_CRIT : PX_MUTE);
             sb_clear(&b);
         }
         x += idxw;
-        float acc_r = x + accw, base = pl_base(c->acc, ry, ry1);
+        float acc_r = x + accw, base = wd_base(c->acc, ry, ry1);
         const pm_wpn *w = &m->u[i].w[col];
         if (!w->valid) {      /* this unit lacks the weapon: an empty row keeps the rows in line with the chips */
             pd_text_r(d, c->acc, acc_r, base, "-", PX_DIM);
@@ -407,7 +407,7 @@ static float pl_detail(pdraw *d, const pl_ctx *c, const pm_model *m, u32 col, fl
                wait ? 1 : w->reload >= 0 ? w->reload : 1, PL_D(wait ? PX_WAIT : pl_reload_col(w)));
 
         /* EMPTY, else the time to the next shot, else the rounds left in the salvo (not for an enemy) */
-        float vr = x1 - padr, vb = pl_base(c->val, ry, ry1);
+        float vr = x1 - padr, vb = wd_base(c->val, ry, ry1);
         if (wait) {
             pd_text_r(d, c->val, vr, vb, pl_wait_word(wait), PL_D(PX_WAIT));
         } else if (w->rounds == 0) {
@@ -492,12 +492,12 @@ static void pl_chip(pdraw *d, const pl_ctx *c, const pm_model *m, u32 i, int car
         float lh = pl_px(c, PL_C_CARGO), l1y = y + lh + pl_px(c, PL_C_GAP);
         if (u->passenger[0]) {
             char nm[80];
-            float base = pl_base(c->tiny, y0, l1y), mk = pl_px1(c, 4), my = snap((y0 + l1y - mk) / 2);
+            float base = wd_base(c->tiny, y0, l1y), mk = pl_px1(c, 4), my = snap((y0 + l1y - mk) / 2);
             pd_rect(d, x, my, x + mk, my + mk, PX_TEXT);     /* marker, like vanilla's icon */
-            pl_text_fit(d, c->tiny, x + mk + pl_px(c, 4), base, pl_up(nm, sizeof nm, u->passenger),
+            wd_text_fit(d, c->tiny, x + mk + pl_px(c, 4), base, wd_up(nm, sizeof nm, u->passenger),
                         r - (x + mk + pl_px(c, 4)), PX_TEXT);
             g_pl_hits.cargo_shown[i] = 1;
-            pl_set(g_pl_hits.cargo[i], x0, y0, x1, y + lh);
+            wd_set(g_pl_hits.cargo[i], x0, y0, x1, y + lh);
         }
         y += lh + pl_px(c, PL_C_GAP);
     }
@@ -506,41 +506,41 @@ static void pl_chip(pdraw *d, const pl_ctx *c, const pm_model *m, u32 i, int car
     float l1 = pl_px(c, PL_C_L1), lx = x, hg = pl_px(c, PL_C_GAP) / 2;   /* hover areas reach half a gap out */
     if (!one) {
         sb_i(&b, (int)i + 1);
-        lx = pd_text(d, c->idx, x, pl_base(c->idx, y, y + l1), b.b, crit ? PX_CRIT : PX_MUTE) + pl_px(c, 5);
+        lx = pd_text(d, c->idx, x, wd_base(c->idx, y, y + l1), b.b, crit ? PX_CRIT : PX_MUTE) + pl_px(c, 5);
         sb_clear(&b);
     }
     if (u->rank >= 0) {
         const char *rk = u->rank < 5 ? pl_rank[u->rank] : "?";
         float t = c->t, padt = pl_px(c, 3), th = snap(c->vet->ascent + 2 * pl_px1(c, 2) + 2 * t);
-        float bx0 = lx, bx1 = snap(lx + pl_text_w(c->vet, rk) + 2 * padt), by0 = snap(y + (l1 - th) / 2), by1 = by0 + th;
+        float bx0 = lx, bx1 = snap(lx + wd_text_w(c->vet, rk) + 2 * padt), by0 = snap(y + (l1 - th) / 2), by1 = by0 + th;
         float p = u->xp < 0 ? 0 : u->rank_top ? 1 : u->xp;
         if (p > 0) pd_rect(d, bx0 + t, by0 + t, snap(bx0 + t + (bx1 - bx0 - 2 * t) * (p > 1 ? 1 : p)), by1 - t,
                            PX_XP);
         pd_frame(d, bx0, by0, bx1, by1, t, PX_MUTE);
-        pd_text(d, c->vet, bx0 + padt, pl_base(c->vet, by0, by1), rk, PX_MUTE);
-        pl_set(g_pl_hits.tip[i][PL_TIP_VET], bx0 - pl_px(c, 3), y, bx1 + pl_px(c, 3), y + l1 + hg);
+        pd_text(d, c->vet, bx0 + padt, wd_base(c->vet, by0, by1), rk, PX_MUTE);
+        wd_set(g_pl_hits.tip[i][PL_TIP_VET], bx0 - pl_px(c, 3), y, bx1 + pl_px(c, 3), y + l1 + hg);
         lx = bx1 + pl_px(c, 6);
     }
-    float base1 = pl_base(c->hp, y, y + l1);
+    float base1 = wd_base(c->hp, y, y + l1);
     float frac = u->has_hp && u->hp_max > 0 ? u->hp / u->hp_max : 1;
     if (u->has_hp) {
         sb_1(&b, u->hp);
         float hx = pd_text_r(d, c->hp, r, base1, b.b,
                              frac >= 0.95f ? PX_MUTE : frac >= 0.7f ? PX_TEXT : frac >= 0.4f ? PX_AMBER : PX_CRIT);
         sb_clear(&b);
-        pl_set(g_pl_hits.tip[i][PL_TIP_HPNUM], hx - pl_px(c, 3), y, x1, y + l1 + hg);
+        wd_set(g_pl_hits.tip[i][PL_TIP_HPNUM], hx - pl_px(c, 3), y, x1, y + l1 + hg);
     }
     y += l1 + pl_px(c, PL_C_GAP);
 
     /* health segments */
     float sh = pl_px(c, PL_C_SEG);
     if (u->has_hp) {
-        int segs = pl_hp_segs(u->hp_max, r - x);
+        int segs = wd_hp_segs(u->hp_max, r - x);
         float gap = segs > 10 ? c->t : pl_px(c, 2);
         if (segs * (gap + 2) > r - x) gap = 0;
         u32 hc = frac >= 0.95f ? PX_MUTE : frac >= 0.7f ? PX_TEXT : frac >= 0.4f ? PX_AMBER : PX_CRIT;
-        pl_seg_bar(d, x, y, r, y + sh, u->hp, u->hp_max, segs, gap, hc, PX_TRACK);
-        pl_set(g_pl_hits.tip[i][PL_TIP_HPSEG], x0, y - hg, x1, y + sh + hg);
+        wd_seg_bar(d, x, y, r, y + sh, u->hp, u->hp_max, segs, gap, hc, PX_TRACK);
+        wd_set(g_pl_hits.tip[i][PL_TIP_HPSEG], x0, y - hg, x1, y + sh + hg);
     }
     y += sh + pl_px(c, PL_C_GAP);
 
@@ -560,10 +560,10 @@ static void pl_chip(pdraw *d, const pl_ctx *c, const pm_model *m, u32 i, int car
         sb_s(&fb, PL_UNKNOWN "/");     /* an enemy's: the max alone, as the game's fuel text */
         sb_autonomy_max(&fb, u->autonomy_max_s);
     }
-    float nw = pl_px(c, 18), tw = pl_text_w(c->num, b.b), fw = pl_text_w(c->num, fb.b);
+    float nw = pl_px(c, 18), tw = wd_text_w(c->num, b.b), fw = wd_text_w(c->num, fb.b);
     if (fw > (r - x) * 0.6f && fuel && u->has_fuel && u->autonomy_s >= 0 && !m->enemy) {
         sb_clear(&fb); sb_autonomy(&fb, u->autonomy_s);     /* no room for the maximum: what is left alone */
-        fw = pl_text_w(c->num, fb.b);
+        fw = wd_text_w(c->num, fb.b);
     }
     if (fw > tw) tw = fw;
     if (tw > (r - x) * 0.5f) tw = (r - x) * 0.5f;
@@ -574,13 +574,13 @@ static void pl_chip(pdraw *d, const pl_ctx *c, const pm_model *m, u32 i, int car
     if (u->has_morale) {
         float by = snap(y + (l3 - bh) / 2);
         float p = u->supp >= 0 && u->supp_max > 0 ? (float)u->supp / u->supp_max : (st + 1) / 4.0f;
-        pl_seg_bar(d, x, by, bar_r, by + bh, p, 1, 4, pl_px1(c, 2), px_band[st], PX_TRACK);
+        wd_seg_bar(d, x, by, bar_r, by + bh, p, 1, 4, pl_px1(c, 2), px_band[st], PX_TRACK);
         if (b.n) {
-            float bw = pl_text_w(c->num, b.b);
-            if (bw <= nw) pd_text_r(d, c->num, r, pl_base(c->num, y, y + l3), b.b, px_band[st]);
-            else pl_text_fit(d, c->num, r - nw, pl_base(c->num, y, y + l3), b.b, nw, px_band[st]);
+            float bw = wd_text_w(c->num, b.b);
+            if (bw <= nw) pd_text_r(d, c->num, r, wd_base(c->num, y, y + l3), b.b, px_band[st]);
+            else wd_text_fit(d, c->num, r - nw, wd_base(c->num, y, y + l3), b.b, nw, px_band[st]);
         }
-        pl_set(g_pl_hits.tip[i][PL_TIP_MORALE], x0, y - hg, x1, y + l3 + hg);
+        wd_set(g_pl_hits.tip[i][PL_TIP_MORALE], x0, y - hg, x1, y + l3 + hg);
     }
     y += l3 + pl_px(c, PL_C_GAP);
 
@@ -599,8 +599,8 @@ static void pl_chip(pdraw *d, const pl_ctx *c, const pm_model *m, u32 i, int car
         } else {
             pl_bar(d, x, by, bar_r, by + bh, p, fc);
         }
-        if (fb.n) pd_text_r(d, c->num, r, pl_base(c->num, y, y + l3), fb.b, fc);
-        pl_set(g_pl_hits.tip[i][PL_TIP_FUEL], x0, y - hg, x1, y1);
+        if (fb.n) pd_text_r(d, c->num, r, wd_base(c->num, y, y + l3), fb.b, fc);
+        wd_set(g_pl_hits.tip[i][PL_TIP_FUEL], x0, y - hg, x1, y1);
     }
 }
 
@@ -635,7 +635,7 @@ static const char *pl_tip_text(const pm_model *m, float mx, float my)
     for (u32 i = 0; i < m->n && i < 4; i++)
         for (u32 k = 0; k < PL_TIPS; k++) {
             const float *r = g_pl_hits.tip[i][k];
-            if (r[2] > r[0] && pl_in(r, mx, my)) return tip[k];
+            if (r[2] > r[0] && wd_in(r, mx, my)) return tip[k];
         }
     return 0;
 }
@@ -647,13 +647,13 @@ static void pl_tooltip(pdraw *d, const pl_ctx *c, const pm_model *m, float mx, f
     if (!tip) return;
     /* Native texture submissions must precede this overlay as well as follow the card backgrounds. */
     if (g_pi_n && d->ctx && d->drawer) { pd_submit(d, "panel"); pi_flush(d); }
-    float pad = pl_px(c, 5), w = snap(pl_text_w(c->small, tip) + 2 * pad), h = pl_px(c, 16);
+    float pad = pl_px(c, 5), w = snap(wd_text_w(c->small, tip) + 2 * pad), h = pl_px(c, 16);
     float tx = snap(mx - w / 2), ty1 = snap(my - pl_px(c, 10)), ty = ty1 - h;
     if (tx + w > px1) tx = px1 - w;
     if (tx < px0) tx = px0;
     pd_rect(d, tx, ty, tx + w, ty1, PX_BLOCK);     /* opaque: it sits over the chip's own readouts */
-    pd_frame(d, tx, ty, tx + w, ty1, c->t, PL_EDGE);
-    pd_text(d, c->small, tx + pad, pl_base(c->small, ty, ty1), tip, PL_TEXT);
+    pd_frame(d, tx, ty, tx + w, ty1, c->t, WD_EDGE);
+    pd_text(d, c->small, tx + pad, wd_base(c->small, ty, ty1), tip, WD_TEXT);
 }
 
 /* Draws the panel centred on cx with its bottom at y = bottom. */
@@ -694,7 +694,7 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
 
     memset(&g_pl_hits, 0, sizeof g_pl_hits);
     g_pl_hits.shown = 1;
-    pl_set(g_pl_hits.frame, x0, y0, x1, y1);
+    wd_set(g_pl_hits.frame, x0, y0, x1, y1);
 
     /* weapons row: weapon blocks, or supply for supply vehicles, or nothing for unarmed units */
     int detail[PM_COLS] = {0};
@@ -707,7 +707,7 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
                 float bx0, bx1;
                 pl_cell(tx0, x1, g, k, 3, &bx0, &bx1);
                 pl_supply_toggle(d, &c, pl_sup_label[k], m->sup_on[k], bx0, wy, bx1, wy1);
-                pl_set(g_pl_hits.sup[k], bx0, wy, bx1, wy1);
+                wd_set(g_pl_hits.sup[k], bx0, wy, bx1, wy1);
             }
         }
     } else if (armed) {
@@ -717,25 +717,25 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
             detail[k] = pl_detail_on(m, k);
             pl_weapon(d, &c, m, k, detail[k], cx0, wy, cx1, wy1);
             for (u32 i = 0; i < m->n; i++) g_pl_hits.col_shown[k] |= m->u[i].w[k].valid;
-            pl_set(g_pl_hits.col[k], cx0, wy, cx1, wy1);
+            wd_set(g_pl_hits.col[k], cx0, wy, cx1, wy1);
         }
     }
 
     /* identity block */
     float idx1 = x0 + pl_px(&c, PL_ID);
     pd_rect(d, x0, uy, idx1, y1, PX_BLOCK);
-    pl_set(g_pl_hits.name, x0, uy, idx1, y1);
+    wd_set(g_pl_hits.name, x0, uy, idx1, y1);
     {
-        float pad = pl_px(&c, 9), base = pl_base(c.name, uy, y1);
+        float pad = pl_px(&c, 9), base = wd_base(c.name, uy, y1);
         char xn[8] = {0}, nm[96];
         if (m->n > 1) { xn[0] = 'x'; xn[1] = (char)('0' + m->n); }
-        float xw = m->n > 1 ? pl_text_w(c.small, xn) + pl_px(&c, 5) : 0;
+        float xw = m->n > 1 ? wd_text_w(c.small, xn) + pl_px(&c, 5) : 0;
         float nx0 = x0 + pad;
         if (m->command) nx0 = pd_text(d, c.tiny, nx0, base, "CMD", PX_TEXT) + pl_px(&c, 5);
-        const char *name = m->name[0] ? pl_up(nm, sizeof nm, m->name) : "-";
+        const char *name = m->name[0] ? wd_up(nm, sizeof nm, m->name) : "-";
         const pf_size *nf = c.name;     /* a long name steps down a size before it is cut */
-        if (pl_text_w(nf, name) > idx1 - pad - xw - nx0) nf = pf_pick(12 * s);
-        float nx = pl_text_fit(d, nf, nx0, base, name, idx1 - pad - xw - nx0, PX_NAME);
+        if (wd_text_w(nf, name) > idx1 - pad - xw - nx0) nf = pf_pick(12 * s);
+        float nx = wd_text_fit(d, nf, nx0, base, name, idx1 - pad - xw - nx0, PX_NAME);
         if (m->n > 1) pd_text(d, c.small, nx + pl_px(&c, 5), base, xn, PX_MUTE);
     }
 
@@ -751,14 +751,14 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
         float mx = g_ui_mouse[0], my = g_ui_mouse[1];
         const float *h = 0;
         for (u32 k = 0; k < PM_COLS && !h; k++)
-            if (g_pl_click.col[k] && g_pl_hits.col_shown[k] && !supply_only && pl_in(g_pl_hits.col[k], mx, my))
+            if (g_pl_click.col[k] && g_pl_hits.col_shown[k] && !supply_only && wd_in(g_pl_hits.col[k], mx, my))
                 h = g_pl_hits.col[k];
         for (u32 k = 0; k < 3 && !h; k++)
-            if (g_pl_click.sup[k] && g_pl_hits.sup_shown && pl_in(g_pl_hits.sup[k], mx, my)) h = g_pl_hits.sup[k];
+            if (g_pl_click.sup[k] && g_pl_hits.sup_shown && wd_in(g_pl_hits.sup[k], mx, my)) h = g_pl_hits.sup[k];
         for (u32 i = 0; i < 4 && !h; i++)
-            if (g_pl_click.cargo[i] && g_pl_hits.cargo_shown[i] && pl_in(g_pl_hits.cargo[i], mx, my)) h = g_pl_hits.cargo[i];
-        if (!h && g_pl_click.name && pl_in(g_pl_hits.name, mx, my)) h = g_pl_hits.name;
-        if (h) pl_hover(d, h[0], h[1], h[2], h[3], c.t);
+            if (g_pl_click.cargo[i] && g_pl_hits.cargo_shown[i] && wd_in(g_pl_hits.cargo[i], mx, my)) h = g_pl_hits.cargo[i];
+        if (!h && g_pl_click.name && wd_in(g_pl_hits.name, mx, my)) h = g_pl_hits.name;
+        if (h) wd_hover(d, h[0], h[1], h[2], h[3], c.t);
     }
 
     /* fire detail above the weapon blocks, bottoms in line */
@@ -769,7 +769,7 @@ static void pd_panel(pdraw *d, float cx, float bottom, const pm_model *m)
             pl_cell(x0, x1, g, k, PM_COLS, &cx0, &cx1);
             float top = pl_detail(d, &c, m, k, cx0, cx1, y0 - g);
             g_pl_hits.detail_shown[k] = 1;
-            pl_set(g_pl_hits.detail[k], cx0, top, cx1, y0);
+            wd_set(g_pl_hits.detail[k], cx0, top, cx1, y0);
         }
 
     /* tooltip naming the chip readout under the mouse, drawn last so nothing covers it */

@@ -246,7 +246,7 @@ static int los_sweep_covered(const los_sweep_terrain *t, float at, float slope)
     return 0;
 }
 
-/* Every lattice point next to spoke index. state: one byte per lattice point, 1 seen and 2 hidden as los_overlay_point; a
+/* Every lattice point next to spoke index. state: one byte per lattice point, 1 seen and 2 hidden as world_overlay_point; a
  * point that is 1 already (another eye of a garrison) stays so. 0 when the line meets more zones or
  * terrain than the scratch holds. */
 static int los_sweep_spoke(los_sweep_scratch *s, const los_world *w, const los_type_rules *rules, const los_sweep_query *q,

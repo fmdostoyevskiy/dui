@@ -23,28 +23,28 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
 {
     if (layer->pass != LOS_DRAW_FILL) return los_line_replay(layer,batch,part,leaving);
     float camera[16], eye[3], pull = los_pull(layer->pass,eye);
-    int cull = los_record_camera(camera);
+    int cull = gd_record_camera(camera);
     u32 white = los_layer_white(layer->pass);
     for (u32 at = 0; at < layer->chunks; at++) {
         los_record_chunk *c = &layer->chunk[at];
-        if (cull && !los_record_visible(camera,c->box)) continue;
+        if (cull && !gd_record_visible(camera,c->box)) continue;
         u32 colour = part < 1 ? los_fade_colour(c->colour,part,leaving) : c->colour;
         if (!(colour >> 24)) continue;
-        colour = los_layer_tint(colour,white);
+        colour = gd_layer_tint(colour,white);
         long long start = world_stats_begin();
         u32 *vtable = (u32 *)(*(u32 *)batch);
-        los_mesh_allocation allocation;
+        gd_mesh_allocation allocation;
         memset(&allocation,0,sizeof allocation);
         ((fn_los_mesh_allocate)vtable[0])(batch,&allocation,c->points,c->quads*6,0,0);
-        int valid = los_mesh_allocated(&allocation,c->points);
+        int valid = gd_mesh_allocated(&allocation,c->points);
         if (valid) {
-            los_mesh_vertex *v = (los_mesh_vertex *)allocation.vertices;
+            gd_mesh_vertex *v = (gd_mesh_vertex *)allocation.vertices;
             for (const los_record_point *p = &layer->point[c->point], *end = p+c->points; p < end; p++) {
                 float at3[3] = {p->p[0],p->p[1],p->p[2]+26};
-                los_pulled(at3,eye,pull);
-                los_mesh_point(v++,at3[0],at3[1],at3[2],colour);
+                gd_pulled(at3,eye,pull);
+                gd_mesh_point(v++,at3[0],at3[1],at3[2],colour);
             }
-            for (u32 i = 0; i < c->quads; i++) los_mesh_quad_corners(&allocation,i,layer->quad[c->quad+i]);
+            for (u32 i = 0; i < c->quads; i++) gd_mesh_quad_corners(&allocation,i,layer->quad[c->quad+i]);
         }
         ((fn_los_mesh_commit)vtable[2])(batch,allocation.handle);
         world_stats_end(start,c->points);
@@ -96,7 +96,7 @@ static float los_ease_part(long long *last)
 {
     long long now;
     QueryPerformanceCounter(&now);
-    float part = (float)los_elapsed_us(*last,now)/1000/LOS_EASE_MS;
+    float part = (float)elapsed_us(*last,now)/1000/LOS_EASE_MS;
     *last = now;
     return part < 1 ? part : 1;
 }
@@ -116,7 +116,7 @@ static int los_edge_ground(const los_overlay_frame *frame, float x, float y, flo
         if (cx+s > h->cells || cy+s > h->cells) return 0;
         for (u32 i = 0; i < 4; i++) {
             at[i] = g_los_soft.on ? ground[corner[i]] : frame->points[corner[i]].position[2];
-            known += g_los_soft.on ? at[i] < LOS_SOFT_NO_HEIGHT : los_overlay_surface(&frame->points[corner[i]]);
+            known += g_los_soft.on ? at[i] < LOS_SOFT_NO_HEIGHT : gd_overlay_surface(&frame->points[corner[i]]);
         }
         if (known < 4) continue;
         /* On the cell's two triangles, as the fill is drawn. */
@@ -136,14 +136,14 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
 {
     const los_overlay_header *h = &frame->header;
     if (h->shooter_id != LOS_CURSOR_ID || h->marker[0].state != 1) return 1;
-    static los_ribbon_row rim[LOS_MARKER_SEGMENTS+1];
+    static gd_ribbon_row rim[LOS_MARKER_SEGMENTS+1];
     float middle = (1+LOS_MARKER_FILL)*.5f, radius = h->units_per_metre*LOS_MARKER_RADIUS;
     for (u32 i = 0; i < LOS_MARKER_SEGMENTS; i++) {
         /* Ring order: inner/outer at this angle, then at the next one. */
-        los_overlay_point p[4];
+        world_overlay_point p[4];
         float slope[2];
         for (u32 k = 0; k < 4; k++) {
-            const los_overlay_point *at = &h->marker[(i+k/2)%LOS_MARKER_SEGMENTS];
+            const world_overlay_point *at = &h->marker[(i+k/2)%LOS_MARKER_SEGMENTS];
             float t = k & 1 ? middle : 0;      /* to under the middle of the rim */
             for (u32 axis = 0; axis < 3; axis++)
                 p[k].position[axis] = h->origin[axis]+(at->position[axis]-h->origin[axis])*t+(axis < 2 ? shift[axis] : 0);
@@ -152,13 +152,13 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
             p[k].position[2] += 26; /* above the fill, like the ring captions */
             p[k].state = 1;
         }
-        if (!los_overlay_add_quad(batch,&p[0],&p[1],&p[2],&p[3],GP_ARGB(GP_TEXT_15),quads)) return 0;
+        if (!gd_overlay_add_quad(batch,&p[0],&p[1],&p[2],&p[3],GP_ARGB(GP_TEXT_15),quads)) return 0;
     }
-    if (*quads && !los_overlay_flush(batch,*quads)) return 0;
+    if (*quads && !gd_overlay_flush(batch,*quads)) return 0;
     *quads = 0;
     for (u32 i = 0; i <= LOS_MARKER_SEGMENTS; i++) {
         const float *at = h->marker[i%LOS_MARKER_SEGMENTS].position;
-        los_ribbon_row *r = &rim[i];
+        gd_ribbon_row *r = &rim[i];
         for (u32 axis = 0; axis < 3; axis++) r->at[axis] = h->origin[axis]+(at[axis]-h->origin[axis])*middle+(axis < 2 ? shift[axis] : 0);
         float slope[2];
         r->across[0] = (at[0]-h->origin[0])/radius; r->across[1] = (at[1]-h->origin[1])/radius;
@@ -167,8 +167,8 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
         r->at[2] += 26;
         r->pull = 0; r->colour = GP_ARGB(GP_BLOCK_4);
     }
-    los_ribbon_begin(batch,h->units_per_metre);
-    return los_ribbon(rim,LOS_MARKER_SEGMENTS+1,0) && los_soft_flush();
+    gd_ribbon_begin(batch,h->units_per_metre);
+    return gd_ribbon(rim,LOS_MARKER_SEGMENTS+1,0) && gd_soft_flush();
 }
 
 /* ---- where the sight range ends ---- */
@@ -177,8 +177,8 @@ static int los_overlay_draw_marker(void *batch, const los_overlay_frame *frame, 
 #define LOS_EDGE_PIECES 1440
 static int los_overlay_draw_edge(void *batch, const los_overlay_frame *frame)
 {
-    static los_ribbon_row row[LOS_EDGE_PIECES+1];
-    static float way[LOS_EDGE_PIECES+1][2];      /* this thread's own: los_overlay_ring_direction fills its table as it goes */
+    static gd_ribbon_row row[LOS_EDGE_PIECES+1];
+    static float way[LOS_EDGE_PIECES+1][2];      /* this thread's own: world_overlay_ring_direction fills its table as it goes */
     if (!(way[0][0] > 0)) {
         float x = 1, y = 0;
         for (u32 i = 0; i < LOS_EDGE_PIECES; i++) {
@@ -193,9 +193,9 @@ static int los_overlay_draw_edge(void *batch, const los_overlay_frame *frame)
     u32 n = 0, colour = 0xFF000000u | los_layer_white(LOS_DRAW_STROKE);
     if (!(radius > 0)) return 1;
     los_overlay_centre(frame,centre);
-    los_ribbon_begin(batch,h->units_per_metre);
+    gd_ribbon_begin(batch,h->units_per_metre);
     for (u32 i = 0; i <= LOS_EDGE_PIECES; i++) {
-        los_ribbon_row *r = &row[n];
+        gd_ribbon_row *r = &row[n];
         float z, slope[2];
         int shown = 1;
         for (u32 k = 0; k < 2; k++) {
@@ -208,19 +208,19 @@ static int los_overlay_draw_edge(void *batch, const los_overlay_frame *frame)
             n++;
             if (i < LOS_EDGE_PIECES) continue;
         }
-        if (n > 1 && !los_ribbon(row,n,0)) return 0;
+        if (n > 1 && !gd_ribbon(row,n,0)) return 0;
         n = 0;
     }
-    return los_soft_flush();
+    return gd_soft_flush();
 }
 
 /* ---- the render thread's own building ---- */
 
 static los_build g_los_render_build;
-#define LOS_RING_QUADS (LOS_OVERLAY_MAX_RINGS*LOS_OVERLAY_RING)
+#define LOS_RING_QUADS (LOS_OVERLAY_MAX_RINGS*WORLD_OVERLAY_RING)
 static los_record_point g_los_ring_point[LOS_RING_QUADS*4];
 static u8 g_los_ring_quad[LOS_RING_QUADS][4];
-static los_record_chunk g_los_ring_chunk[LOS_RING_QUADS/LOS_BATCH_QUADS+LOS_OVERLAY_MAX_RINGS];
+static los_record_chunk g_los_ring_chunk[LOS_RING_QUADS/GD_BATCH_QUADS+LOS_OVERLAY_MAX_RINGS];
 static los_layer g_los_ring_layer = {g_los_ring_point,g_los_ring_quad,g_los_ring_chunk,LOS_RING_QUADS*4,LOS_RING_QUADS,
                                      sizeof g_los_ring_chunk/sizeof g_los_ring_chunk[0],0,0,0,0,0,LOS_DRAW_STROKE,0,0,0,{0}};   /* soft edges, as the boundary */
 static u32 g_los_ring_sequence;
@@ -271,7 +271,7 @@ static void los_record_update(const los_overlay_frame *frame)
         if (g_los_render_build.sequence != frame->header.sequence) los_overlay_cache_mesh(&g_los_render_build,frame);
         for (int pass = 0; pass < LOS_LAYERS; pass++) los_build_layer(&g_los_render_build,frame,pass,&key,&set->layer[pass],0);
         QueryPerformanceCounter(&end);
-        set->key = key; set->tick = now; set->cost_ms = los_elapsed_us(start,end)/1000; set->valid = 1;
+        set->key = key; set->tick = now; set->cost_ms = elapsed_us(start,end)/1000; set->valid = 1;
     }
     if (g_los_ring_sequence != built && (frame->header.soft || set->key.sequence == built)) {
         los_build_rings(frame,&g_los_ring_layer);
@@ -302,7 +302,7 @@ static int los_render_layer(void *batch, const los_overlay_frame *frame, int pas
 
 static void los_render_overlay(void *batch)
 {
-    if (!los_render_enter()) return;
+    if (!gd_render_enter()) return;
     g_world_stats.on = g_los_profile;
     /* Never wait on simulation work or hold the exchange lock while submitting meshes.
      * A busy exchange (the producer copying a new sweep in, several MB at 512
@@ -362,7 +362,7 @@ static void los_render_overlay(void *batch)
     if (mesh && !(rings && frame->header.detection.count) && !los_overlay_draw_edge(batch,frame)) goto done;
     if (rings && !los_overlay_draw_labels(batch,frame,shift,&quads)) goto done;
     if (!los_overlay_draw_marker(batch,frame,shift,&quads)) goto done;
-    if (quads) los_overlay_flush(batch,quads);
+    if (quads) gd_overlay_flush(batch,quads);
     u32 draw_us = los_profile_end(draw_start,0,&g_los_profile_render.chunks);
     u32 submit_us = g_world_stats.submit_us-submit_before;
     if (draw_us > g_los_profile_render.max_chunk_us) g_los_profile_render.max_chunk_us = draw_us;
@@ -376,7 +376,7 @@ static void los_render_overlay(void *batch)
         memset(&g_los_profile_render,0,sizeof g_los_profile_render);
     }
 done:
-    __sync_lock_release(&g_los_overlay_render_busy);
+    __sync_lock_release(&g_gd_overlay_render_busy);
 }
 
 #endif

@@ -36,7 +36,7 @@ int main(void)
                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (image == MAP_FAILED) { perror("map widget vtables"); return 1; }
     const u32 list_vt = 0x019EA3B0;
-    *(u32 *)(PANEL_VTABLE + 40) = *(u32 *)(list_vt + 40) = *(u32 *)(WB_VT_WEAPON + 40) = WB_VT_KIDS;
+    *(u32 *)(PANEL_VTABLE + 40) = *(u32 *)(list_vt + 40) = *(u32 *)(WB_VT_WEAPON + 40) = NW_VT_KIDS;
     *(u32 *)(WB_VT_TOGGLE + 40) = 0x010C4DF0;
     *(void **)(WB_VT_TOGGLE + 12) = button_input;
     static u8 panel[0x200], list[0x100], component[3][0x140], inner[3][0x100], button[3][0x400], game[0x60];
@@ -53,13 +53,13 @@ int main(void)
         /* Native stock order differs from the drawn column order. */
         g_pm.wcol[k][0] = (u8)(3 - k);
         g_pl_hits.col_shown[k] = 1;
-        pl_set(g_pl_hits.col[k], 225 + 250*k, 190, 472 + 250*k, 219);
+        wd_set(g_pl_hits.col[k], 225 + 250*k, 190, 472 + 250*k, 219);
     }
     *(u8 ***)(panel + PM_WCOMPS) = components; *(u32 *)(panel + PM_NWCOMPS) = 3;
     *(u8 **)0x0201AC70 = game;
     panel[P_SHOWN] = 1; g_pm.n = 1; g_pm.id[0] = 42;
     g_pl_hits.shown = g_wb_actions_enabled = 1;
-    pl_set(g_pl_hits.frame, 225, 190, 975, 300);
+    wd_set(g_pl_hits.frame, 225, 190, 975, 300);
     wb_relocate(panel);
     CHECK(g_wb_ncontrol == 3 && g_pl_click.col[0] && g_pl_click.col[1] && g_pl_click.col[2]);
     CHECK(g_wb_nspot == 0); /* no native weapon input to fire twice */

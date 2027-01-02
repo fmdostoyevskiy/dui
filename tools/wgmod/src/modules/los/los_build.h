@@ -38,7 +38,7 @@ static int los_overlay_uniform_patch(const los_overlay_frame *frame, u32 x, u32 
     float z01 = frame->points[base+step*stride].position[2];
     float z11 = frame->points[base+step*stride+step].position[2];
     for (u32 j = 0; j <= step; j++) for (u32 i = 0; i <= step; i++) {
-        const los_overlay_point *point = &frame->points[base + j*stride + i];
+        const world_overlay_point *point = &frame->points[base + j*stride + i];
         if (point->state == 4) continue; /* Off the disk: clipped away anyway. */
         if (los_overlay_drawn(frame,base + j*stride + i) != state) return 0;
         if (state == 1) continue;
@@ -56,8 +56,8 @@ static void los_overlay_cache_patch(los_build *build, const los_overlay_frame *f
     u32 stride = frame->header.cells + 1, b = y*stride+x, a = b+step*stride;
     u32 d = b+step, c = a+step;
     u32 drawn[4] = {los_overlay_drawn(frame,a),los_overlay_drawn(frame,b),los_overlay_drawn(frame,c),los_overlay_drawn(frame,d)};
-    int surface = los_overlay_surface(&frame->points[a]) && los_overlay_surface(&frame->points[b]) &&
-        los_overlay_surface(&frame->points[c]) && los_overlay_surface(&frame->points[d]);
+    int surface = gd_overlay_surface(&frame->points[a]) && gd_overlay_surface(&frame->points[b]) &&
+        gd_overlay_surface(&frame->points[c]) && gd_overlay_surface(&frame->points[d]);
     if (step > 1) {
         u32 state = drawn[1], half = step/2;
         if (surface && drawn[0] == state && drawn[2] == state && drawn[3] == state &&
@@ -119,8 +119,8 @@ static int los_build_layer(los_build *build, const los_overlay_frame *frame, int
  * 360-piece circular outline as stationary rings. Normalize interpolated XY
  * back onto the circle; Z still interpolates the two real terrain heights.
  * Missing endpoints are rejected by cache_mesh(), never bridged here. */
-static void los_overlay_ring_between(const los_overlay_frame *frame, const los_overlay_point *a,
-                                      const los_overlay_point *b, float t, los_overlay_point *out)
+static void los_overlay_ring_between(const los_overlay_frame *frame, const world_overlay_point *a,
+                                      const world_overlay_point *b, float t, world_overlay_point *out)
 {
     if (t == 0) { *out = *a; return; }
     if (t == 1) { *out = *b; return; }
@@ -140,12 +140,12 @@ static void los_overlay_ring_between(const los_overlay_frame *frame, const los_o
 static int los_overlay_draw_ring(los_layer *out, const los_overlay_frame *frame, u32 ring, u32 angle, u32 colour)
 {
     u32 segments = los_overlay_ring_segments(frame), base = ring*segments*2;
-    const los_overlay_point *a = &frame->ring[base+angle*2], *c = &frame->ring[base+(angle+1)%segments*2];
-    if (!los_overlay_surface(a) || !los_overlay_surface(a+1) || !los_overlay_surface(c) || !los_overlay_surface(c+1)) return 1;
-    u32 pieces = LOS_OVERLAY_RING/segments;
-    los_overlay_point left = a[0], right = a[1];
+    const world_overlay_point *a = &frame->ring[base+angle*2], *c = &frame->ring[base+(angle+1)%segments*2];
+    if (!gd_overlay_surface(a) || !gd_overlay_surface(a+1) || !gd_overlay_surface(c) || !gd_overlay_surface(c+1)) return 1;
+    u32 pieces = WORLD_OVERLAY_RING/segments;
+    world_overlay_point left = a[0], right = a[1];
     for (u32 i = 1; i <= pieces; i++) {
-        los_overlay_point next_left, next_right;
+        world_overlay_point next_left, next_right;
         los_overlay_ring_between(frame,&a[0],&c[0],(float)i/pieces,&next_left);
         los_overlay_ring_between(frame,&a[1],&c[1],(float)i/pieces,&next_right);
         if (!los_layer_quad(out,&left,&right,&next_left,&next_right,colour)) return 0;

@@ -159,7 +159,7 @@ static void render_rail_h(rh_model *m, float scale, const char *name, int hover)
     for (int i = 1; i <= RH_TIMER; i++) {
         const float *r = l.button[i];
         if (r[2] <= r[0]) continue;
-        CHECK(rh_contains(l.rect,r[0],r[1]));
+        CHECK(wd_contains(l.rect,r[0],r[1]));
         CHECK(r[2] <= l.rect[2] && r[3] <= l.rect[3]);
         CHECK(rh_hit(&l,(r[0]+r[2])/2,(r[1]+r[3])/2) == i);
     }
@@ -264,27 +264,27 @@ static void test_wide_text(void)
     CHECK(wg_text(name,11,out,sizeof out) == strlen(utf8) && !strcmp(out,utf8));
     CHECK(wg_text(name,11,out,8) == 6 && !strcmp(out,"[K]\xE6\xAD\xA6"));   /* never half a character */
     const pf_size *f = pf_pick(14);
-    float bracket = pl_text_w(f,"[K]");
-    CHECK(pl_text_w(f,"[K]\xE6\xAD\xA6\xE5\x99\xA8") == bracket+28);
-    CHECK(pl_text_w(f,"\xD0\x96") == pl_text_w(f,"?"));                       /* no font has it */
-    CHECK(pl_text_w(f,"[K]\xE6\xAD") == bracket && pl_text_w(f,"\xAD[K]") == bracket);   /* broken: nothing */
+    float bracket = wd_text_w(f,"[K]");
+    CHECK(wd_text_w(f,"[K]\xE6\xAD\xA6\xE5\x99\xA8") == bracket+28);
+    CHECK(wd_text_w(f,"\xD0\x96") == wd_text_w(f,"?"));                       /* no font has it */
+    CHECK(wd_text_w(f,"[K]\xE6\xAD") == bracket && wd_text_w(f,"\xAD[K]") == bracket);   /* broken: nothing */
     u32 renders = wide_renders;
-    for (int i = 0; i < 100; i++) pl_text_w(f,utf8);
+    for (int i = 0; i < 100; i++) wd_text_w(f,utf8);
     CHECK(wide_renders-renders <= 1);
     /* Cut between characters, with the dots inside the width; both renderers agree in render_rail. */
     pdraw d = {0,0,1,0,0};
     g_panel_batch = 1; g_pb_n = 0;
-    float dots = pl_text_w(f,"...");
-    float end = pl_text_fit(&d,f,10,40,"\xE6\xAD\xA6\xE5\x99\xA8\xE3\x81\x82\xE3\x81\x82\xE3\x81\x82",28+dots+1,PL_TEXT);
+    float dots = wd_text_w(f,"...");
+    float end = wd_text_fit(&d,f,10,40,"\xE6\xAD\xA6\xE5\x99\xA8\xE3\x81\x82\xE3\x81\x82\xE3\x81\x82",28+dots+1,WD_TEXT);
     CHECK(end == 10+28+dots && g_pb_n > 0);
     g_pb_n = 0;
     /* More characters than the cache holds: it starts over and stays right. */
     for (u32 c = 0x4E00; c < 0x4E00+3*PW_SLOTS; c++) {
         char s[4] = {(char)(0xE0|c>>12),(char)(0x80|(c>>6&63)),(char)(0x80|(c&63)),0};
-        CHECK(pl_text_w(f,s) == 14);
+        CHECK(wd_text_w(f,s) == 14);
         CHECK(g_pw_n <= PW_SLOTS*3/4+1 && g_pw_used <= PW_DATA);
     }
-    CHECK(pl_text_w(f,"[K]\xE6\xAD\xA6") == bracket+14);
+    CHECK(wd_text_w(f,"[K]\xE6\xAD\xA6") == bracket+14);
 }
 
 /* Game clock: derivation from the raw rules fields, layout and click geometry. */
@@ -462,10 +462,10 @@ int main(void)
     const float *mesh_button = mesh_layout.button[RH_MESH];
     float mesh_x = (mesh_button[0]+mesh_button[2])/2, mesh_y = (mesh_button[1]+mesh_button[3])/2;
     CHECK(rh_hit(&mesh_layout,mesh_x,mesh_y) == RH_MESH);
-    int mesh_press = 0; rh_click(&mesh_press,RH_MESH,1,0);
+    int mesh_press = 0; wd_click(&mesh_press,RH_MESH,1,0);
     m.los = 0; CHECK(rh_arrange(&idle_layout,W-8,24,H-24,1,&m));
     CHECK(rh_hit(&idle_layout,mesh_x,mesh_y) == RH_PLAYERS_TOGGLE);
-    CHECK(!rh_click(&mesh_press,RH_PLAYERS_TOGGLE,2,0));
+    CHECK(!wd_click(&mesh_press,RH_PLAYERS_TOGGLE,2,0));
     m.los = 1; los_toggle_mesh(); m.controls = los_controls_state();
     render_rail_h(&m,1,"los-mesh-hover",RH_MESH);
     m.speeds = 0; m.open = 1; render_rail(&m,1.5f,"multiplayer");
@@ -523,16 +523,16 @@ int main(void)
     CHECK(!rh_arrange(&l,1280,200,250,1,&m));
     CHECK(!rh_arrange(&l,1280,200,100,1,&m));
     int pressed = 0;
-    CHECK(!rh_click(&pressed,RH_LOS0,2,0)); /* release without press */
-    CHECK(!rh_click(&pressed,RH_LOS0,1,0));
-    CHECK(!rh_click(&pressed,RH_LOS0,0,0)); /* hovering does not repeat */
-    CHECK(rh_click(&pressed,RH_LOS0,2,0) == RH_LOS0);
-    CHECK(!rh_click(&pressed,RH_LOS0,2,0));
-    rh_click(&pressed,RH_MARK0,1,0);
-    CHECK(!rh_click(&pressed,RH_MARK1,2,0)); /* release elsewhere */
-    rh_click(&pressed,RH_LOS1,1,0);
-    rh_click(&pressed,RH_LOS1,0,1); /* modal/consumed event cancels */
-    CHECK(!rh_click(&pressed,RH_LOS1,2,0));
+    CHECK(!wd_click(&pressed,RH_LOS0,2,0)); /* release without press */
+    CHECK(!wd_click(&pressed,RH_LOS0,1,0));
+    CHECK(!wd_click(&pressed,RH_LOS0,0,0)); /* hovering does not repeat */
+    CHECK(wd_click(&pressed,RH_LOS0,2,0) == RH_LOS0);
+    CHECK(!wd_click(&pressed,RH_LOS0,2,0));
+    wd_click(&pressed,RH_MARK0,1,0);
+    CHECK(!wd_click(&pressed,RH_MARK1,2,0)); /* release elsewhere */
+    wd_click(&pressed,RH_LOS1,1,0);
+    wd_click(&pressed,RH_LOS1,0,1); /* modal/consumed event cancels */
+    CHECK(!wd_click(&pressed,RH_LOS1,2,0));
     printf("rail regression: %s\n",fails ? "FAILED" : "passed");
     return fails ? 1 : 0;
 }

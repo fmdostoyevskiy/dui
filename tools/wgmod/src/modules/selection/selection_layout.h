@@ -42,7 +42,7 @@ enum { SL_IDLE, SL_COMBAT, SL_SMOKE, SL_NO_FUEL, SL_REPAIR, SL_REARM, SL_REFUEL,
        SL_MOVE, SL_REVERSE, SL_HOVER, SL_LANDED, SL_LOW_HEALTH, SL_LOW_FUEL, SL_LOW_AMMO, SL_STATES };
 typedef struct {
     int state, ammo;          /* ammo: the label tile of the ammunition being refilled or low (3, 4, 5) */
-    float aim;                /* SL_COMBAT: lr_lock_tile's */
+    float aim;                /* SL_COMBAT: ut_lock_tile's */
     int flashing, dimmed;
 } sl_status;
 
@@ -99,9 +99,9 @@ static void sl_arrange(sl_layout *l, float x0, const float *bar, float s, const 
     float width = (b1-b0-small-3*tabgap)/3, top = snap(bar[1])-gap;
     for (int i = 0; i < SL_TABS; i++) {
         float x = snap(b0+i*(width+tabgap)+(i ? small+tabgap : 0));
-        pl_set(l->tabs[i],x,snap(bar[1]),i == SL_TABS-1 ? b1 : snap(x+width),snap(bar[3]));
+        wd_set(l->tabs[i],x,snap(bar[1]),i == SL_TABS-1 ? b1 : snap(x+width),snap(bar[3]));
     }
-    pl_set(l->button,snap(l->tabs[0][2]+tabgap),snap(bar[1]),snap(l->tabs[1][0]-tabgap),snap(bar[3]));
+    wd_set(l->button,snap(l->tabs[0][2]+tabgap),snap(bar[1]),snap(l->tabs[1][0]-tabgap),snap(bar[3]));
     float ix0 = x0+pad, ix1 = x1-pad;
     if (m->tab == SL_UNITS_TAB && sl_choice(m)) {
         int all = m->cards+m->more;
@@ -111,27 +111,27 @@ static void sl_arrange(sl_layout *l, float x0, const float *bar, float s, const 
         float room = sl_px(l,SL_ROW)*full+gap*(full-1);
         if (l->rows > SL_ROWS) gap = sl_px(l,2);
         float y0 = top-pad-room, split = ix0+sl_px(l,SL_TYPE_W);
-        pl_set(l->body,x0,y0-pad,x1,top);
+        wd_set(l->body,x0,y0-pad,x1,top);
 #define SL_Y0(i) snap(y0+(i)*(room+gap)/l->rows)
 #define SL_Y1(i) (SL_Y0((i)+1)-gap)
-        for (int i = 0; i < l->shown; i++) pl_set(l->card[i],split+gap,SL_Y0(i),ix1,SL_Y1(i));
+        for (int i = 0; i < l->shown; i++) wd_set(l->card[i],split+gap,SL_Y0(i),ix1,SL_Y1(i));
         for (int t = 0; t < m->types; t++) {
             int a = m->type[t].first, b = a+m->type[t].cards;
             if (b > l->shown) b = l->shown;
-            if (a < b) pl_set(l->type[t],ix0,SL_Y0(a),split,SL_Y1(b-1));
+            if (a < b) wd_set(l->type[t],ix0,SL_Y0(a),split,SL_Y1(b-1));
         }
-        if (l->shown < all) pl_set(l->rest,ix0,SL_Y0(l->shown),ix1,SL_Y1(l->shown));
-        if (m->partial) pl_set(l->all,x0,l->body[1]-all_gap-sl_px(l,SL_ALL_H),x1,l->body[1]-all_gap);
+        if (l->shown < all) wd_set(l->rest,ix0,SL_Y0(l->shown),ix1,SL_Y1(l->shown));
+        if (m->partial) wd_set(l->all,x0,l->body[1]-all_gap-sl_px(l,SL_ALL_H),x1,l->body[1]-all_gap);
 #undef SL_Y0
 #undef SL_Y1
     } else if (m->tab == SL_GROUPS_TAB) {
         float y = top-pad;
         for (int i = SL_GROUPS-1; i >= 0; i--) {
             float h = sl_px(l,m->group[i].types > 5 ? SL_ROW_TALL : SL_ROW);
-            pl_set(l->group[i],ix0,y-h,ix1,y);
+            wd_set(l->group[i],ix0,y-h,ix1,y);
             y -= h+(i ? gap : 0);
         }
-        pl_set(l->body,x0,y-pad,x1,top);
+        wd_set(l->body,x0,y-pad,x1,top);
     }
     if (m->view_w > 0 && m->view_h > 0 && sl_view_room(m)) {
         /* the game's widget keeps its own size */
@@ -139,29 +139,29 @@ static void sl_arrange(sl_layout *l, float x0, const float *bar, float s, const 
         float edge = sl_px(l,1), in = sl_px(l,4), w = snap(m->view_w), h = snap(m->view_h), y0 = y1-h-2*in;
         if (y0 < 0) y0 = 0;
         float box = w+2*edge > x1-x0 ? w+2*edge : x1-x0, x = snap(x0+(box-w)/2);
-        pl_set(l->view,x0,y0,x0+box,y0+h+2*in);
-        pl_set(l->view_at,x,y0+in,x+w,y0+in+h);
+        wd_set(l->view,x0,y0,x0+box,y0+h+2*in);
+        wd_set(l->view_at,x,y0+in,x+w,y0+in+h);
     }
 }
 
 static int sl_hit(const sl_layout *l, const sl_model *m, float x, float y)
 {
     for (int i = 0; i < SL_TABS; i++)
-        if (pl_in(l->tabs[i],x,y)) return i == SL_AIRPORT_TAB && !m->airport ? SL_NONE : SL_TAB0+i;
-    if (pl_in(l->button,x,y)) return SL_3D;
-    if (pl_in(l->all,x,y)) return SL_ALL;
-    for (int i = 0; i < l->shown; i++) if (pl_in(l->card[i],x,y)) return SL_CARD0+i;
-    if (l->tab == SL_UNITS_TAB) for (int t = 0; t < m->types; t++) if (pl_in(l->type[t],x,y)) return SL_TYPE0+t;
+        if (wd_in(l->tabs[i],x,y)) return i == SL_AIRPORT_TAB && !m->airport ? SL_NONE : SL_TAB0+i;
+    if (wd_in(l->button,x,y)) return SL_3D;
+    if (wd_in(l->all,x,y)) return SL_ALL;
+    for (int i = 0; i < l->shown; i++) if (wd_in(l->card[i],x,y)) return SL_CARD0+i;
+    if (l->tab == SL_UNITS_TAB) for (int t = 0; t < m->types; t++) if (wd_in(l->type[t],x,y)) return SL_TYPE0+t;
     if (l->tab == SL_GROUPS_TAB)
-        for (int i = 0; i < SL_GROUPS; i++) if (m->group[i].types && pl_in(l->group[i],x,y)) return SL_GROUP0+i;
+        for (int i = 0; i < SL_GROUPS; i++) if (m->group[i].types && wd_in(l->group[i],x,y)) return SL_GROUP0+i;
     return SL_NONE;
 }
 
 /* The panel's own ground, where a click must not reach the battlefield. */
 static int sl_over(const sl_layout *l, float x, float y)
 {
-    for (int i = 0; i < SL_TABS; i++) if (pl_in(l->tabs[i],x,y)) return 1;
-    return pl_in(l->button,x,y) || pl_in(l->body,x,y) || pl_in(l->all,x,y) || pl_in(l->view,x,y);
+    for (int i = 0; i < SL_TABS; i++) if (wd_in(l->tabs[i],x,y)) return 1;
+    return wd_in(l->button,x,y) || wd_in(l->body,x,y) || wd_in(l->all,x,y) || wd_in(l->view,x,y);
 }
 
 /* ---- picking (pure: selection.h works on these flags) ---- */
@@ -195,7 +195,7 @@ static void sl_pick(sl_model *m, int hit, int add)
 
 /* ---- drawing ---- */
 
-/* The baseline that puts capitals and digits in the middle of y0..y1. The unit panel's pl_base goes by the font's whole
+/* The baseline that puts capitals and digits in the middle of y0..y1. The unit panel's wd_base goes by the font's whole
  * ascent, which leaves room for accents, so its text stands about 3 px lower at this size. */
 static float sl_base(const pf_size *f, float y0, float y1)
 {
@@ -210,7 +210,7 @@ static void sl_stroke(pdraw *d, float ax, float ay, float bx, float by, float w,
     if (!(l > 0)) return;
     float k = w/2/l, nx = -dy*k, ny = dx*k;
     float q[4][2] = {{ax+nx,ay+ny},{bx+nx,by+ny},{bx-nx,by-ny},{ax-nx,ay-ny}};
-    lr_convex(d,q,4,rgba);
+    ut_convex(d,q,4,rgba);
 }
 
 /* Two strokes meeting at b, their edges carried on to one point: square ends would leave a notch in the tip. */
@@ -223,8 +223,8 @@ static void sl_corner(pdraw *d, float ax, float ay, float bx, float by, float cx
     float mx = (px+qx)/k, my = (py+qy)/k;
     float a[4][2] = {{ax+px,ay+py},{bx+mx,by+my},{bx-mx,by-my},{ax-px,ay-py}};
     float c[4][2] = {{bx+mx,by+my},{cx+qx,cy+qy},{cx-qx,cy-qy},{bx-mx,by-my}};
-    lr_convex(d,a,4,rgba);
-    lr_convex(d,c,4,rgba);
+    ut_convex(d,a,4,rgba);
+    ut_convex(d,c,4,rgba);
 }
 
 /* The movement glyphs of the design, on its 20-unit grid: strokes, discs and boxes in the lock-on tile's dark tile. */
@@ -257,27 +257,27 @@ static const sl_part *sl_glyph(int state)
 static void sl_status_tile(pdraw *d, float x, float y, float sz, const sl_status *st, float u, float fade)
 {
     switch (st->state) {
-    case SL_COMBAT: lr_lock_tile(d,x,y,sz,st->aim,st->flashing,st->dimmed || fade < 1,u); return;
-    case SL_NO_FUEL: case SL_LOW_FUEL: lr_tile(d,x,y,sz,0,0); return;
-    case SL_LOW_HEALTH: lr_tile(d,x,y,sz,1,0); return;
-    case SL_LOW_AMMO: lr_tile(d,x,y,sz,(u32)st->ammo,0); return;
-    case SL_REFUEL: lr_tile(d,x,y,sz,0,1); return;
-    case SL_REPAIR: lr_tile(d,x,y,sz,1,1); return;
-    case SL_REARM: lr_tile(d,x,y,sz,(u32)st->ammo,1); return;
-    case SL_SUPPLY: lr_tile(d,x,y,sz,6,1); return;
+    case SL_COMBAT: ut_lock_tile(d,x,y,sz,st->aim,st->flashing,st->dimmed || fade < 1,u); return;
+    case SL_NO_FUEL: case SL_LOW_FUEL: ut_tile(d,x,y,sz,0,0); return;
+    case SL_LOW_HEALTH: ut_tile(d,x,y,sz,1,0); return;
+    case SL_LOW_AMMO: ut_tile(d,x,y,sz,(u32)st->ammo,0); return;
+    case SL_REFUEL: ut_tile(d,x,y,sz,0,1); return;
+    case SL_REPAIR: ut_tile(d,x,y,sz,1,1); return;
+    case SL_REARM: ut_tile(d,x,y,sz,(u32)st->ammo,1); return;
+    case SL_SUPPLY: ut_tile(d,x,y,sz,6,1); return;
     default: break;
     }
     pd_rect(d,x,y,x+sz,y+sz,GP_BLOCK_10);
     const sl_part *p = sl_glyph(st->state);
     if (!p) return;
     pd_frame(d,x,y,x+sz,y+sz,1,GP_TEXT_4);
-    float g = sz*0.8f/20, ox = x+sz*0.1f, oy = y+sz*0.1f, w = lr_px(2.2f*g);
+    float g = sz*0.8f/20, ox = x+sz*0.1f, oy = y+sz*0.1f, w = ut_px(2.2f*g);
     for (; p->kind; p++) {
         if (p->kind == 1 && p[1].kind == 1 && p[1].a == p->c && p[1].b == p->d) {
             sl_corner(d,ox+p->a*g,oy+p->b*g,ox+p->c*g,oy+p->d*g,ox+p[1].c*g,oy+p[1].d*g,w,GP_LINE_1);
             p++;
         } else if (p->kind == 1) sl_stroke(d,ox+p->a*g,oy+p->b*g,ox+p->c*g,oy+p->d*g,w,GP_LINE_1);
-        else if (p->kind == 2) lr_arc(d,ox+p->a*g,oy+p->b*g,p->c*g,p->d*g,0,1,GP_LINE_1);
+        else if (p->kind == 2) ut_arc(d,ox+p->a*g,oy+p->b*g,p->c*g,p->d*g,0,1,GP_LINE_1);
         else pd_rect(d,snap(ox+p->a*g),snap(oy+p->b*g),snap(ox+p->c*g),snap(oy+p->d*g),GP_LINE_1);
     }
 }
@@ -290,7 +290,7 @@ static void sl_symbol(pdraw *d, const pf_size *f, u32 icon, const char *name, fl
                       float maxw, float maxh, float fade)
 {
     u32 at = g_pi_n;
-    float w = pd_weapon_icon(icon,x0,y0,y1,maxw,maxh,lr_fade(GP_LINE_1,fade));
+    float w = pd_weapon_icon(icon,x0,y0,y1,maxw,maxh,ut_fade(GP_LINE_1,fade));
     if (w > 0) {
         float dx = snap((x1-x0-w)/2);
         g_pi[at].r[0] += dx; g_pi[at].r[2] += dx;
@@ -298,13 +298,13 @@ static void sl_symbol(pdraw *d, const pf_size *f, u32 icon, const char *name, fl
     }
     char s[4] = {0};
     for (int i = 0; i < 3 && name[i] > ' ' && name[i] < 127; i++) s[i] = name[i];
-    pd_text(d,f,snap((x0+x1-pl_text_w(f,s))/2),sl_base(f,y0,y1),s,lr_fade(PL_MUTE,fade));
+    pd_text(d,f,snap((x0+x1-wd_text_w(f,s))/2),sl_base(f,y0,y1),s,ut_fade(WD_MUTE,fade));
 }
 
 static void sl_centre(pdraw *d, const pf_size *f, const float *r, const char *s, u32 ink)
 {
-    float w = pl_text_w(f,s), room = r[2]-r[0];
-    pl_text_fit(d,f,w < room ? snap((r[0]+r[2]-w)/2) : r[0],sl_base(f,r[1],r[3]),s,room,ink);
+    float w = wd_text_w(f,s), room = r[2]-r[0];
+    wd_text_fit(d,f,w < room ? snap((r[0]+r[2]-w)/2) : r[0],sl_base(f,r[1],r[3]),s,room,ink);
 }
 
 static void sl_count(sbuf *b, int n) { sb_clear(b); sb_s(b,"x"); sb_i(b,n); }
@@ -324,39 +324,39 @@ static void sl_draw_units(pdraw *d, const sl_layout *l, const sl_model *m)
         if (r[2] <= r[0]) continue;
         int picked = m->partial && g->on;
         float fade = g->on || g->any ? 1 : SL_FADE, bar = sl_px(l,3), sx = r[0]+bar+sl_px(l,46), h = r[3]-r[1];
-        sl_fill(d,r,lr_fade(PX_BLOCK,fade));
-        pd_rect(d,r[0],r[1],r[0]+bar,r[3],picked ? PX_NAME : lr_fade(PL_EDGE,fade));
+        sl_fill(d,r,ut_fade(PX_BLOCK,fade));
+        pd_rect(d,r[0],r[1],r[0]+bar,r[3],picked ? PX_NAME : ut_fade(WD_EDGE,fade));
         if (picked) sl_edge(d,r,t2,PX_NAME);
         float maxh = h-2*t2 < 26*l->s ? h-2*t2 : 26*l->s;
         sl_symbol(d,name,g->icon,g->name,r[0]+bar,sx,r[1],r[3],sl_px(l,36),maxh,fade);
         float line = r[3];
         int many = g->cards > 1 && h > 40*l->s;
         if (many) line = snap((r[1]+r[3])/2);
-        pl_text_fit(d,name,sx+t,sl_base(name,many ? line-sl_px(l,18) : r[1],line),g->name,r[2]-sx-pad,lr_fade(PX_NAME,fade));
+        wd_text_fit(d,name,sx+t,sl_base(name,many ? line-sl_px(l,18) : r[1],line),g->name,r[2]-sx-pad,ut_fade(PX_NAME,fade));
         if (many) {
             sl_count(&b,g->size);
-            pd_text(d,count,sx+t,sl_base(count,line,line+sl_px(l,24)),b.b,lr_fade(PL_TEXT,fade));
+            pd_text(d,count,sx+t,sl_base(count,line,line+sl_px(l,24)),b.b,ut_fade(WD_TEXT,fade));
         }
     }
     for (int i = 0; i < l->shown; i++) {
         const sl_card *c = &m->card[i];
         const float *r = l->card[i];
         float fade = c->on ? 1 : SL_FADE, h = r[3]-r[1];
-        sl_fill(d,r,lr_fade(PX_BLOCK,fade));
+        sl_fill(d,r,ut_fade(PX_BLOCK,fade));
         float sz = h-2*t2, sw = sl_px(l,18), x = r[0]+t2+sz+pad, x1 = r[2]-t2-sw-pad;
         sl_status_tile(d,r[0]+t2,r[1]+t2,sz,&c->status,l->s,fade);
-        pd_rect(d,r[2]-t2-sw,r[1]+t2,r[2]-t2,r[3]-t2,lr_fade(PL_HEAD,fade));
+        pd_rect(d,r[2]-t2-sw,r[1]+t2,r[2]-t2,r[3]-t2,ut_fade(WD_HEAD,fade));
         sb_clear(&b); sb_i(&b,c->size);
         float box[4] = {r[2]-t2-sw,r[1],r[2]-t2,r[3]};
-        sl_centre(d,stack,box,b.b,lr_fade(PX_NAME,fade));
+        sl_centre(d,stack,box,b.b,ut_fade(PX_NAME,fade));
         if (c->hp_max > 0) {
-            int segs = pl_hp_segs(c->hp_max,x1-x);
+            int segs = wd_hp_segs(c->hp_max,x1-x);
             float ph = snap(h*12/32), y = snap((r[1]+r[3]-ph)/2), gap = segs*3*t <= x1-x ? t : 0;
-            pl_seg_bar(d,x,y,x1,y+ph,c->hp,c->hp_max,segs,gap,lr_fade(sl_health_colour(c->hp/c->hp_max),fade),
-                       lr_fade(PX_TRACK,fade));
+            wd_seg_bar(d,x,y,x1,y+ph,c->hp,c->hp_max,segs,gap,ut_fade(sl_health_colour(c->hp/c->hp_max),fade),
+                       ut_fade(PX_TRACK,fade));
         }
         if (m->partial && c->on) sl_edge(d,r,t2,PX_NAME);
-        else sl_edge(d,r,t,lr_fade(PL_LINE,fade));
+        else sl_edge(d,r,t,ut_fade(WD_LINE,fade));
     }
     if (l->rest[2] > l->rest[0]) {
         sb_clear(&b); sb_s(&b,"+"); sb_i(&b,m->cards+m->more-l->shown); sb_s(&b," MORE");
@@ -364,7 +364,7 @@ static void sl_draw_units(pdraw *d, const sl_layout *l, const sl_model *m)
         int at = -1, on = 0;
         for (int i = 0; i < m->cards; i++) if (m->card[i].on) { at = i; on++; }
         if (on == 1 && at >= l->shown) { sb_s(&b,": "); sb_s(&b,m->type[m->card[at].type].name); sl_edge(d,l->rest,t2,PX_NAME); }
-        sl_centre(d,name,l->rest,b.b,on == 1 && at >= l->shown ? PX_NAME : PL_MUTE);
+        sl_centre(d,name,l->rest,b.b,on == 1 && at >= l->shown ? PX_NAME : WD_MUTE);
     }
 }
 
@@ -377,16 +377,16 @@ static void sl_draw_groups(pdraw *d, const sl_layout *l, const sl_model *m)
         const sl_group *g = &m->group[i];
         const float *r = l->group[i];
         float kr[4] = {r[0],r[1],r[0]+keyw,r[3]};
-        sl_fill(d,r,g->types ? PX_BLOCK : PL_HEAD);
-        if (g->types) sl_fill(d,kr,PL_HEAD);
+        sl_fill(d,r,g->types ? PX_BLOCK : WD_HEAD);
+        if (g->types) sl_fill(d,kr,WD_HEAD);
         char k[2] = {(char)('0'+(i+1)%10),0};
-        sl_centre(d,key,kr,k,g->types ? PX_NAME : PL_MUTE);
-        if (!g->types) { pd_text(d,name,kr[2]+pad,sl_base(name,r[1],r[3]),"EMPTY",PL_MUTE); continue; }
+        sl_centre(d,key,kr,k,g->types ? PX_NAME : WD_MUTE);
+        if (!g->types) { pd_text(d,name,kr[2]+pad,sl_base(name,r[1],r[3]),"EMPTY",WD_MUTE); continue; }
         sl_count(&b,g->size);
-        float right = pd_text_r(d,num,r[2]-pad,sl_base(num,r[1],r[3]),b.b,PL_TEXT)-pad, x = kr[2]+pad;
+        float right = pd_text_r(d,num,r[2]-pad,sl_base(num,r[1],r[3]),b.b,WD_TEXT)-pad, x = kr[2]+pad;
         if (g->types == 1) {
             sl_symbol(d,name,g->type[0].icon,g->type[0].name,x,x+symw,r[1],r[3],symw,symh,1);
-            pl_text_fit(d,name,x+symw+pad,sl_base(name,r[1],r[3]),g->type[0].name,right-x-symw-pad,PX_NAME);
+            wd_text_fit(d,name,x+symw+pad,sl_base(name,r[1],r[3]),g->type[0].name,right-x-symw-pad,PX_NAME);
         } else {
             /* the count column keeps a fixed width, so the grid lines up from group to group */
             float cell = (r[2]-pad-sl_px(l,34)-x)/5;
@@ -397,19 +397,19 @@ static void sl_draw_groups(pdraw *d, const sl_layout *l, const sl_model *m)
                 float sw = sl_px(l,27);
                 sl_symbol(d,name,g->type[k2].icon,g->type[k2].name,cx,cx+sw,y0,y1,sw,y1-y0 < symh ? y1-y0 : symh,1);
                 sb_clear(&b); sb_i(&b,g->type[k2].size);
-                pd_text(d,num,cx+sw+sl_px(l,3),sl_base(num,y0,y1),b.b,PL_TEXT);
+                pd_text(d,num,cx+sw+sl_px(l,3),sl_base(num,y0,y1),b.b,WD_TEXT);
             }
         }
-        sl_edge(d,r,g->active ? t2 : t,g->active ? PX_NAME : PL_LINE);
+        sl_edge(d,r,g->active ? t2 : t,g->active ? PX_NAME : WD_LINE);
     }
 }
 
 /* The game's buttons: olive with a light edge; one that is on white and black; one that cannot be used grey. */
 static void sl_draw_button(pdraw *d, const pf_size *f, const float *r, const char *s, int on, int off, float t)
 {
-    sl_fill(d,r,off ? PL_OFF : on ? GP_BLOCK_2 : PL_BTN);
-    sl_edge(d,r,on && !off ? 2*t : t,on || off ? GP_LINE_2 : PL_BTN_EDGE);
-    sl_centre(d,f,r,s,off ? PL_OFF_T : on ? GP_TEXT_1 : PL_TEXT);
+    sl_fill(d,r,off ? WD_OFF : on ? GP_BLOCK_2 : WD_BTN);
+    sl_edge(d,r,on && !off ? 2*t : t,on || off ? GP_LINE_2 : WD_BTN_EDGE);
+    sl_centre(d,f,r,s,off ? WD_OFF_T : on ? GP_TEXT_1 : WD_TEXT);
 }
 
 /* The model's symbols are queued on g_pi; the caller flushes them after the batch, and draws the 3D view last. */
@@ -420,18 +420,18 @@ static void sl_draw(pdraw *d, const sl_layout *l, const sl_model *m, int hover)
     float t = sl_px(l,1);
     d->s = l->s;
     if (l->body[2] > l->body[0]) {
-        sl_fill(d,l->body,PL_BG);
-        sl_edge(d,l->body,t,PL_EDGE);
+        sl_fill(d,l->body,WD_BG);
+        sl_edge(d,l->body,t,WD_EDGE);
         if (m->tab == SL_UNITS_TAB) sl_draw_units(d,l,m); else sl_draw_groups(d,l,m);
     }
     if (l->all[2] > l->all[0]) {
         sbuf b = SBUF(160);
         sb_s(&b,"SELECT ALL - "); sb_i(&b,m->size);
-        sl_fill(d,l->all,PL_BG);
-        sl_edge(d,l->all,t,PL_EDGE);
+        sl_fill(d,l->all,WD_BG);
+        sl_edge(d,l->all,t,WD_EDGE);
         sl_centre(d,f,l->all,b.b,PX_NAME);
     }
-    if (l->view[2] > l->view[0]) { sl_fill(d,l->view,PL_BG); sl_edge(d,l->view,t,PL_EDGE); }
+    if (l->view[2] > l->view[0]) { sl_fill(d,l->view,WD_BG); sl_edge(d,l->view,t,WD_EDGE); }
     for (int i = 0; i < SL_TABS; i++)
         sl_draw_button(d,f,l->tabs[i],tab[i],m->tab == i,i == SL_AIRPORT_TAB && !m->airport,t);
     sl_draw_button(d,f,l->button,"3D",m->view,0,t);
@@ -439,7 +439,7 @@ static void sl_draw(pdraw *d, const sl_layout *l, const sl_model *m, int hover)
         hover == SL_3D ? l->button :
         hover >= SL_GROUP0 && hover < SL_HITS ? l->group[hover-SL_GROUP0] : hover >= SL_TYPE0 && hover < SL_GROUP0 ?
         l->type[hover-SL_TYPE0] : hover >= SL_CARD0 && hover < SL_TYPE0 ? l->card[hover-SL_CARD0] : 0;
-    if (h && h[2] > h[0]) pl_hover(d,h[0],h[1],h[2],h[3],t);
+    if (h && h[2] > h[0]) wd_hover(d,h[0],h[1],h[2],h[3],t);
 }
 
 #endif

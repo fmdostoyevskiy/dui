@@ -27,7 +27,7 @@ typedef struct {
     int relief;
 } los_trace_query;
 typedef struct {
-    u32 state;       /* 1 visible, 2 hidden, as los_overlay_point */
+    u32 state;       /* 1 visible, 2 hidden, as world_overlay_point */
     int blocked;     /* by relief or a hard zone */
     float range;     /* how far the eye sees in this direction */
     float relief;    /* distance to the terrain in the way; below 0 when there is none */

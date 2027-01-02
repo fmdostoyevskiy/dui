@@ -201,7 +201,7 @@ static int rh_arrange(rh_layout *l, float right, float top, float bottom, float 
 
 static int rh_event_hit(const rh_layout *l, float x, float y)
 {
-    if (l->open != 2 || !rh_contains(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
+    if (l->open != 2 || !wd_contains(l->players,x,y) || y < l->players[1]+30*l->s) return -1;
     int row = (int)((y-l->players[1]-30*l->s)/(17*l->s));
     return row >= 0 && (u32)row < l->event_count && (l->navigable & (1u<<row)) ? row : -1;
 }
@@ -209,7 +209,7 @@ static int rh_event_hit(const rh_layout *l, float x, float y)
 static int rh_hit(const rh_layout *l, float x, float y)
 {
     for (int i = 1; i <= RH_TIMER; i++)
-        if (rh_contains(l->button[i],x,y)) return i;
+        if (wd_contains(l->button[i],x,y)) return i;
     int row = rh_event_hit(l,x,y);
     return row >= 0 ? RH_EVENT0+row : RH_NONE;
 }
@@ -224,10 +224,10 @@ static int rh_same_controls(const rh_layout *a, const rh_layout *b)
 static void rh_text_in(pdraw *d, const pf_size *f, float x, float y, float width, const char *text, u32 color,
                        int align)
 {
-    float w = pl_text_w(f,text);
+    float w = wd_text_w(f,text);
     if (align == 1 && w < width) x += (width-w)/2;
     if (align == 2 && w < width) x += width-w;
-    pl_text_fit(d,f,x,y,text,width,color);
+    wd_text_fit(d,f,x,y,text,width,color);
 }
 
 static void rh_text(pdraw *d, float x, float y, float width, float px, const char *text, u32 color, int align)
@@ -243,9 +243,9 @@ static void rh_rect(pdraw *d, float x0, float y0, float x1, float y1, u32 color)
 static void rh_frame(pdraw *d, float x0, float y0, float x1, float y1, float t, u32 color)
 { pd_frame(d,snap(x0),snap(y0),snap(x1),snap(y1),snap(t),color); }
 static void rh_button(pdraw *d, float x0, float y0, float x1, float y1, float t, int off)
-{ pl_button(d,snap(x0),snap(y0),snap(x1),snap(y1),snap(t),off); }
+{ wd_button(d,snap(x0),snap(y0),snap(x1),snap(y1),snap(t),off); }
 static void rh_hover(pdraw *d, const float *r, float t)
-{ pl_hover(d,snap(r[0]),snap(r[1]),snap(r[2]),snap(r[3]),snap(t)); }
+{ wd_hover(d,snap(r[0]),snap(r[1]),snap(r[2]),snap(r[3]),snap(t)); }
 
 static const char *rh_tip(int id)
 {
@@ -279,18 +279,18 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
 {
     float s = l->s, x = l->rect[0], top = l->rect[1], right = l->rect[2];
     d->s = s;
-    rh_rect(d,x,top,right,l->rect[3],PL_BG);
-    rh_frame(d,x,top,right,l->rect[3],s,PL_EDGE);
+    rh_rect(d,x,top,right,l->rect[3],WD_BG);
+    rh_frame(d,x,top,right,l->rect[3],s,WD_EDGE);
     float ty = top+l->head;   /* the rest of the rail hangs below the clock block */
     if (l->timer[2] > l->timer[0]) {
         const float *t = l->timer;
         int spent = rh_clock_shows_spent(m);
         sbuf c = SBUF(160); rh_clock_text(&c,spent ? m->timer_spent : m->timer_left);
-        rh_rect(d,t[0],t[1],t[2],t[3],PL_HEAD);
-        rh_frame(d,t[0],t[1],t[2],t[3],s,PL_LINE);
-        rh_num(d,t[0],t[1]+15*s,t[2]-t[0],11,c.b,PL_TEXT,1);
+        rh_rect(d,t[0],t[1],t[2],t[3],WD_HEAD);
+        rh_frame(d,t[0],t[1],t[2],t[3],s,WD_LINE);
+        rh_num(d,t[0],t[1]+15*s,t[2]-t[0],11,c.b,WD_TEXT,1);
         if (hover == RH_TIMER && m->has_left && m->has_spent) rh_hover(d,t,s);
-        rh_rect(d,x+7*s,top+29*s,right-7*s,top+30*s,PL_LINE);
+        rh_rect(d,x+7*s,top+29*s,right-7*s,top+30*s,WD_LINE);
     }
     float y = ty+8*s;
     if (m->speeds) {
@@ -299,12 +299,12 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
             const float *r = l->button[i];
             int disabled = i == RH_FASTER ? m->speed >= m->speeds-1 : m->speed <= 0;
             rh_button(d,r[0],r[1],r[2],r[3],s,disabled);
-            rh_icon(d,r,i == RH_FASTER ? 4 : 5,disabled ? PL_MUTE : PL_TEXT);
+            rh_icon(d,r,i == RH_FASTER ? 4 : 5,disabled ? WD_MUTE : WD_TEXT);
             if (hover == i && !disabled) rh_hover(d,r,s);
         }
-        rh_text(d,x,ty+33*s,44*s,10,m->speed >= 0 && m->speed < 6 ? speed[m->speed] : "?",PL_TEXT,1);
+        rh_text(d,x,ty+33*s,44*s,10,m->speed >= 0 && m->speed < 6 ? speed[m->speed] : "?",WD_TEXT,1);
         y = ty+64*s;
-        rh_rect(d,x+7*s,y-5*s,right-7*s,y-4*s,PL_LINE);
+        rh_rect(d,x+7*s,y-5*s,right-7*s,y-4*s,WD_LINE);
     }
     const u32 team[2] = {GP_TEXT_9,GP_TEXT_6};
     const u32 total[2] = {m->dim[0] ? RH_GONE_INK : team[0], m->dim[1] ? RH_GONE_INK : team[1]};
@@ -317,9 +317,9 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         float fraction = m->target[i] > 0 ? (float)m->score[i]/m->target[i] : 0;
         if (fraction < 0) fraction = 0;
         if (fraction > 1) fraction = 1;
-        rh_rect(d,bx,bar,bx+10*s,bar+104*s,PL_HP_EMPTY);
+        rh_rect(d,bx,bar,bx+10*s,bar+104*s,WD_HP_EMPTY);
         rh_rect(d,bx+s,bar+(103-102*fraction)*s,bx+9*s,bar+103*s,total[i]);
-        rh_frame(d,bx,bar,bx+10*s,bar+104*s,s,PL_LINE);
+        rh_frame(d,bx,bar,bx+10*s,bar+104*s,s,WD_LINE);
     }
     rh_num(d,x+2*s,bar+117*s,40*s,9,m->gain[1],team[1],1);
     sb_clear(&b); sb_i(&b,m->score[1]);
@@ -328,9 +328,9 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
     if (m->target[0] > 0 && m->target[0] == m->target[1]) { sb_s(&b,"/"); sb_i(&b,m->target[0]); }
     else if (m->target[0] > 0 || m->target[1] > 0) sb_s(&b,"/ VAR");
     else sb_s(&b,"/ --");
-    rh_num(d,x+s,bar+147*s,42*s,9,b.b,PL_MUTE,1);
+    rh_num(d,x+s,bar+147*s,42*s,9,b.b,WD_MUTE,1);
     y = ty+(m->speeds ? 250 : 194)*s;
-    rh_rect(d,x+7*s,y-8*s,right-7*s,y-7*s,PL_LINE);
+    rh_rect(d,x+7*s,y-8*s,right-7*s,y-7*s,WD_LINE);
     static const char *const los[] = {"SLT","OPT","WPN","FA"};
     for (int i = 0; i < 4; i++) {
         int id = (m->los ? RH_LOS0 : RH_MARK0)+i;
@@ -339,12 +339,12 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         int on = m->los ? (m->controls & (1u<<i)) != 0 : m->marker == i;
         /* Idle markers are available actions; only LoS toggles use the grey off state. */
         rh_button(d,r[0],r[1],r[2],r[3],s,m->los && !on);
-        if (m->los) rh_text(d,r[0],r[1]+16*s,r[2]-r[0],10,los[i],on ? PL_TEXT : PL_OFF_T,1);
-        else rh_icon(d,r,i,PL_TEXT);
+        if (m->los) rh_text(d,r[0],r[1]+16*s,r[2]-r[0],10,los[i],on ? WD_TEXT : WD_OFF_T,1);
+        else rh_icon(d,r,i,WD_TEXT);
         if (hover == id || (!m->los && on)) rh_hover(d,r,s);
     }
     const float *r = l->button[m->los ? RH_MESH : RH_PLAYERS_TOGGLE];
-    rh_rect(d,x+7*s,r[1]-6*s,right-7*s,r[1]-5*s,PL_LINE);
+    rh_rect(d,x+7*s,r[1]-6*s,right-7*s,r[1]-5*s,WD_LINE);
     int mesh_on = (m->controls & LOS_CONTROL_MESH) != 0;
     rh_button(d,r[0],r[1],r[2],r[3],s,m->los && !mesh_on);
     sb_clear(&b);
@@ -353,14 +353,14 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         sb_s(&b,m->open ? "> " : "< ");
         if (m->open == 2) sb_s(&b,"LOG"); else sb_i(&b,m->count[0]+m->count[1]);
     }
-    rh_num(d,r[0],r[1]+16*s,r[2]-r[0],10,b.b,m->los && !mesh_on ? PL_OFF_T : PL_TEXT,1);
+    rh_num(d,r[0],r[1]+16*s,r[2]-r[0],10,b.b,m->los && !mesh_on ? WD_OFF_T : WD_TEXT,1);
     if (hover == (m->los ? RH_MESH : RH_PLAYERS_TOGGLE) || (!m->los && m->open)) rh_hover(d,r,s);
     if (m->open == 1) {
         float px = l->players[0], pr = l->players[2], py = top+6*s;
-        rh_rect(d,px,top,pr,l->players[3],PL_BG);
-        rh_frame(d,px,top,pr,l->players[3],s,PL_EDGE);
+        rh_rect(d,px,top,pr,l->players[3],WD_BG);
+        rh_frame(d,px,top,pr,l->players[3],s,WD_EDGE);
         for (int t = 0; t < 2; t++) {
-            rh_rect(d,px+6*s,py,pr-6*s,py+16*s,PL_HEAD);
+            rh_rect(d,px+6*s,py,pr-6*s,py+16*s,WD_HEAD);
             rh_text(d,px+10*s,py+12*s,116*s,9,t ? "TEAM B" : "TEAM A",team[t],0);
             rh_text(d,pr-70*s,py+12*s,36*s,9,"SCORE",team[t],2);
             rh_text(d,pr-30*s,py+12*s,20*s,9,"MS",team[t],2);
@@ -368,7 +368,7 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
             for (int i = 0; i < m->count[t] && i < RH_PLAYERS; i++,py+=17*s) {
                 if (py+17*s > l->players[3]-s) break;
                 const rh_player *p = &m->player[t][i];
-                u32 ink = p->gone ? RH_GONE_INK : PL_TEXT;
+                u32 ink = p->gone ? RH_GONE_INK : WD_TEXT;
                 rh_text(d,px+10*s,py+12*s,122*s,11,p->name,ink,0);
                 /* Bold: the team's topmost player still in the match, who controls its surrendered players' units.
                  * Gone rows have sunk, so that is the first row. The font has one weight: draw again, shifted. */
@@ -377,7 +377,7 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
                 rh_num(d,pr-70*s,py+12*s,36*s,10,b.b,ink,2);
                 sb_clear(&b); if (p->ping >= 0) sb_i(&b,p->ping); else sb_s(&b,"--");
                 rh_num(d,pr-30*s,py+12*s,20*s,9,b.b,
-                        p->gone ? RH_GONE_INK : p->ping >= RH_PING_HIGH ? RH_PING_HIGH_INK : PL_MUTE,2);
+                        p->gone ? RH_GONE_INK : p->ping >= RH_PING_HIGH ? RH_PING_HIGH_INK : WD_MUTE,2);
             }
             py += 4*s;
         }
@@ -386,27 +386,27 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
         float px = l->players[0], pr = l->players[2], py = top+30*s;
         /* Chat-like translucent dark window, compact timestamped lines, thin frame. */
         rh_rect(d,px,top,pr,l->players[3],GP_BLOCK_10);
-        rh_frame(d,px,top,pr,l->players[3],s,PL_EDGE);
-        rh_text(d,px+10*s,top+17*s,170*s,11,"BATTLEFIELD LOG",PL_TEXT,0);
+        rh_frame(d,px,top,pr,l->players[3],s,WD_EDGE);
+        rh_text(d,px+10*s,top+17*s,170*s,11,"BATTLEFIELD LOG",WD_TEXT,0);
         sb_clear(&b);
         sb_i(&b,(int)l->event_count); sb_s(&b," / 20");
-        rh_num(d,pr-70*s,top+17*s,60*s,9,b.b,PL_MUTE,2);
-        rh_rect(d,px+6*s,top+24*s,pr-6*s,top+25*s,PL_LINE);
-        if (!l->event_count) rh_text(d,px+10*s,py+12*s,320*s,10,"No events yet",PL_MUTE,0);
+        rh_num(d,pr-70*s,top+17*s,60*s,9,b.b,WD_MUTE,2);
+        rh_rect(d,px+6*s,top+24*s,pr-6*s,top+25*s,WD_LINE);
+        if (!l->event_count) rh_text(d,px+10*s,py+12*s,320*s,10,"No events yet",WD_MUTE,0);
         for (u32 i = 0; i < l->event_count; i++,py+=17*s) {
             const eq_event *e = &m->events->row[i];
-            if (hover == RH_EVENT0+(int)i) rh_rect(d,px+s,py,pr-s,py+17*s,PL_HEAD);
+            if (hover == RH_EVENT0+(int)i) rh_rect(d,px+s,py,pr-s,py+17*s,WD_HEAD);
             sb_clear(&b); sb_clock(&b,e->time_ms/1000);
-            rh_num(d,px+7*s,py+12*s,36*s,9,b.b,PL_MUTE,0);
-            rh_text(d,px+44*s,py+12*s,8*s,10,e->located ? ">" : "",PL_MUTE,0);
+            rh_num(d,px+7*s,py+12*s,36*s,9,b.b,WD_MUTE,0);
+            rh_text(d,px+44*s,py+12*s,8*s,10,e->located ? ">" : "",WD_MUTE,0);
             u32 color = e->kind == EQ_DESTROYED || e->kind == EQ_FOB_LOST || e->kind == EQ_SUPPLY_LOST ||
                         e->kind == EQ_BOAT_LOST || e->kind == EQ_TEAM_WINNING_LOST ||
-                        e->kind == EQ_ENEMY_WINNING || e->kind == EQ_MATCH_LOST ? PL_BAD : PL_TEXT;
+                        e->kind == EQ_ENEMY_WINNING || e->kind == EQ_MATCH_LOST ? WD_BAD : WD_TEXT;
             rh_text(d,px+56*s,py+12*s,(e->count > 1 ? 255 : 295)*s,10,e->text,color,0);
             if (e->count > 1) {
                 sb_clear(&b); sb_s(&b,"x"); sb_i(&b,e->count > 9999 ? 9999 : (int)e->count);
                 if (e->count > 9999) sb_s(&b,"+");
-                rh_num(d,pr-48*s,py+12*s,40*s,9,b.b,PL_MUTE,2);
+                rh_num(d,pr-48*s,py+12*s,40*s,9,b.b,WD_MUTE,2);
             }
         }
     }
@@ -414,12 +414,12 @@ static void rh_draw(pdraw *d, const rh_layout *l, const rh_model *m, int hover)
     if (rh_tip(hover) && !speed_off && !(hover == RH_PLAYERS_TOGGLE && m->open)) {
         const float *h = l->button[hover];
         float w = 140*s, tx = (m->open ? l->players[0] : x)-w-4*s;
-        rh_rect(d,tx,h[1],tx+w,h[1]+24*s,PL_BG);
-        rh_frame(d,tx,h[1],tx+w,h[1]+24*s,s,PL_EDGE);
+        rh_rect(d,tx,h[1],tx+w,h[1]+24*s,WD_BG);
+        rh_frame(d,tx,h[1],tx+w,h[1]+24*s,s,WD_EDGE);
         const char *tip = hover != RH_PLAYERS_TOGGLE ? rh_tip(hover) :
             m->events_enabled ? "PLAYERS / EVENT LOG" : rh_tip(hover);
         if (hover == RH_TIMER) tip = rh_clock_shows_spent(m) ? "TIME ELAPSED" : "TIME REMAINING";
-        rh_text(d,tx+4*s,h[1]+16*s,w-8*s,10,tip,PL_TEXT,1);
+        rh_text(d,tx+4*s,h[1]+16*s,w-8*s,10,tip,WD_TEXT,1);
     }
 }
 

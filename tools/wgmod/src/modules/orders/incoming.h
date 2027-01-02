@@ -52,11 +52,11 @@ static u32 in_member(u32 stack)
     if (stack == ~0u) return ~0u;
     const u8 *own = module_of(0,0xA8,stack);
     if (mapped_ptr(own,12) && *(const u32 *)(own+8) == stack) return stack;
-    if (!module_spans(module_collection(0,OD_KEY_COMPANY_UNIT),spans)) return ~0u;
+    if (!module_spans(module_collection(0,UO_KEY_COMPANY_UNIT),spans)) return ~0u;
     for (u32 s = 0; s < 2; s++)
         for (u32 k = 0; k < spans[s].n && k < 65536; k++) {
             const u8 *c = module_slot(&spans[s],k);
-            if (mapped_ptr(c,0x14) && *(const u32 *)c == OD_VT_COMPANY_UNIT && *(const u32 *)(c+0x10) == stack) return *(const u32 *)(c+8);
+            if (mapped_ptr(c,0x14) && *(const u32 *)c == UO_VT_COMPANY_UNIT && *(const u32 *)(c+0x10) == stack) return *(const u32 *)(c+8);
         }
     return ~0u;
 }
@@ -96,7 +96,7 @@ static void in_scan(const u8 *player, u32 tick)
 static int in_waiting(u32 id)
 {
     if (!g_in_n) return 0;
-    const u8 *company = sim_module(0,OD_KEY_COMPANY_UNIT,id,OD_VT_COMPANY_UNIT);
+    const u8 *company = sim_module(0,UO_KEY_COMPANY_UNIT,id,UO_VT_COMPANY_UNIT);
     u32 stack = mapped_ptr(company,0x14) ? *(const u32 *)(company+0x10) : 0xFFFFFFFFu;
     for (u32 i = 0; i < g_in_n; i++) 
         for (u32 k = 0; k < 3; k++) if (g_in[i].stack[k] != 0xFFFFFFFFu && (g_in[i].stack[k] == id || g_in[i].stack[k] == stack)) return 1;
@@ -136,7 +136,7 @@ static u8 *const *g_in_part_keys = (u8 *const *)0x2026170;
 /* What the finder needs to know of unit id, as 0xB81260 collects it. 0 when it does not drive or is not understood. */
 static int in_vehicle(u32 id, in_question *q)
 {
-    const u8 *unit = od_object(id), *h = sim_module(0,0xA8,id,OD_VT_LAND_HANDLER);
+    const u8 *unit = uo_object(id), *h = sim_module(0,0xA8,id,OD_VT_LAND_HANDLER);
     if (!mapped_ptr(unit,0x2C) || !mapped_ptr(h,0x10)) return 0;
     const u8 *movement = (const u8 *)*(const u32 *)(h+4), *d = (const u8 *)*(const u32 *)(unit+0x28);
     const u8 *keys = *g_in_part_keys;
@@ -154,7 +154,7 @@ static int in_vehicle(u32 id, in_question *q)
     const u8 *part = found ? g_in_part(d,&key) : 0;
     if (!mapped_ptr(part,0x20)) return 0;
     q->mask = *(const u32 *)(part+0x1C);
-    return los_finite(q->weight) && q->weight >= 0;
+    return is_finite(q->weight) && q->weight >= 0;
 }
 
 static void in_place_set(in_place *p, const float *at)
@@ -169,7 +169,7 @@ static void in_plan(in_route *r, u32 id, const float *from, const float *to)
     if (!in_vehicle(id,&q)) return;
     in_place_set(&q.from,from); in_place_set(&q.to,to);
     q.radius = *g_in_radius; q.roads = r->fast ? 2 : 1;
-    const u8 *world = (const u8 *)*g_los_terrain_manager;
+    const u8 *world = (const u8 *)*g_world_terrain_manager;
     const u8 *graphs = mapped_ptr(world,0x30) ? (const u8 *)*(const u32 *)(world+0x28) : 0;
     void *finder = graphs ? (void *)*(const u32 *)(world+0x2C) : 0;
     if (!mapped_ptr(graphs,0x2C) || !mapped_ptr(finder,4) || !mapped_ptr((const void *)*(const u32 *)(graphs+0x18+q.kind*4),0x20) ||
@@ -183,12 +183,12 @@ static void in_plan(in_route *r, u32 id, const float *from, const float *to)
         memcpy(g_od_way[k++],a.segment,8);
         for (u32 i = 0; i < a.count; i++, k++) {
             memcpy(g_od_way[k],a.segment+i*0x20+0xC,8);
-            if (!los_finite(g_od_way[k][0]) || !los_finite(g_od_way[k][1])) { k = 0; break; }
+            if (!is_finite(g_od_way[k][0]) || !is_finite(g_od_way[k][1])) { k = 0; break; }
         }
         k = od_thin(g_od_way,k,IN_POINTS);
         r->n = k > IN_POINTS ? 0 : k;
         memcpy(r->p,g_od_way,r->n*sizeof r->p[0]);
-        if (r->n < 2 || !los_finite(r->p[0][0]) || !los_finite(r->p[0][1])) r->n = 0;
+        if (r->n < 2 || !is_finite(r->p[0][0]) || !is_finite(r->p[0][1])) r->n = 0;
     }
     u32 count = a.count;
     g_in_close(&a);
@@ -198,7 +198,7 @@ static void in_plan(in_route *r, u32 id, const float *from, const float *to)
         sbuf b = SBUF(200);
         sb_s(&b,"dui: orders: route of a bought unit planned, id "); sb_x(&b,id); sb_s(&b,", kind "); sb_u(&b,q.kind);
         sb_s(&b,r->fast ? ", fast" : ", not fast"); sb_s(&b,", segments "); sb_u(&b,count); sb_s(&b,", points "); sb_u(&b,r->n);
-        if (g_los_frequency > 0) { sb_s(&b,", ms "); sb_f(&b,(float)((double)(t1-t0)*1000/(double)g_los_frequency),2); }
+        if (g_clock_frequency > 0) { sb_s(&b,", ms "); sb_f(&b,(float)((double)(t1-t0)*1000/(double)g_clock_frequency),2); }
         sb_log(&b);
     }
 }
@@ -208,7 +208,7 @@ static const in_route *in_route_of(u32 i, const u8 *p, const float *from, const 
 {
     in_route *r = 0, *spare = 0;
     const u8 *order = (const u8 *)*(const u32 *)(p+0x38);
-    u32 fast = mapped_ptr(order,0x98) && !order[0x94];   /* the order's options byte +1 (OD_GROUP_OPTIONS) */
+    u32 fast = mapped_ptr(order,0x98) && !order[0x94];   /* the order's options byte +1 (UO_GROUP_OPTIONS) */
     for (u32 k = 0; k < IN_MAX && !r; k++) {
         if (g_in_route[k].production == g_in[i].production) r = &g_in_route[k];
         else if (!spare && !g_in_route[k].production) spare = &g_in_route[k];
@@ -234,7 +234,7 @@ static void in_draw(od_frame *f, const u8 *player)
         static float path[IN_POINTS+2][2];
         u32 n = 2;
         memcpy(from,p+0xA4,12); memcpy(to,p+0x48,12);
-        if (!los_finite(from[0]) || !los_finite(from[1]) || !los_finite(to[0]) || !los_finite(to[1])) continue;
+        if (!is_finite(from[0]) || !is_finite(from[1]) || !is_finite(to[0]) || !is_finite(to[1])) continue;
         if (!(od_length(to[0]-from[0],to[1]-from[1]) > g_od_units*OD_ARROW_LENGTH_M)) continue;
         path[0][0] = from[0]; path[0][1] = from[1]; path[1][0] = to[0]; path[1][1] = to[1];
         const in_route *r = in_route_of(i,p,from,to);
@@ -243,7 +243,7 @@ static void in_draw(od_frame *f, const u8 *player)
             memcpy(path[1],r->p,r->n*sizeof r->p[0]);
             if (od_length(to[0]-path[n-1][0],to[1]-path[n-1][1]) > g_od_units) { path[n][0] = to[0]; path[n++][1] = to[1]; }
         }
-        od_emit_path(f,path,n,los_finite(to[2]) ? to[2] : 0,co_argb(OD_ALPHA_CURRENT,g_in_side == 1 ? CO_BOUGHT_RED : CO_BOUGHT_BLUE),&look,1,0);
+        od_emit_path(f,path,n,is_finite(to[2]) ? to[2] : 0,co_argb(OD_ALPHA_CURRENT,g_player_side == 1 ? CO_BOUGHT_RED : CO_BOUGHT_BLUE),&look,1,0);
         if (logged < 12 && g_in[i].stack[0] > last) {   /* each purchase once: stacks are numbered upwards */
             logged++; last = g_in[i].stack[0];
             sbuf b = SBUF(200);

@@ -39,7 +39,7 @@ static struct {
 static void los_soft_begin(void *batch, const float *camera, int pass)
 {
     world_soft_begin(batch,camera);
-    g_los_soft_out.pull = los_pull(pass,g_los_soft_out.eye); g_los_soft_out.white = los_layer_white((u32)pass);
+    g_gd_soft_out.pull = los_pull(pass,g_gd_soft_out.eye); g_gd_soft_out.white = los_layer_white((u32)pass);
 }
 
 static u32 los_soft_colour(float alpha) { return (u32)(alpha*255+.5f) << 24 | 0xFFFFFF; }
@@ -54,7 +54,7 @@ static u32 los_soft_point(const los_overlay_header *h, float x, float y, float z
 /* ---- following ---- */
 
 /* From one reading of the performance counter to a later one. */
-static float los_soft_ms(long long from, long long to) { return to > from ? (float)los_elapsed_us(from,to)/1000 : 0; }
+static float los_soft_ms(long long from, long long to) { return to > from ? (float)elapsed_us(from,to)/1000 : 0; }
 
 /* Where the picture so far has point (x,y) of a lattice h: its depth there, in h's cells, and its ground; 0: nowhere. */
 static int los_soft_before(const los_overlay_header *h, u32 x, u32 y, float *depth, float *ground)
@@ -165,7 +165,7 @@ static void los_soft_step(const los_overlay_frame *frame)
 {
     long long now;
     QueryPerformanceCounter(&now);
-    float ms = (float)los_elapsed_us(g_los_soft.last,now)/1000;
+    float ms = (float)elapsed_us(g_los_soft.last,now)/1000;
     g_los_soft.last = now;
     if (!g_los_soft.on) return;
     if (ms > 100) ms = 100;
@@ -238,7 +238,7 @@ static int los_soft_open(u32 n, los_soft_part *out)
     out->at[0] = h->grid[0]+((float)out->x-half)*h->step; out->at[1] = h->grid[1]+((float)out->y-half)*h->step;
     float box[2][3] = {{out->at[0],out->at[1],g->low},{out->at[0]+size,out->at[1]+size,g->high}};
     if (h->bordered) for (u32 i = 0; i < 2; i++) if (box[1][i] <= h->border[0][i] || box[0][i] >= h->border[1][i]) return 0;
-    if (g_los_soft_out.camera && !los_record_visible(g_los_soft_out.camera,box)) return 0;
+    if (g_gd_soft_out.camera && !gd_record_visible(g_gd_soft_out.camera,box)) return 0;
     float far = 0;
     for (u32 i = 0; i < 2; i++) {
         float low = box[0][i]-g_los_soft.centre[i], high = box[1][i]-g_los_soft.centre[i];
@@ -283,8 +283,8 @@ static const u8 g_los_soft_corner[4][2] = {{0,0},{1,0},{1,1},{0,1}}, g_los_soft_
 typedef struct { u32 flushes; short corner[LOS_SOFT_ROW*LOS_SOFT_ROW], crossing[3][LOS_SOFT_ROW*LOS_SOFT_ROW]; } los_soft_seen;
 static int los_soft_cell_room(los_soft_seen *seen, u32 points, u32 quads)
 {
-    if (!los_soft_room(points,quads)) return 0;
-    if (seen->flushes != g_los_soft_out.flushes) { memset(seen,0,sizeof *seen); seen->flushes = g_los_soft_out.flushes; }
+    if (!gd_soft_room(points,quads)) return 0;
+    if (seen->flushes != g_gd_soft_out.flushes) { memset(seen,0,sizeof *seen); seen->flushes = g_gd_soft_out.flushes; }
     return 1;
 }
 static short *los_soft_crossing_seen(los_soft_seen *seen, u32 cell, u32 i, u32 j)
@@ -380,8 +380,8 @@ static void los_soft_fill_rim(const los_soft_part *b, los_soft_seen *seen, u32 x
             number[i] = los_soft_point(b->cut,kept[i].at[0],kept[i].at[1],kept[i].at[2],los_soft_colour(kept[i].part*alpha));
             if (known) *known = (short)(1+number[i]);
         }
-        los_soft_quad(number[n > 3 ? 3 : 2],number[0],number[2],number[1]);
-        if (n > 4) los_soft_quad(number[4],number[0],number[4],number[3]);
+        gd_soft_quad(number[n > 3 ? 3 : 2],number[0],number[2],number[1]);
+        if (n > 4) gd_soft_quad(number[4],number[0],number[4],number[3]);
     }
 }
 
@@ -390,18 +390,18 @@ static int los_soft_fill(const los_soft_part *b, float alpha)
     const los_overlay_header *h = &g_los_soft.header;
     u32 s = b->stride, nx = los_soft_side(h,b->x)/s, ny = los_soft_side(h,b->y)/s;
     if (b->solid) {
-        if (!los_soft_room((nx+1)*(ny+1),nx*ny)) return 0;
-        u32 first = g_los_soft_out.points, colour = los_soft_colour(alpha);
+        if (!gd_soft_room((nx+1)*(ny+1),nx*ny)) return 0;
+        u32 first = g_gd_soft_out.points, colour = los_soft_colour(alpha);
         for (u32 y = 0; y <= ny; y++) for (u32 x = 0; x <= nx; x++)
             los_soft_point(b->cut,b->at[0]+(float)(x*s)*h->step,b->at[1]+(float)(y*s)*h->step,b->ground[y*s*b->width+x*s],colour);
         for (u32 y = 0; y < ny; y++) for (u32 x = 0; x < nx; x++) {
             u32 n = first+y*(nx+1)+x;
-            los_soft_quad(n+nx+1,n,n+nx+2,n+1);
+            gd_soft_quad(n+nx+1,n,n+nx+2,n+1);
         }
         return 1;
     }
     los_soft_seen seen;
-    seen.flushes = g_los_soft_out.flushes-1;
+    seen.flushes = g_gd_soft_out.flushes-1;
     for (u32 y = 0; y < ny; y++) for (u32 x = 0; x < nx; x++) {
         const float *row = &b->value[y*b->width+x];
         float v[4] = {row[0],row[1],row[b->width+1],row[b->width]};
@@ -419,7 +419,7 @@ static int los_soft_fill(const los_soft_part *b, float alpha)
             }
             number[i] = (u32)*n-1;
         }
-        if (hidden == 4) { los_soft_quad(number[3],number[0],number[2],number[1]); continue; }
+        if (hidden == 4) { gd_soft_quad(number[3],number[0],number[2],number[1]); continue; }
         for (u32 k = 0; k < 2; k++) {
             u32 shape[4], sides = 0;
             for (u32 i = 0; i < 3; i++) {
@@ -433,7 +433,7 @@ static int los_soft_fill(const los_soft_part *b, float alpha)
                 }
                 shape[sides++] = (u32)*n-1;
             }
-            if (sides) los_soft_quad(shape[sides-1],shape[0],shape[2],shape[1]);
+            if (sides) gd_soft_quad(shape[sides-1],shape[0],shape[2],shape[1]);
         }
     }
     return 1;
@@ -446,13 +446,13 @@ static int los_line_replay(const los_layer *layer, void *batch, float part, int 
 {
     /* In halves of a piece's own width. */
     int stroke = layer->pass == LOS_DRAW_STROKE;
-    float camera[16], least = stroke ? LOS_STROKE_SOFT/LOS_STROKE : 0, most = stroke ? LOS_LINE_PIXEL_MAX/LOS_STROKE : LOS_LINE_PIXEL_MAX;
-    int cull = los_record_camera(camera);
+    float camera[16], least = stroke ? LOS_STROKE_SOFT/LOS_STROKE : 0, most = stroke ? GD_LINE_PIXEL_MAX/LOS_STROKE : GD_LINE_PIXEL_MAX;
+    int cull = gd_record_camera(camera);
     los_soft_begin(batch,cull ? camera : 0,(int)layer->pass);
-    los_line_view(cull ? camera : 0);
+    gd_line_view(cull ? camera : 0);
     for (u32 n = 0; n < layer->chunks; n++) {
         los_record_chunk *c = &layer->chunk[n];
-        if (cull && !los_record_visible(camera,c->box)) continue;
+        if (cull && !gd_record_visible(camera,c->box)) continue;
         float alpha = (float)((part < 1 ? los_fade_colour(c->colour,part,leaving) : c->colour) >> 24)/255;
         if (!(alpha > 0)) continue;
         for (u32 i = 0; i < c->quads; i++) {
@@ -469,23 +469,23 @@ static int los_line_replay(const los_layer *layer, void *batch, float part, int 
                 half[e] = ((one[0]-two[0])*nx+(one[1]-two[1])*ny)*.5f;
                 tilt[e] = half[e] > 0 || half[e] < 0 ? (one[2]-two[2])*.5f/half[e] : 0;
                 if (half[e] < 0) half[e] = -half[e];
-                pixel[e] = los_line_pixel_across(end[e],nx,ny,half[e]*most);
+                pixel[e] = gd_line_pixel_across(end[e],nx,ny,half[e]*most);
                 if (cull && pixel[e] < half[e]*least) pixel[e] = half[e]*least;
             }
-            u32 points = los_line_points(pixel,half[0],half[1]), row[2];
-            if (!los_soft_room(points*2,points-1)) return 0;
+            u32 points = gd_line_points(pixel,half[0],half[1]), row[2];
+            if (!gd_soft_room(points*2,points-1)) return 0;
             for (u32 e = 0; e < 2; e++) {
-                los_line_edge edge = los_line_edge_of(half[e],pixel[e]);
-                row[e] = g_los_soft_out.points;
+                gd_line_edge edge = gd_line_edge_of(half[e],pixel[e]);
+                row[e] = g_gd_soft_out.points;
                 for (u32 k = 0; k < points; k++) {
-                    float off = los_line_off(&edge,points,k);
-                    los_soft_point(0,end[e][0]+nx*off,end[e][1]+ny*off,end[e][2]+tilt[e]*off,(los_soft_colour(los_line_clear(points,k) ? 0 : edge.part*alpha) & 0xFF000000u) | (c->colour & 0xFFFFFF));
+                    float off = gd_line_off(&edge,points,k);
+                    los_soft_point(0,end[e][0]+nx*off,end[e][1]+ny*off,end[e][2]+tilt[e]*off,(los_soft_colour(gd_line_clear(points,k) ? 0 : edge.part*alpha) & 0xFF000000u) | (c->colour & 0xFFFFFF));
                 }
             }
-            los_line_quads(row[0],row[1],points,0);
+            gd_line_quads(row[0],row[1],points,0);
         }
     }
-    return los_soft_flush();
+    return gd_soft_flush();
 }
 
 /* The grid lines through a block, each as a ribbon over its hidden ground. */
@@ -510,7 +510,7 @@ static int los_soft_grid(const los_soft_part *b, float spacing, float alpha)
                 reach = wg_sqrt(squared);
                 for (u32 e = 0; e < 2; e++) disk[e] = (g_los_soft.centre[1-axis]+(e ? reach : -reach)-b->at[1-axis])/((float)s*h->step);
             }
-            u32 k = (u32)cell, last = LOS_SOFT_POINTS;
+            u32 k = (u32)cell, last = GD_SOFT_POINTS;
             float t = cell-(float)k, half = h->units_per_metre, v[LOS_SOFT_ROW], part[LOS_SOFT_ROW];
             for (u32 j = 0; j <= n; j++) {
                 u32 at = j*s*along+k*across, x = axis ? j*s : k, y = axis ? k : j*s;
@@ -526,37 +526,37 @@ static int los_soft_grid(const los_soft_part *b, float spacing, float alpha)
                 float p[3];
                 p[axis] = c; p[1-axis] = b->at[1-axis]+(float)(e*n*s)*h->step; p[2] = b->ground[e*n*s*along+k*across];
                 if (!(p[2] < LOS_SOFT_NO_HEIGHT)) p[2] = b->low;
-                pixel[e] = los_line_pixel(p,axis,half*LOS_LINE_PIXEL_MAX);
+                pixel[e] = gd_line_pixel(p,axis,half*GD_LINE_PIXEL_MAX);
             }
-            u32 points = los_line_points(pixel,half,half);
-            if (!los_soft_room(n*2*points,n*(points-1))) return 0;
+            u32 points = gd_line_points(pixel,half,half);
+            if (!gd_soft_room(n*2*points,n*(points-1))) return 0;
             for (u32 j = 0; j < n; j++) {
-                if ((!(v[j] > 0) && !(v[j+1] > 0)) || !(part[j]+part[j+1] > 0)) { last = LOS_SOFT_POINTS; continue; }
+                if ((!(v[j] > 0) && !(v[j+1] > 0)) || !(part[j]+part[j+1] > 0)) { last = GD_SOFT_POINTS; continue; }
                 u32 end[2];
                 float cut = v[j]/(v[j]-v[j+1]), stretch[2];
                 for (u32 e = 0; e < 2; e++) stretch[e] = v[j+e] > 0 ? (float)e : cut;
                 if (disk[0]-(float)j > stretch[0]) stretch[0] = disk[0]-(float)j;
                 if (disk[1]-(float)j < stretch[1]) stretch[1] = disk[1]-(float)j;
-                if (!(stretch[0] < stretch[1]) || !los_soft_whole(b,j*s*along+k*across)) { last = LOS_SOFT_POINTS; continue; }
+                if (!(stretch[0] < stretch[1]) || !los_soft_whole(b,j*s*along+k*across)) { last = GD_SOFT_POINTS; continue; }
                 for (u32 e = 0; e < 2; e++) {
                     int whole = v[j+e] > 0;
                     float q = stretch[e];
-                    if (!e && !(q > 0) && last != LOS_SOFT_POINTS) { end[0] = last; continue; }
+                    if (!e && !(q > 0) && last != GD_SOFT_POINTS) { end[0] = last; continue; }
                     u32 at = j*s*along+k*across, next = at+s*along;
                     float low = b->ground[at], rise = b->ground[at+across]-low;
                     float far = b->ground[next], climb = b->ground[next+across]-far;
-                    los_line_edge edge = los_line_edge_of(half,pixel[0]+(pixel[1]-pixel[0])*((float)j+q)/(float)n);
+                    gd_line_edge edge = gd_line_edge_of(half,pixel[0]+(pixel[1]-pixel[0])*((float)j+q)/(float)n);
                     u32 colour = los_soft_colour(part[whole ? j+e : j+1-e]*edge.part*alpha);
-                    end[e] = g_los_soft_out.points;
+                    end[e] = g_gd_soft_out.points;
                     for (u32 i = 0; i < points; i++) {
-                        float p[2], off = los_line_off(&edge,points,i), a = t+off/h->step;
+                        float p[2], off = gd_line_off(&edge,points,i), a = t+off/h->step;
                         a = a < -.5f ? -.5f : a > 1.5f ? 1.5f : a;
                         p[axis] = c+off; p[1-axis] = b->at[1-axis]+((float)j+q)*(float)s*h->step;
-                        los_soft_point(b->cut,p[0],p[1],(low+rise*a)+((far+climb*a)-(low+rise*a))*q+6,los_line_clear(points,i) ? 0xFFFFFF : colour);
+                        los_soft_point(b->cut,p[0],p[1],(low+rise*a)+((far+climb*a)-(low+rise*a))*q+6,gd_line_clear(points,i) ? 0xFFFFFF : colour);
                     }
                 }
-                los_line_quads(end[0],end[1],points,axis);
-                last = stretch[1] >= 1 ? end[1] : LOS_SOFT_POINTS;
+                gd_line_quads(end[0],end[1],points,axis);
+                last = stretch[1] >= 1 ? end[1] : GD_SOFT_POINTS;
             }
         }
     }
@@ -570,13 +570,13 @@ static u32 los_soft_line_end(const los_soft_part *b, const los_overlay_header *h
                              const float *slope, u32 points, float alpha)
 {
     float metre = h->units_per_metre, half = LOS_STROKE*metre, part = c->open < c->hidden ? c->open : c->hidden;
-    float pixel = los_line_pixel_across(c->at,nx,ny,LOS_LINE_PIXEL_MAX*metre), least = points == 3 ? 2*half : LOS_STROKE_SOFT*metre;
-    los_line_edge edge = los_line_edge_of(half,pixel > least ? pixel : least);
-    u32 first = g_los_soft_out.points, colour = los_soft_colour(part*edge.part*alpha);
+    float pixel = gd_line_pixel_across(c->at,nx,ny,GD_LINE_PIXEL_MAX*metre), least = points == 3 ? 2*half : LOS_STROKE_SOFT*metre;
+    gd_line_edge edge = gd_line_edge_of(half,pixel > least ? pixel : least);
+    u32 first = g_gd_soft_out.points, colour = los_soft_colour(part*edge.part*alpha);
     float rise = nx*slope[0]+ny*slope[1];
     for (u32 i = 0; i < points; i++) {
-        float off = los_line_off(&edge,points,i), climb = off > h->step*.5f ? h->step*.5f : off < -h->step*.5f ? -h->step*.5f : off;
-        los_soft_point(b->cut,c->at[0]+nx*off,c->at[1]+ny*off,c->at[2]+rise*climb+13,los_line_clear(points,i) ? 0xFFFFFF : colour);
+        float off = gd_line_off(&edge,points,i), climb = off > h->step*.5f ? h->step*.5f : off < -h->step*.5f ? -h->step*.5f : off;
+        los_soft_point(b->cut,c->at[0]+nx*off,c->at[1]+ny*off,c->at[2]+rise*climb+13,gd_line_clear(points,i) ? 0xFFFFFF : colour);
     }
     return first;
 }
@@ -584,14 +584,14 @@ static u32 los_soft_line_end(const los_soft_part *b, const los_overlay_header *h
 static u32 los_soft_line_points(const los_soft_part *b, const los_overlay_header *h)
 {
     float half = h->step*LOS_SOFT_BLOCK*.5f, at[3] = {b->at[0]+half,b->at[1]+half,b->low}, wide = 2*LOS_STROKE*h->units_per_metre;
-    return los_line_pixel(at,0,2*wide) >= wide && los_line_pixel(at,1,2*wide) >= wide ? 3 : 4;
+    return gd_line_pixel(at,0,2*wide) >= wide && gd_line_pixel(at,1,2*wide) >= wide ? 3 : 4;
 }
 static int los_soft_line(const los_soft_part *b, float alpha)
 {
     const los_overlay_header *h = &g_los_soft.header;
     u32 nx = los_soft_side(h,b->x), ny = los_soft_side(h,b->y), points = los_soft_line_points(b,h), strips = points-1;
     los_soft_seen seen;
-    seen.flushes = g_los_soft_out.flushes-1;
+    seen.flushes = g_gd_soft_out.flushes-1;
     for (u32 y = 0; y < ny; y++) for (u32 x = 0; x < nx; x++) {
         const float *row = &b->value[y*b->width+x];
         float v[4] = {row[0],row[1],row[b->width+1],row[b->width]};
@@ -646,7 +646,7 @@ static int los_soft_line(const los_soft_part *b, float alpha)
                 }
                 end[e] = (u32)*number[e]-1;
             }
-            for (u32 i = 0; i < strips; i++) los_soft_quad(end[0]+i+1,end[0]+i,end[1]+i+1,end[1]+i);
+            for (u32 i = 0; i < strips; i++) gd_soft_quad(end[0]+i+1,end[0]+i,end[1]+i+1,end[1]+i);
         }
     }
     return 1;
@@ -688,8 +688,8 @@ static int los_soft_draw(void *batch, int pass, float strength)
     float alpha = (float)(colour >> 24)/255*strength;
     u32 blocks = los_soft_blocks(h->cells);
     if (pass == LOS_DRAW_GRID && !(spacing > 0)) return 1;
-    los_soft_begin(batch,los_record_camera(camera) ? camera : 0,pass);
-    los_line_view(g_los_soft_out.camera);
+    los_soft_begin(batch,gd_record_camera(camera) ? camera : 0,pass);
+    gd_line_view(g_gd_soft_out.camera);
     for (u32 n = 0; n < blocks*blocks; n++) {
         los_soft_part part;
         if (pass == LOS_DRAW_STROKE && g_los_soft.kind[n] != LOS_SOFT_BOTH) continue;
@@ -697,6 +697,6 @@ static int los_soft_draw(void *batch, int pass, float strength)
         if (!(pass == LOS_DRAW_FILL ? los_soft_fill(&part,alpha) :
               pass == LOS_DRAW_GRID ? los_soft_grid(&part,spacing,alpha) : los_soft_line(&part,alpha))) return 0;
     }
-    return los_soft_flush();
+    return gd_soft_flush();
 }
 #endif

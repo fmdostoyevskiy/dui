@@ -4,10 +4,10 @@ HUD root: 01A024E4 slot -> hk_hud_input
 camera: 01A02B00 slot -> hk_camera_minimap
 battlefield: 00BDE0D0 hook 5 -> hk_cursor_feedback
 battlefield: 00BDFEF0 hook 5 -> hk_cursor_input
-battlefield: 01305750 hook 5 -> hk_los_proxy_destroy
-battlefield: 0130AA30 hook 6 -> hk_los_proxy_update
-unit labels: 00BFDF20 hook 7 -> lr_wpn_unit
-unit labels: 00C017C0 hook 6 -> lr_wpn_label
+battlefield: 01305750 hook 5 -> hk_world_proxy_destroy
+battlefield: 0130AA30 hook 6 -> hk_world_proxy_update
+unit labels: 00BFDF20 hook 7 -> ul_wpn_unit
+unit labels: 00C017C0 hook 6 -> ul_wpn_label
 unit panel: 011D60A0 hook 5 -> hk_panel_destroy
 damage tick: 00CA0620 hook 6 -> hk_damage_tick
 income: 011DFE59 call -> income_format
@@ -239,8 +239,8 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 == battlefield broken
 - battlefield: 00BDE0D0 hook 5 -> hk_cursor_feedback
 - battlefield: 00BDFEF0 hook 5 -> hk_cursor_input
-- battlefield: 01305750 hook 5 -> hk_los_proxy_destroy
-- battlefield: 0130AA30 hook 6 -> hk_los_proxy_update
+- battlefield: 01305750 hook 5 -> hk_world_proxy_destroy
+- battlefield: 0130AA30 hook 6 -> hk_world_proxy_update
 - los: 011E8A60 hook 5 -> hk_los_battle_ctor
 - los: 011EA500 hook 9 -> hk_los_battle_dtor
 - los: 012C9600 hook 5 -> hk_los_armory_ctor

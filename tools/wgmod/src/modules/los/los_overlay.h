@@ -39,16 +39,16 @@ typedef struct {
     /* View axes (view.h) the captions were laid out in. */
     float label_axes[4];
     /* Cursor observer only: terrain under the marker's rim around origin. */
-    los_overlay_point marker[LOS_MARKER_SEGMENTS];
+    world_overlay_point marker[LOS_MARKER_SEGMENTS];
 } los_overlay_header;
 #define LOS_SOFT_BLOCK 8                 /* cells */
 #define LOS_SOFT_BLOCKS (LOS_OVERLAY_MAX_CELLS/LOS_SOFT_BLOCK)
 typedef struct { float low, high; u32 stride; } los_soft_ground;
 typedef struct {
     los_overlay_header header;
-    los_overlay_point points[LOS_OVERLAY_MAX_POINTS];
-    los_overlay_point ring[LOS_OVERLAY_MAX_RINGS * LOS_OVERLAY_RING * 2];
-    los_overlay_point labels[LOS_OVERLAY_MAX_RINGS * 4];
+    world_overlay_point points[LOS_OVERLAY_MAX_POINTS];
+    world_overlay_point ring[LOS_OVERLAY_MAX_RINGS * WORLD_OVERLAY_RING * 2];
+    world_overlay_point labels[LOS_OVERLAY_MAX_RINGS * 4];
     los_contour_edge edges[LOS_CONTOUR_MAX_EDGES];
     u32 edge_hash[LOS_CONTOUR_HASH_SIZE]; /* record index + 1; zero is empty */
     short depth[LOS_OVERLAY_MAX_POINTS];  /* how far behind the boundary (los_soft.h), in LOS_SOFT_UNIT of a cell */
@@ -73,7 +73,7 @@ static u32 los_overlay_point_count(const los_overlay_frame *frame)
 static u32 los_overlay_mesh_points(const los_overlay_frame *frame)
 { return frame->header.mesh ? los_overlay_point_count(frame) : 0; }
 static u32 los_overlay_ring_segments(const los_overlay_frame *frame)
-{ return frame->header.adaptive ? 60 : LOS_OVERLAY_RING; }
+{ return frame->header.adaptive ? 60 : WORLD_OVERLAY_RING; }
 static u32 los_overlay_ring_points(const los_overlay_frame *frame)
 { return frame->header.detection.count * los_overlay_ring_segments(frame) * 2; }
 static u32 los_overlay_decoration_points(const los_overlay_frame *frame)
@@ -210,9 +210,9 @@ static void los_overlay_sample_marker(los_overlay_frame *frame)
 {
     float r = frame->header.units_per_metre*LOS_MARKER_RADIUS;
     for (u32 i = 0; i < LOS_MARKER_SEGMENTS; i++) {
-        los_overlay_point *p = &frame->header.marker[i];
+        world_overlay_point *p = &frame->header.marker[i];
         float x, y;
-        los_overlay_ring_direction(i*(LOS_OVERLAY_RING/LOS_MARKER_SEGMENTS),&x,&y);
+        world_overlay_ring_direction(i*(WORLD_OVERLAY_RING/LOS_MARKER_SEGMENTS),&x,&y);
         p->position[0] = frame->header.origin[0]+x*r;
         p->position[1] = frame->header.origin[1]+y*r;
         /* Missing terrain at the rim keeps the centre's height: the dot stays whole. */
@@ -232,7 +232,7 @@ static void los_overlay_lay_out(los_overlay_frame *frame, const los_unit *unit, 
     frame->header.mesh = mesh; /* 0: rings only */
     frame->header.shooter_id = unit->id;
     frame->header.cells = cells;
-    frame->header.units_per_metre = los_units_per_metre();
+    frame->header.units_per_metre = world_units_per_metre();
     frame->header.radius = sight_range;
     frame->header.started_tick = tick;
     if (detection) frame->header.detection = *detection;
@@ -248,10 +248,10 @@ static void los_overlay_lay_out(los_overlay_frame *frame, const los_unit *unit, 
         float cell = origin[i] / step;
         frame->header.grid[i] = (float)(int)(cell + (cell >= 0 ? .5f : -.5f)) * step;
     }
-    los_edges_refresh();
-    frame->header.bordered = (u32)g_los_edges.known;
-    memcpy(frame->header.border[0],g_los_edges.min,sizeof g_los_edges.min);
-    memcpy(frame->header.border[1],g_los_edges.max,sizeof g_los_edges.max);
+    world_edges_refresh();
+    frame->header.bordered = (u32)g_world_edges.known;
+    memcpy(frame->header.border[0],g_world_edges.min,sizeof g_world_edges.min);
+    memcpy(frame->header.border[1],g_world_edges.max,sizeof g_world_edges.max);
     if (unit->id == LOS_CURSOR_ID) los_overlay_sample_marker(frame);
 }
 
@@ -277,11 +277,11 @@ static void los_overlay_begin(const los_unit *unit, const float *origin, float s
 static void los_overlay_refine_dense(los_overlay_frame *frame)
 {
     u32 segments = los_overlay_ring_segments(frame), count = frame->header.detection.count;
-    for (u32 ring = count; ring-- > 0;) for (u32 angle = LOS_OVERLAY_RING; angle-- > 0;)
+    for (u32 ring = count; ring-- > 0;) for (u32 angle = WORLD_OVERLAY_RING; angle-- > 0;)
     for (u32 side = 0; side < 2; side++) {
-        los_overlay_point *out = &frame->ring[(ring*LOS_OVERLAY_RING+angle)*2+side];
-        if (angle % (LOS_OVERLAY_RING/segments) == 0)
-            *out = frame->ring[(ring*segments+angle/(LOS_OVERLAY_RING/segments))*2+side];
+        world_overlay_point *out = &frame->ring[(ring*WORLD_OVERLAY_RING+angle)*2+side];
+        if (angle % (WORLD_OVERLAY_RING/segments) == 0)
+            *out = frame->ring[(ring*segments+angle/(WORLD_OVERLAY_RING/segments))*2+side];
         else out->state = 0;
     }
     frame->header.adaptive = 0;
@@ -290,18 +290,18 @@ static void los_overlay_refine_dense(los_overlay_frame *frame)
 }
 
 /* One corner of a ground caption inside a ring of radius range, offset from the
- * ring's centre. angle is a los_overlay_ring_direction index, counted on screen
+ * ring's centre. angle is a world_overlay_ring_direction index, counted on screen
  * (from screen right toward screen bottom) in the view axes (view.h), so the
  * captions keep their places and read upright at every minimap rotation. The
  * whole label stays inside its ring; a small ring shrinks its label. */
 static void los_label_offset(float units_per_metre, float range, u32 angle, const char *text,
                              const float *axes, u32 corner, float *out)
 {
-    float width = los_overlay_label_width(text);
-    float height = LOS_OVERLAY_LABEL_HEIGHT, pixel = units_per_metre*4;
+    float width = gd_overlay_label_width(text);
+    float height = GD_OVERLAY_LABEL_HEIGHT, pixel = units_per_metre*4;
     if (pixel > range/128) pixel = range/128;
     float x, y;
-    los_overlay_ring_direction(angle,&x,&y);
+    world_overlay_ring_direction(angle,&x,&y);
     float inset = (width+height)*pixel/2, along = (corner >= 2 ? .5f : -.5f)*width*pixel;
     float down = (corner & 1 ? .5f : -.5f)*height*pixel;
     float sx = x*(range-inset)+along, sy = y*(range-inset)+down;
@@ -321,11 +321,11 @@ static void los_overlay_label_corner(const los_overlay_header *h, u32 ring, u32 
 /* The minimap turned: lay a frame's sampled captions (labels, for header h) out
  * again in axes. Four ground probes per ring and no visibility query; corners
  * not sampled yet stay unknown, and the sweep lays them out in the new axes. */
-static void los_overlay_relabel(los_overlay_header *h, los_overlay_point *labels, const float *axes)
+static void los_overlay_relabel(los_overlay_header *h, world_overlay_point *labels, const float *axes)
 {
     memcpy(h->label_axes,axes,sizeof h->label_axes);
     for (u32 i = 0; i < h->detection.count*4; i++) {
-        los_overlay_point *point = &labels[i];
+        world_overlay_point *point = &labels[i];
         if (!point->state) continue;
         los_overlay_label_corner(h,i/4,i%4,point->position);
         point->state = los_ground_height(point->position[0],point->position[1],&point->position[2]) ? 1 : 3;
@@ -339,14 +339,14 @@ static void los_contour_track(los_overlay_frame *frame, u32 index);
  * Only heights: visibility depends on the eye, smoke and burning forest, and is always queried. Toroidal, one entry
  * per point of the largest lattice; forgotten when the spacing, the distance scale or the battle changes. */
 #define LOS_HEIGHT_SIDE 512
-#define LOS_HEIGHT_NONE 2e9f   /* no terrain there: past los_finite */
+#define LOS_HEIGHT_NONE 2e9f   /* no terrain there: past is_finite */
 typedef struct { u32 key; float z; } los_height_entry;   /* key 0: empty */
 static los_height_entry g_los_heights[LOS_HEIGHT_SIDE*LOS_HEIGHT_SIDE];
 static struct { float step, units; const void *world, *battle; } g_los_heights_of;
 
 static void los_heights_begin(float step, float units)
 {
-    const void *world = *g_los_terrain_manager, *battle = g_los_battle;
+    const void *world = *g_world_terrain_manager, *battle = g_los_battle;
     if (g_los_heights_of.step == step && g_los_heights_of.units == units && g_los_heights_of.world == world &&
         g_los_heights_of.battle == battle) return;
     memset(g_los_heights,0,sizeof g_los_heights);
@@ -368,21 +368,21 @@ static int los_overlay_lattice_height(const los_overlay_header *h, u32 x, u32 y,
         e->key = key;
         if (!los_ground_height(p[0],p[1],&e->z)) e->z = LOS_HEIGHT_NONE;
     }
-    if (!los_finite(e->z)) return 0;
+    if (!is_finite(e->z)) return 0;
     p[2] = e->z;
     return 1;
 }
 
 /* Shared by lattice and transition probes. No interpolation is used for the
  * height or visibility of a refined boundary point. */
-static void los_overlay_classify_at(los_overlay_point *point, const los_ground_context *ground)
+static void los_overlay_classify_at(world_overlay_point *point, const los_ground_context *ground)
 {
     long long start = los_profile_begin();
     point->state = los_ground_classify(ground,point->position,g_los_ground_offset);
     los_profile_end(start,&g_los_profile_query.visibility_us,&g_los_profile_query.visibility_calls);
 }
 
-static void los_overlay_classify(los_overlay_point *point, const los_ground_context *ground)
+static void los_overlay_classify(world_overlay_point *point, const los_ground_context *ground)
 {
     point->state = 3;
     if (los_ground_height(point->position[0],point->position[1],&point->position[2])) los_overlay_classify_at(point,ground);
@@ -394,7 +394,7 @@ static void los_overlay_classify(los_overlay_point *point, const los_ground_cont
  * is the ground on the circle in the same direction: beyond the sight radius
  * the engine reports everything hidden, which would pull a false boundary in.
  * grounded: position[2] already is the terrain height there. */
-static void los_overlay_classify_disk(const los_overlay_header *h, los_overlay_point *point,
+static void los_overlay_classify_disk(const los_overlay_header *h, world_overlay_point *point,
                                       const los_ground_context *ground, int grounded)
 {
     if (!grounded && !los_ground_height(point->position[0],point->position[1],&point->position[2])) {
@@ -404,7 +404,7 @@ static void los_overlay_classify_disk(const los_overlay_header *h, los_overlay_p
     float squared = x*x+y*y;
     if (!(squared > h->radius*h->radius)) { los_overlay_classify_at(point,ground); return; }
     float length = wg_sqrt(squared);
-    los_overlay_point rim = *point;
+    world_overlay_point rim = *point;
     rim.position[0] = h->origin[0]+x*(h->radius*.99999988f/length);
     rim.position[1] = h->origin[1]+y*(h->radius*.99999988f/length);
     los_overlay_classify(&rim,ground);
@@ -420,7 +420,7 @@ static u32 los_overlay_point_level(const los_overlay_frame *frame, u32 x, u32 y)
 }
 
 /* Where ring or caption point index lies, its height apart. 1: taken whole from an earlier ring of the same size. */
-static int los_overlay_place(los_overlay_frame *frame, u32 index, los_overlay_point **out)
+static int los_overlay_place(los_overlay_frame *frame, u32 index, world_overlay_point **out)
 {
     u32 ring_points = los_overlay_ring_points(frame);
     if (index >= ring_points) {
@@ -429,12 +429,12 @@ static int los_overlay_place(los_overlay_frame *frame, u32 index, los_overlay_po
         los_overlay_label_corner(&frame->header,label_index/4,label_index%4,(*out)->position);
         return 0;
     }
-    los_overlay_point *point = *out = &frame->ring[index];
+    world_overlay_point *point = *out = &frame->ring[index];
     float radius = frame->header.radius;
     u32 segments = los_overlay_ring_segments(frame);
     u32 ring = index / (segments*2);
     float x, y;
-    los_overlay_ring_direction((index / 2 % segments)*(LOS_OVERLAY_RING/segments), &x, &y);
+    world_overlay_ring_direction((index / 2 % segments)*(WORLD_OVERLAY_RING/segments), &x, &y);
     float half_width = frame->header.units_per_metre * 2;
     float r = frame->header.detection.ranges[ring] + (index & 1 ? half_width : -half_width);
     if (r < 0) r = 0;
@@ -446,7 +446,7 @@ static int los_overlay_place(los_overlay_frame *frame, u32 index, los_overlay_po
         float prior = frame->header.detection.ranges[previous] + (index & 1 ? half_width : -half_width);
         if (prior < 0) prior = 0;
         if (prior > radius) prior = radius;
-        const los_overlay_point *cached = &frame->ring[previous*segments*2+index%(segments*2)];
+        const world_overlay_point *cached = &frame->ring[previous*segments*2+index%(segments*2)];
         if (prior == r && cached->state) { *point = *cached; return 1; }
     }
     point->position[0] = frame->header.origin[0] + x*r;
@@ -457,7 +457,7 @@ static int los_overlay_place(los_overlay_frame *frame, u32 index, los_overlay_po
 static void los_overlay_sample(los_overlay_frame *frame, u32 index, const los_ground_context *ground)
 {
     u32 count = los_overlay_point_count(frame), cells = frame->header.cells;
-    los_overlay_point *point;
+    world_overlay_point *point;
     float radius = frame->header.radius;
     if (index < count) {
         point = &frame->points[index];

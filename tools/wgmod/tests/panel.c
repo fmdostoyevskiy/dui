@@ -217,7 +217,7 @@ static void samples(void)
         if (k == 0 || k == 1 || k == 8) {
             m.n = 1;
             strcpy(m.name, k == 1 ? "#command AH-1J Cobra" : "AH-1J Cobra");
-            m.command = pm_strip_tags(m.name);
+            m.command = strip_tags(m.name);
             m.u[0] = unit(5.35f, 6, 150, 2, 0.62f, 836);
             m.u[0].w[0] = wpn(1, 512, 750, 32, 160, -1);
             m.u[0].w[1] = wpn(1, 3, 38, 0, 4, 0.55f);
@@ -238,11 +238,11 @@ static void samples(void)
             fire(&m.u[0], 1, 17, 1); fire(&m.u[3], 1, 19, 1);
             m.u[1].w[1].rounds = 0; m.u[1].w[1].salvo_left = 0;      /* one unit out of this ammo */
             strcpy(m.u[0].passenger, "Fallschirmjager"); strcpy(m.u[2].passenger, "#command Fernspah KDO");
-            pm_strip_tags(m.u[2].passenger);
+            strip_tags(m.u[2].passenger);
         } else if (k == 4) {
             m.n = 1;
             strcpy(m.name, "#command FREMANTLE");
-            m.command = pm_strip_tags(m.name);
+            m.command = strip_tags(m.name);
             strcpy(m.wname[0], "Bofor L/60"); strcpy(m.wname[1], "Dual M2 Browning"); strcpy(m.wname[2], "L16A2");
             m.u[0] = unit(214.5f, 300, 0, 0, 0, 1000);
             m.u[0].supp = 1134; m.u[0].supp_max = 4000; m.u[0].morale = 1;
@@ -272,7 +272,7 @@ static void samples(void)
         } else if (k == 5) {
             m.n = 1;
             strcpy(m.name, "#command M151A1 CP");
-            m.command = pm_strip_tags(m.name);
+            m.command = strip_tags(m.name);
             m.wname[0][0] = m.wname[1][0] = m.wname[2][0] = 0;
             m.u[0] = unit(4, 4, 0, 2, 0.3f, 971);
             strcpy(m.u[0].passenger, "Rifles (M16A1)");
@@ -698,7 +698,7 @@ int main(void)
     for (u32 i = 0; i < sizeof tags / sizeof tags[0]; i++) {
         char b[64];
         strcpy(b, tags[i].in);
-        int cmd = pm_strip_tags(b);
+        int cmd = strip_tags(b);
         if (strcmp(b, tags[i].out) || cmd != tags[i].cmd) {
             printf("FAIL: tags '%s' -> '%s' cmd %d\n", tags[i].in, b, cmd); fails++;
         }
@@ -715,16 +715,16 @@ int main(void)
         pf_size f = *src;
         f.g = g;
         const pf_size *n = pf_num(&f);
-        if (pl_text_w(n, "11:11") != pl_text_w(n, "00:00") || pl_text_w(n, "1") != 7 ||
+        if (wd_text_w(n, "11:11") != wd_text_w(n, "00:00") || wd_text_w(n, "1") != 7 ||
             pf_glyph_for(n, '1')->x != g['1' - PF_FIRST].x + 2 || pf_glyph_for(n, '0')->x != g['0' - PF_FIRST].x ||
-            pl_text_w(n, "EMPTY") != pl_text_w(&f, "EMPTY") || pf_num(n) != n) {
+            wd_text_w(n, "EMPTY") != wd_text_w(&f, "EMPTY") || pf_num(n) != n) {
             printf("FAIL: tabular digits\n"); fails++;
         }
         static pf_glyph g2[PF_LAST - PF_FIRST + 1];
         for (int c = PF_FIRST; c <= PF_LAST; c++) g2[c - PF_FIRST] = g[c - PF_FIRST];
         g2['0' - PF_FIRST].adv16 = 9 * 16;
         f.g = g2;
-        if (pl_text_w(pf_num(&f), "1") != 9) { printf("FAIL: tabular digits after a font swap\n"); fails++; }
+        if (wd_text_w(pf_num(&f), "1") != 9) { printf("FAIL: tabular digits after a font swap\n"); fails++; }
     }
 
     check_indicators();
@@ -744,7 +744,7 @@ int main(void)
         g_pl_click.col[1] = 1;
         g_ui_mouse[0] = W / 2; g_ui_mouse[1] = H - 20 - 85; g_ui_mouse_ok = 1;
         render(1.0f, &m, "build/panel-hover-s100.ppm");
-        if (!pl_in(g_pl_hits.col[1], g_ui_mouse[0], g_ui_mouse[1])) { printf("FAIL: hover point misses column 2\n"); fails++; }
+        if (!wd_in(g_pl_hits.col[1], g_ui_mouse[0], g_ui_mouse[1])) { printf("FAIL: hover point misses column 2\n"); fails++; }
         g_ui_mouse_ok = 0; g_pl_click.col[1] = 0;
 
         /* tooltips: each chip readout under the mouse is named */

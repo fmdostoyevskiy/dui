@@ -5,16 +5,16 @@
 #include "lib/pointers.h"
 #include "lib/text_ascii.h"
 
-#define PM_KEYS          0x02026170
-#define PM_KEY_DAMAGE    0x03C
-#define PM_KEY_XP        0x060
-#define PM_KEY_HPDESC    0x080
-#define PM_KEY_NAME      0x0E4
-#define PM_KEY_WEAPONS   0x0F4
-#define PM_KEY_FUEL      0x164
-#define PM_KEY_SUPPLY    0x188
-#define PM_KEY_TRANSPORT 0x1A0
-#define PM_LOC_DICT      0x02013400
+#define UNIT_KEYS          0x02026170
+#define UNIT_KEY_DAMAGE    0x03C
+#define UNIT_KEY_XP        0x060
+#define UNIT_KEY_HPDESC    0x080
+#define UNIT_KEY_NAME      0x0E4
+#define UNIT_KEY_WEAPONS   0x0F4
+#define UNIT_KEY_FUEL      0x164
+#define UNIT_KEY_SUPPLY    0x188
+#define UNIT_KEY_TRANSPORT 0x1A0
+#define LOC_DICT      0x02013400
 
 typedef void *(THISCALL *fn_desc_find)(void *map, const u32 *key);
 typedef void(THISCALL *fn_text_loc)(void *text, u32 dict_lo, u32 dict_hi, u32 tok_lo, u32 tok_hi);
@@ -28,7 +28,7 @@ typedef void *(THISCALL *fn_token)(void *token, const char *s);
 #define StrRelease      ((fn_void)0x00504300)
 
 #ifndef PANEL_NO_GAME
-static void pm_wstr(u32 handle, char *out, u32 cap)
+static void wide_text(u32 handle, char *out, u32 cap)
 {
     const u8 *node = (const u8 *)(__SIZE_TYPE__)handle;
     u32 n = 0;
@@ -44,9 +44,9 @@ static void pm_wstr(u32 handle, char *out, u32 cap)
 
 /* A unit name's token -> text, cached per use (resolving goes through the game's localisation dictionary):
  * cache 0 is the selection's type, 1..4 the passengers of the selected units. */
-typedef struct { u32 tok[2]; char s[96]; } pm_name_cache;
+typedef struct { u32 tok[2]; char s[96]; } unit_name_text_cache;
 /* Localised text of token lo:hi from the dictionary at dict, cached in nc. */
-static void pm_loc(u32 dict, u32 lo, u32 hi, char *out, u32 cap, pm_name_cache *nc)
+static void loc_text(u32 dict, u32 lo, u32 hi, char *out, u32 cap, unit_name_text_cache *nc)
 {
     if (lo != nc->tok[0] || hi != nc->tok[1]) {
         nc->tok[0] = lo; nc->tok[1] = hi;
@@ -54,7 +54,7 @@ static void pm_loc(u32 dict, u32 lo, u32 hi, char *out, u32 cap, pm_name_cache *
         u32 text[4] = {0, 0, 0, 0}, handle = 0;
         TextLocalised(text, *(const u32 *)dict, *(const u32 *)(dict + 4), lo, hi);
         TextResolve(text, &handle);
-        pm_wstr(handle, nc->s, sizeof nc->s);
+        wide_text(handle, nc->s, sizeof nc->s);
         if (handle) StrRelease(&handle);
         TextDtor2(text);
     }
@@ -63,14 +63,14 @@ static void pm_loc(u32 dict, u32 lo, u32 hi, char *out, u32 cap, pm_name_cache *
     out[i] = 0;
 }
 
-static void pm_name(void *map, const u8 *keys, char *out, u32 cap, pm_name_cache *nc)
+static void unit_name_text(void *map, const u8 *keys, char *out, u32 cap, unit_name_text_cache *nc)
 {
-    u32 key = *(const u32 *)(keys + PM_KEY_NAME);
+    u32 key = *(const u32 *)(keys + UNIT_KEY_NAME);
     const u8 *e = DescFind(map, &key);
     out[0] = 0;
     if (!readable(e, 0x30)) return;
     u32 lo = *(const u32 *)(e + 0x28), hi = *(const u32 *)(e + 0x2C);
-    pm_loc(PM_LOC_DICT, lo, hi, out, cap, nc);
+    loc_text(LOC_DICT, lo, hi, out, cap, nc);
 }
 
 /* For the installers: the code these layouts come from, the keys' getters and the two bridges' data. */

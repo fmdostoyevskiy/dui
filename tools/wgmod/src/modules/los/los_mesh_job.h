@@ -138,7 +138,7 @@ static void los_mesh_rows(u32 from, u32 to)
     float band = h->radius+h->step*los_soft_band(h->cells);
     for (u32 y = from; y < to; y++) for (u32 x = 0; x <= h->cells; x++) {
         u32 i = y*(h->cells+1)+x;
-        los_overlay_point *p = &frame->points[i];
+        world_overlay_point *p = &frame->points[i];
         p->state = g_los_mesh_job.state[i] ? g_los_mesh_job.state[i] : 4;
         float ox, oy;
         los_overlay_lattice(frame,x,y,&ox,&oy);
@@ -153,7 +153,7 @@ static void los_mesh_decorations(void)
 {
     los_overlay_frame *frame = &g_los_mesh_job.frame;
     for (u32 i = 0, n = los_overlay_decoration_points(frame); i < n; i++) {
-        los_overlay_point *p;
+        world_overlay_point *p;
         if (los_overlay_place(frame,i,&p)) continue;
         p->position[2] = los_world_height(&g_los_mesh_job.world,p->position[0],p->position[1]);
         p->state = 1;
@@ -164,7 +164,7 @@ static void los_mesh_decorations(void)
 #define LOS_MESH_CROSS_ROUNDS 4          /* to a sixteenth of a cell */
 static u8 los_mesh_crossing(los_tracer *tracer, u32 a, u32 b)
 {
-    const los_overlay_point *p = &g_los_mesh_job.frame.points[a], *q = &g_los_mesh_job.frame.points[b];
+    const world_overlay_point *p = &g_los_mesh_job.frame.points[a], *q = &g_los_mesh_job.frame.points[b];
     if (!los_soft_known(p) || q->state != 3-p->state || g_los_mesh_job.height[a] >= LOS_MESH_NO_HEIGHT ||
         g_los_mesh_job.height[b] >= LOS_MESH_NO_HEIGHT) return 0;
     u32 likely = g_los_mesh_job.seer[p->state == 1 ? a : b], low = 0, size = 256;
@@ -271,9 +271,9 @@ static int los_mesh_same(const los_mesh_input *a, const los_mesh_input *b)
 {
     const los_ground_context *g = &a->ground, *f = &b->ground;
     float near = a->units*.5f;
-    for (u32 i = 0; i < 3; i++) if (!los_close(g->eye[i],f->eye[i],near) || !los_close(a->origin[i],b->origin[i],near)) return 0;
+    for (u32 i = 0; i < 3; i++) if (!world_close(g->eye[i],f->eye[i],near) || !world_close(a->origin[i],b->origin[i],near)) return 0;
     return los_mesh_follows(a,b) && a->epoch == b->epoch && g->kind == f->kind && g->relief == f->relief &&
-        los_close(g->range,f->range,near) && los_close(a->radius,b->radius,near) && a->minimum == b->minimum &&
+        world_close(g->range,f->range,near) && world_close(a->radius,b->radius,near) && a->minimum == b->minimum &&
         los_detection_equal(&a->detection,&b->detection) && los_garrison_equal(&g->garrison,&f->garrison) &&
         !memcmp(&a->rules,&b->rules,sizeof a->rules);
 }
@@ -305,7 +305,7 @@ static int los_mesh_start(const los_mesh_input *want, const los_unit *unit, u32 
     los_overlay_lay_out(frame,unit,want->origin,want->radius,want->reach,want->cells,tick,&want->detection,1);
     frame->header.soft = (u32)soft; frame->header.seen = seen; g_los_mesh_job.soft = soft;
     float unused;
-    los_overlay_ring_direction(LOS_OVERLAY_RING-1,&unused,&unused);   /* its table is filled as it is asked for: now, here */
+    world_overlay_ring_direction(WORLD_OVERLAY_RING-1,&unused,&unused);   /* its table is filled as it is asked for: now, here */
     los_sweep_query *q = &g_los_mesh_job.query;
     memset(q,0,sizeof *q);
     for (u32 i = 0; i < 2; i++) { q->origin[i] = frame->header.origin[i]; q->grid[i] = frame->header.grid[i]; }
@@ -340,7 +340,7 @@ static void los_mesh_collect(void)
 /* Only while no work is under way. */
 static u32 los_mesh_period(void)
 {
-    u32 ms = los_elapsed_us(g_los_work.began,g_los_work.ended)/1000*3/2;
+    u32 ms = elapsed_us(g_los_work.began,g_los_work.ended)/1000*3/2;
     return ms < LOS_MESH_PERIOD_MS ? LOS_MESH_PERIOD_MS : ms > LOS_MESH_PERIOD_MAX_MS ? LOS_MESH_PERIOD_MAX_MS : ms;
 }
 
@@ -369,7 +369,7 @@ static void los_mesh_report(u32 tick)
     const los_overlay_header *h = &g_los_mesh_job.frame.header;
     sbuf b = SBUF(256);
     sb_s(&b,"dui: LOS mesh age_ms="); sb_u(&b,tick-h->started_tick);
-    sb_s(&b," wall_ms="); sb_f(&b,(float)los_elapsed_us(g_los_work.began,g_los_work.ended)/1000,1);
+    sb_s(&b," wall_ms="); sb_f(&b,(float)elapsed_us(g_los_work.began,g_los_work.ended)/1000,1);
     sb_s(&b," work_ms="); sb_f(&b,(float)LOS_GET(busy_us)/1000,1); sb_s(&b," threads="); sb_u(&b,g_los_work.threads);
     sb_s(&b," cells="); sb_u(&b,h->cells); sb_s(&b," eyes="); sb_u(&b,g_los_mesh_job.eyes);
     sb_s(&b," smoke="); sb_u(&b,g_los_mesh_job.world.obstacles);
@@ -391,7 +391,7 @@ static int los_mesh_moving(const los_mesh_input *want, u32 tick, int gliding)
     static u32 id, map, moved;
     static float at[3];
     float still = want->units*LOS_GLIDE_STILL;
-    int here = los_close(at[0],want->origin[0],still) && los_close(at[1],want->origin[1],still) && los_close(at[2],want->origin[2],still);
+    int here = world_close(at[0],want->origin[0],still) && world_close(at[1],want->origin[1],still) && world_close(at[2],want->origin[2],still);
     if (id != want->id || map != want->maps) moved = tick-LOS_MESH_REST_MS;
     else if (!here || gliding) moved = tick;
     if (id != want->id || map != want->maps || !here) memcpy(at,want->origin,sizeof at);
@@ -423,7 +423,7 @@ static int los_mesh_update(const los_unit *unit, const los_ground_context *groun
     memcpy(at,now,sizeof at);
     if (g_los_sweep && ground->obstacles && radius > 0 && los_mesh_world(start)) {
         if (unit->id == LOS_CURSOR_ID || ground->garrison.count) g_los_glide.last = 0;
-        else gliding = los_glide(unit->id,g_los_world_of.maps*4+detection->mode,now,los_units_per_metre(),start,at);   /* another mode is no change of the unit's */
+        else gliding = los_glide(unit->id,g_los_world_of.maps*4+detection->mode,now,world_units_per_metre(),start,at);   /* another mode is no change of the unit's */
         rules = los_world_rules_for(ground->kind,at[LOS_GLIDE_FOREST]);
     }
     if (!rules) {
@@ -433,7 +433,7 @@ static int los_mesh_update(const los_unit *unit, const los_ground_context *groun
     }
     u32 tick = GetTickCount();
     want.id = unit->id; want.cells = g_los_overlay_cells; want.maps = g_los_world_of.maps; want.epoch = g_los_world_of.obstacle_epoch;
-    want.units = los_units_per_metre(); want.minimum = *g_los_overlay_minimum_range; want.radius = at[LOS_GLIDE_RADIUS];
+    want.units = world_units_per_metre(); want.minimum = *g_los_overlay_minimum_range; want.radius = at[LOS_GLIDE_RADIUS];
     memcpy(want.origin,at,sizeof want.origin);
     want.ground = *ground; want.ground.spatial = 0;
     want.ground.range = at[LOS_GLIDE_RANGE]; want.ground.forest = at[LOS_GLIDE_FOREST];

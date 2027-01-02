@@ -62,7 +62,7 @@ static inline u32 wg_text(const unsigned short *s, u32 len, char *out, u32 cap)
 /* Unit names carry the game's text markup: "#command", "#reco2" and other "#tag" words (drawn as icons in vanilla),
  * at the start or after the name. Removes every word starting with '#' in place and returns 1 when one of them was
  * #command. */
-static int pm_strip_tags(char *s)
+static int strip_tags(char *s)
 {
     int cmd = 0, word_start = 1;
     char *w = s, *p = s;

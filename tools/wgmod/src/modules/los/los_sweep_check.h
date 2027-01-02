@@ -99,7 +99,7 @@ static void los_sweep_compare(void)
     g_los_sweep_stats.sweeps++; g_los_sweep_stats.points += points; g_los_sweep_stats.same += same;
     if (!points) return;
     sbuf b = SBUF(512);
-    sb_s(&b,"dui: LOS sweep ms="); sb_f(&b,(float)((double)g_los_sweep_job.ticks*1000/(double)g_los_frequency),1);
+    sb_s(&b,"dui: LOS sweep ms="); sb_f(&b,(float)((double)g_los_sweep_job.ticks*1000/(double)g_clock_frequency),1);
     sb_s(&b," cells="); sb_u(&b,g_los_sweep_job.query.cells); sb_s(&b," eyes="); sb_u(&b,g_los_sweep_job.eye_count);
     sb_s(&b," moving="); sb_u(&b,g_los_sweep_job.moving);
     sb_s(&b," points="); sb_u(&b,points); sb_s(&b," hidden_pct="); sb_f(&b,100*(float)hidden/(float)points,1);
@@ -145,7 +145,7 @@ static void los_sweep_check_run(long long start, int budget)
     long long now;
     for (;;) {
         QueryPerformanceCounter(&now);
-        if (los_elapsed_us(start,now) >= (u32)budget) return;
+        if (elapsed_us(start,now) >= (u32)budget) return;
         memcpy(q->eye,g_los_sweep_job.eyes[g_los_sweep_job.eye],sizeof q->eye);
         u32 end = g_los_sweep_job.spoke+LOS_SWEEP_SLICE, spokes = los_sweep_spokes(q);
         if (end > spokes) end = spokes;

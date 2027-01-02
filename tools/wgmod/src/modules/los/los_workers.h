@@ -67,9 +67,9 @@ static void los_work_run(u32 worker, long long start, u32 budget)
             if (!finished) LOS_SET(failed,1);
         }
         QueryPerformanceCounter(&after);
-        __sync_fetch_and_add(&g_los_work.busy_us,los_elapsed_us(before,after));
+        __sync_fetch_and_add(&g_los_work.busy_us,elapsed_us(before,after));
         if (__sync_add_and_fetch(&g_los_work.done,1) == chunks) los_work_advance();
-        if (budget && los_elapsed_us(start,after) >= budget) return;
+        if (budget && elapsed_us(start,after) >= budget) return;
     }
 }
 

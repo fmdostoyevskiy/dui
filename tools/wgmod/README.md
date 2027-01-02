@@ -55,7 +55,7 @@ morale instead of cyan, so the calm label and bar blend into the rest of the pan
 rings, hidden ground, the edge of sight, the armor cone and the resupply radius have a colour of the player's choice; the
 defaults are WARNO's own colours for orders (supply keeps the game's supply yellow) and palette entries for the rest. A change shows at once. Detection and weapon rings keep theirs, which carry a meaning.
 With `[los] true_colours=1` (the default) what is drawn on the ground shows in about the colour it was given: the game's line shader takes a
-colour for light, which made all of them much paler, so they are turned into light first (`los_mesh_light`;
+colour for light, which made all of them much paler, so they are turned into light first (`gd_mesh_light`;
 [notes](../re/los-notes.md), Colours). White is left as it was, except in captions. Ported from DUI-karolcha-edition; not yet seen in
 game here.
 
@@ -392,7 +392,7 @@ the render and the artillery correction chain over it. It fails on an unchecked 
 memory; `fuzz-orders 1 SEED` replays one run.
 
 `sh tests/run-lint-sim-reads.sh` is a static check for the same rule in new code: a pointer loaded out of sim memory
-(a pointer-typed read, `ProxyModule`/`UnitMapFind`/`sim_module`/`module_view`/`od_object` results) must go through `mapped_ptr`,
+(a pointer-typed read, `ProxyModule`/`UnitMapFind`/`sim_module`/`module_view`/`uo_object` results) must go through `mapped_ptr`,
 `readable` or `probe_copy` before it is dereferenced, and the probed size must cover the offset read. `heap_ptr`
 alone does not clear it. A pointer into memory we own, or one the game hands a hook on its own thread, takes a
 `/* lint: ok reason */` comment on the line that loads it; `labels.h`, `rail.h`, `panel.h`, `airport.h`, `income.h`,
@@ -600,7 +600,7 @@ The plate wrapper, label update and destructor are always installed with `redesi
 | Address | Function | Change |
 |---|---|---|
 | call sites `0x11BE4C8`, `0x11BE7C6` | plate draw `0x11B7170` | after the plate: stripes (white while stunned, width = stun time left; red at full width while routed, ROUT or STUNROUT), the morale ring (state `L+0x9C`: worried green, shaken orange, panicked red; 1 / 2 / 3 px), then the crit line while the full label `[K+0xB8]` is visible: red ROUT / STUNROUT (`L+0xA9` / `L+0xA8`, only without stun stripes) and crit words from `L+0x1A4`, each with its seconds left, orange for SLOW / -STAB / -ID / -FUEL / LEAK / -AMMO / -HANDL and red for the rest; an evacuating plane (`L+0x1B4` 1–4) shows only BINGO / WINCHESTER / CRIT / EVAC in white. Text size as vanilla's: style size 0 (17) × the LabelsSize factor (`0x204DBE0`) × HUD scale |
-| vtable `0x19FF4DC[2]` | `TUnitIcon` draw | after the icon: the lock-on tile 4 design px left of the plate (larger and closer on plates below the default size, `lr_tile_slot`) (merged labels, drawn with the compact icon `[K+0xE8]`: centred 4 design px above the plate, where vanilla's merged aiming icon `[K+0xF0]` sits), shown while the aiming icon (`K+0xD4`, textures `+0x74`/`+0x78`) is. Dark tile with a ring filling clockwise while aiming, smoothly over the turret's real aim time (a shot the sim fires up to 0.18 s before it waits for the ring); white with a dark ring and dot when locked. The first shot flashes it (full opacity, halo) for 0.4 s; continued fire blinks 0.4 s flash / 0.4 s dim; between shots, salvo reloads included, 45 % opacity (the reload isn't shown). Only a new target (the turret's target handle) starts over, not the re-aim after each salvo |
+| vtable `0x19FF4DC[2]` | `TUnitIcon` draw | after the icon: the lock-on tile 4 design px left of the plate (larger and closer on plates below the default size, `ut_tile_slot`) (merged labels, drawn with the compact icon `[K+0xE8]`: centred 4 design px above the plate, where vanilla's merged aiming icon `[K+0xF0]` sits), shown while the aiming icon (`K+0xD4`, textures `+0x74`/`+0x78`) is. Dark tile with a ring filling clockwise while aiming, smoothly over the turret's real aim time (a shot the sim fires up to 0.18 s before it waits for the ring); white with a dark ring and dot when locked. The first shot flashes it (full opacity, halo) for 0.4 s; continued fire blinks 0.4 s flash / 0.4 s dim; between shots, salvo reloads included, 45 % opacity (the reload isn't shown). Only a new target (the turret's target handle) starts over, not the re-aim after each salvo |
 | vtable `0x19FF6F4[2]` | `TAimingIcon` draw | nothing (the tile replaces it) |
 | vtable `0x19FF5BC[2]` | `TFeedbackIcons` draw | packed tiles right of the plate from its list (`+0xB0`, live count `+0xF0`, refill byte at entry `+5`): shells, missiles, bullets on top; repair, fuel, supply below; black/white = low, yellow = refilling. The loaded-passenger square (index 7), and the panic square (index 2) with `morale_ring=0`, are still drawn by vanilla (list cut to those entries for the call), tiles to their right |
 | vtable `0x19FF654[2]` | `TMinorCritsList` draw | nothing (the plate wrapper draws the line, so a routed unit without crits still gets one) |

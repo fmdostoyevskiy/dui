@@ -26,7 +26,7 @@ static struct { u32 steps, step_ms, longest_ms, starts, shown; } g_los_motion_st
 /* Where the view from a unit at position is now, LOS_GLIDE_VALUES of both. Returns whether it is still on its way there. */
 static int los_glide(u32 id, u32 map, const float *position, float units, long long now, float *out)
 {
-    float ms = (float)los_elapsed_us(g_los_glide.last,now)/1000, far = 0;
+    float ms = (float)elapsed_us(g_los_glide.last,now)/1000, far = 0;
     int known = g_los_glide.last && g_los_glide.id == id && g_los_glide.map == map && ms < 500;
     if (known) for (u32 i = 0; i < 3; i++) {
         float d = position[i]-g_los_glide.target[i];
@@ -34,7 +34,7 @@ static int los_glide(u32 id, u32 map, const float *position, float units, long l
     }
     int stepped = far > units*units*LOS_GLIDE_STILL*LOS_GLIDE_STILL;
     for (u32 i = LOS_GLIDE_RANGE; i < LOS_GLIDE_VALUES; i++)
-        stepped |= !los_close(position[i],g_los_glide.target[i],i == LOS_GLIDE_FOREST ? LOS_GLIDE_STILL_FOREST : units*LOS_GLIDE_STILL);
+        stepped |= !world_close(position[i],g_los_glide.target[i],i == LOS_GLIDE_FOREST ? LOS_GLIDE_STILL_FOREST : units*LOS_GLIDE_STILL);
     g_los_glide.last = now;
     if (!known || far > units*units*LOS_GLIDE_JUMP*LOS_GLIDE_JUMP) {
         if (!known) g_los_glide.step_ms = LOS_GLIDE_STEP_MS;
@@ -44,12 +44,12 @@ static int los_glide(u32 id, u32 map, const float *position, float units, long l
         return 0;
     }
     float t = 1;
-    if (g_los_glide.moving) t = (float)los_elapsed_us(g_los_glide.began,now)/1000/g_los_glide.length_ms;
+    if (g_los_glide.moving) t = (float)elapsed_us(g_los_glide.began,now)/1000/g_los_glide.length_ms;
     if (t >= 1) { t = 1; g_los_glide.moving = 0; }
     for (u32 i = 0; i < LOS_GLIDE_VALUES; i++)
         out[i] = g_los_glide.moving ? g_los_glide.from[i]+(g_los_glide.target[i]-g_los_glide.from[i])*t : g_los_glide.target[i];
     if (stepped) {
-        float step = (float)los_elapsed_us(g_los_glide.stepped,now)/1000;
+        float step = (float)elapsed_us(g_los_glide.stepped,now)/1000;
         if (step <= LOS_GLIDE_MAX_MS) {
             g_los_glide.step_ms = (g_los_glide.step_ms+step)/2;
             g_los_motion_stats.steps++; g_los_motion_stats.step_ms += (u32)(step+.5f);

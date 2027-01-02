@@ -60,23 +60,23 @@ typedef void *(THISCALL *fn_los_task_construct)(void *);
 typedef void (THISCALL *fn_los_task_register)(void *, void *, int);
 typedef void (THISCALL *fn_los_task_reschedule)(void *, u32);
 typedef void *(THISCALL *fn_los_task_destroy)(void *, u32);
-static fn_los_proxy_update orig_los_proxy_update;
-static fn_los_proxy_destroy orig_los_proxy_destroy;
-static fn_los_task_allocate g_los_task_allocate = (fn_los_task_allocate)0x1304F50;
-static fn_los_task_construct g_los_task_construct = (fn_los_task_construct)0x588D00;
-static fn_los_task_register g_los_task_register = (fn_los_task_register)0x58D630;
-static fn_los_task_reschedule g_los_task_reschedule = (fn_los_task_reschedule)0x58E490;
-static fn_los_task_destroy g_los_task_destroy = (fn_los_task_destroy)0x1305390;
-static void **g_los_task_manager = (void **)0x2044658;
-typedef struct { void *proxy, *task; } los_owned_task;
-static los_owned_task g_los_owned_tasks[4];
-static u32 g_los_task_vtable[3];
+static fn_los_proxy_update orig_world_proxy_update;
+static fn_los_proxy_destroy orig_world_proxy_destroy;
+static fn_los_task_allocate g_render_task_allocate = (fn_los_task_allocate)0x1304F50;
+static fn_los_task_construct g_render_task_construct = (fn_los_task_construct)0x588D00;
+static fn_los_task_register g_render_task_register = (fn_los_task_register)0x58D630;
+static fn_los_task_reschedule g_render_task_reschedule = (fn_los_task_reschedule)0x58E490;
+static fn_los_task_destroy g_render_task_destroy = (fn_los_task_destroy)0x1305390;
+static void **g_render_task_manager = (void **)0x2044658;
+typedef struct { void *proxy, *task; } owned_task;
+static owned_task g_owned_tasks[4];
+static u32 g_render_task_vtable[3];
 
 static void THISCALL battlefield_task_render(void *task)
 {
     /* Registration queues one execution. Match 1308B2E..1308B37: reschedule
      * for the next frame BEFORE any early return. */
-    g_los_task_reschedule(task,1);
+    g_render_task_reschedule(task,1);
     bf_log_once(BF_DIAG_RENDER,"dui: battlefield: render callback reached\n");
     u8 *proxy = (u8 *)*(u32 *)((u8 *)task+0x40);
     /* Like the original renderer, resources are borrowed only within the owner's
@@ -89,46 +89,46 @@ static void THISCALL battlefield_task_render(void *task)
     HANDLERS_CALL(WH_WORLD_DRAW,world_draw_fn,(batch));
 }
 
-static void THISCALL hk_los_proxy_update(void *proxy)
+static void THISCALL hk_world_proxy_update(void *proxy)
 {
-    orig_los_proxy_update(proxy);
+    orig_world_proxy_update(proxy);
     if (!g_battlefield_ok) return;
     bf_log_once(BF_DIAG_PROXY,"dui: battlefield: tactical proxy update reached\n");
-    if (!*g_los_task_manager) {
+    if (!*g_render_task_manager) {
         bf_log_once(BF_DIAG_MANAGER,"dui: battlefield: waiting: task manager unavailable\n"); return;
     }
     u8 *resources = (u8 *)*(u32 *)((u8 *)proxy+0x98);   /* lint: ok the proxy being updated owns its line resource */
     if (!resources || !*(u32 *)(resources+0x10)) {
         bf_log_once(BF_DIAG_RESOURCE,"dui: battlefield: waiting: tactical proxy has no line resource\n"); return;
     }
-    los_owned_task *slot = 0;
+    owned_task *slot = 0;
     for (u32 i = 0; i < 4; i++) {
-        if (g_los_owned_tasks[i].proxy == proxy) return;
-        if (!g_los_owned_tasks[i].proxy && !slot) slot = &g_los_owned_tasks[i];
+        if (g_owned_tasks[i].proxy == proxy) return;
+        if (!g_owned_tasks[i].proxy && !slot) slot = &g_owned_tasks[i];
     }
     if (!slot) {
         bf_log_once(BF_DIAG_TASK_FAILED,"dui: battlefield: waiting: no free render task slot\n"); return;
     }
-    void *task = g_los_task_allocate(0x48);
+    void *task = g_render_task_allocate(0x48);
     if (!task) {
         bf_log_once(BF_DIAG_TASK_FAILED,"dui: battlefield: waiting: render task allocation failed\n"); return;
     }
-    g_los_task_construct(task);
-    *(u32 *)task = (u32)g_los_task_vtable;
+    g_render_task_construct(task);
+    *(u32 *)task = (u32)g_render_task_vtable;
     *(u32 *)((u8 *)task+0x40) = (u32)proxy;
     slot->proxy = proxy; slot->task = task;
-    g_los_task_register(task,*g_los_task_manager,1);
+    g_render_task_register(task,*g_render_task_manager,1);
     bf_log_once(BF_DIAG_TASK,"dui: battlefield: render task registered\n");
 }
 
-static void *THISCALL hk_los_proxy_destroy(void *proxy, u32 flags)
+static void *THISCALL hk_world_proxy_destroy(void *proxy, u32 flags)
 {
-    for (u32 i = 0; i < 4; i++) if (g_los_owned_tasks[i].proxy == proxy) {
-        void *task = g_los_owned_tasks[i].task;
-        g_los_owned_tasks[i].proxy = g_los_owned_tasks[i].task = 0;
-        g_los_task_destroy(task,1); /* Original deleting dtor unregisters, then frees 48. */
+    for (u32 i = 0; i < 4; i++) if (g_owned_tasks[i].proxy == proxy) {
+        void *task = g_owned_tasks[i].task;
+        g_owned_tasks[i].proxy = g_owned_tasks[i].task = 0;
+        g_render_task_destroy(task,1); /* Original deleting dtor unregisters, then frees 48. */
     }
-    return orig_los_proxy_destroy(proxy,flags);
+    return orig_world_proxy_destroy(proxy,flags);
 }
 
 /* Hooks for the cursor and the render task: for LoS, orders, artillery and the selection's unit states. */
@@ -152,18 +152,18 @@ static void install_battlefield(void)
     if (!images_match(guards,sizeof guards/sizeof guards[0])) {
         log_s("dui: battlefield drawing off (query/task helper fingerprint mismatch)\n"); patch_refuse(); return;
     }
-    if (g_los_frequency <= 0) { log_s("dui: battlefield drawing off (timer unavailable)\n"); patch_refuse(); return; }
+    if (g_clock_frequency <= 0) { log_s("dui: battlefield drawing off (timer unavailable)\n"); patch_refuse(); return; }
     static const u8 prologue[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
     hook(0xBDE0D0,prologue,5,(void *)hk_cursor_feedback,&orig_cursor_feedback);
     hook(0xBDFEF0,prologue,5,(void *)hk_cursor_input,&orig_cursor_input);
     /* These two hooks preserve original ownership, even when nothing is ever drawn. */
     static const u8 update[6] = {0x83,0xEC,0x08,0x56,0x8B,0xF1};
     static const u8 destroy[5] = {0x55,0x8B,0xEC,0x6A,0xFF};
-    g_los_task_vtable[0] = 0x1305390;
-    g_los_task_vtable[1] = 0x51BC20;
-    g_los_task_vtable[2] = (u32)battlefield_task_render;
-    hook(0x1305750,destroy,5,(void *)hk_los_proxy_destroy,&orig_los_proxy_destroy);
-    hook(0x130AA30,update,6,(void *)hk_los_proxy_update,&orig_los_proxy_update);
+    g_render_task_vtable[0] = 0x1305390;
+    g_render_task_vtable[1] = 0x51BC20;
+    g_render_task_vtable[2] = (u32)battlefield_task_render;
+    hook(0x1305750,destroy,5,(void *)hk_world_proxy_destroy,&orig_world_proxy_destroy);
+    hook(0x130AA30,update,6,(void *)hk_world_proxy_update,&orig_world_proxy_update);
     g_battlefield_ok = 1;
 }
 

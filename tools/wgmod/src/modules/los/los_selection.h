@@ -9,7 +9,7 @@ static volatile u32 g_los_authorized_id = 0xFFFFFFFFu;
 
 static int los_selection_identified(const u8 *unit)
 {
-    const u8 *world = *g_los_terrain_manager;
+    const u8 *world = *g_world_terrain_manager;
     if (!mapped_ptr(world,0x68)) return 0;
     /* BD5A4E -> 70AC20: current viewing player is world+64; team is player+5C. */
     const u8 *player = (const u8 *)*(const u32 *)(world+0x64);

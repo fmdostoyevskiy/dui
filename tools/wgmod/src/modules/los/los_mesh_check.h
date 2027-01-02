@@ -55,10 +55,10 @@ static void los_mesh_check(void)
     QueryPerformanceCounter(&start);
     for (u32 tries = 0; tries < 256; tries++) {
         u32 seed = g_los_mesh_checked.seed = g_los_mesh_checked.seed*1664525u+1013904223u, index = (seed >> 12)%count;
-        const los_overlay_point *ours = &frame->points[index];
+        const world_overlay_point *ours = &frame->points[index];
         if (ours->state != 1 && ours->state != 2) continue;
         if (los_mesh_off_map(&frame->header,ours->position)) continue;
-        los_overlay_point game = *ours;
+        world_overlay_point game = *ours;
         los_overlay_classify_disk(&frame->header,&game,&of->ground,1);
         if (game.state != 1 && game.state != 2) continue;
         g_los_mesh_checked.points++; g_los_mesh_checked.hidden += game.state == 2;
@@ -77,7 +77,7 @@ static void los_mesh_check(void)
             }
         }
         QueryPerformanceCounter(&now);
-        if (los_elapsed_us(start,now) >= LOS_MESH_CHECK_US) break;
+        if (elapsed_us(start,now) >= LOS_MESH_CHECK_US) break;
     }
     los_mesh_check_report();
 }

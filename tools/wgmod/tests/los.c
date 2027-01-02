@@ -93,14 +93,14 @@ static void hold_mode(u32 mode)
 static float terrain_z(float x,float y)
 { return 32767.0625f+x*.002f+y*.003f+(high_terrain ? 10000 : 0)+
     (bumpy_terrain && x > 12 && x < 24 ? 100 : 0); }
-static struct { u32 before; los_mesh_vertex v[256]; u32 after; } vertices;
+static struct { u32 before; gd_mesh_vertex v[256]; u32 after; } vertices;
 static struct { u32 before; u32 v[384]; u32 after; } indices;
 static u32 batch[1], mesh_vtable[3], short_indices, allocated_quads, allocated_vertices, copied_vertices, allocations, commits, emitted;
 static int missing_vertices, excessive_base;
 static int capture_contours;
 static float ring_slack; /* fast sweeps interpolate ring heights between 60 sampled angles */
 static u32 contour_pixels[512*512];
-static void capture_triangle(const los_mesh_vertex *, const los_mesh_vertex *, const los_mesh_vertex *);
+static void capture_triangle(const gd_mesh_vertex *, const gd_mesh_vertex *, const gd_mesh_vertex *);
 static u8 visited[LOS_OVERLAY_MAX_POINTS];
 static u8 module_descriptor[0x20C], optics[0x80];
 static void *module_descriptor_ptr = module_descriptor;
@@ -150,7 +150,7 @@ static void check_mesh_reduction(void)
     frame->header.next = los_overlay_decoration_points(frame)+513*513;
     memset(frame->ring,0,sizeof frame->ring);
     for (u32 y = 0; y <= 512; y++) for (u32 x = 0; x <= 512; x++) {
-        los_overlay_point *p = &frame->points[y*513+x];
+        world_overlay_point *p = &frame->points[y*513+x];
         p->state = 2; p->position[0] = (float)x; p->position[1] = (float)y;
         p->position[2] = terrain_z((float)x,(float)y);
     }
@@ -190,7 +190,7 @@ static void check_mesh_reduction(void)
     }
 }
 
-static void THISCALL overlay_allocate(void *b, los_mesh_allocation *out, u32 v, u32 n, u32 a, u32 c)
+static void THISCALL overlay_allocate(void *b, gd_mesh_allocation *out, u32 v, u32 n, u32 a, u32 c)
 {
     /* Four corners a quad, or fewer where a layer's neighbours share them. */
     CHECK(b == batch && v && v <= 256 && n && n <= 384 && n % 6 == 0 && v <= n/6*4 && !a && !c);
@@ -204,7 +204,7 @@ static void THISCALL overlay_allocate(void *b, los_mesh_allocation *out, u32 v, 
 static int fading;           /* the moving picture, or a mesh on its way: any strength of its colours */
 static int soft_measure; static float soft_area, soft_low[2], soft_high[2], soft_far; static u32 soft_wrong;   /* soft_far: from 0,0 */
 static int ground_measure; static float ground_off[2];       /* how far under and over the picture's ground corners lie */
-static void measure_ground(const los_mesh_vertex *v);
+static void measure_ground(const gd_mesh_vertex *v);
 static int viewed;           /* there is a camera: lines are drawn nearer to it, with clear edges */
 static int drawn_on_map;     /* the stand-in map is hilly: a vertex between its points is only near the ground there */
 static void THISCALL overlay_commit(void *b, u32 handle)
@@ -222,33 +222,33 @@ static void THISCALL overlay_commit(void *b, u32 handle)
     u32 index_words = allocated_quads * (short_indices ? 3 : 6);
     if (index_words < 384) CHECK(indices.v[index_words] == 0xCCCCCCCC);
     for (u32 i = 0; i < allocated_vertices; i++) {
-        const los_mesh_vertex *v = &vertices.v[i];
+        const gd_mesh_vertex *v = &vertices.v[i];
         u32 rgb = v->colour & 0xFFFFFF;
         int weapon = rgb == 0xFFFFFF || rgb == 0xBABABA || rgb == 0x878787 || rgb == 0xD6D6D6 || rgb == 0xCDD700;
         int caption = rgb == 0xFF5454 || rgb == 0xFFA845 || rgb == 0x7FFF75 || rgb == 0x75FFFF ||
                       (weapon && rgb != 0xCDD700);
         float height = terrain_z(v->position[0],v->position[1]);
         int grid = v->colour == 0xA0FFFFFF || v->colour == 0x50FFFFFF;
-        CHECK(viewed ? los_close(v->position[2],height+32,height*.003f) : drawn_on_map ? v->position[2] > 2400 && v->position[2] < 6700 :
-              los_close(v->position[2],height+26,.02f+ring_slack) ||
-              (v->colour == 0xFFFFFFFF && los_close(v->position[2],height+39,los_units_per_metre()*.02f+.02f)) ||
-              (grid && los_close(v->position[2],height+32,los_units_per_metre()*.02f+.02f)) ||
-              (caption && los_close(v->position[2],height+52,.02f)) ||
+        CHECK(viewed ? world_close(v->position[2],height+32,height*.003f) : drawn_on_map ? v->position[2] > 2400 && v->position[2] < 6700 :
+              world_close(v->position[2],height+26,.02f+ring_slack) ||
+              (v->colour == 0xFFFFFFFF && world_close(v->position[2],height+39,world_units_per_metre()*.02f+.02f)) ||
+              (grid && world_close(v->position[2],height+32,world_units_per_metre()*.02f+.02f)) ||
+              (caption && world_close(v->position[2],height+52,.02f)) ||
               /* Cursor observer marker: white dot and dark rim, lifted like the captions. */
-              ((v->colour == 0xFFFAFFFF || v->colour == 0xB3222426) && los_close(v->position[2],height+52,.02f)));
+              ((v->colour == 0xFFFAFFFF || v->colour == 0xB3222426) && world_close(v->position[2],height+52,.02f)));
         CHECK(v->u == 13000 && v->v == 0.5f && !v->extrude[0] && !v->extrude[1]);
         CHECK(fading || (viewed && rgb == 0xFFFFFF) || (weapon && (v->colour >> 24) == 255) ||
               (caption && (v->colour >> 24)%17 == 0) || v->colour == 0xB3222426 ||
               v->colour == 0xFFFFFFFF || v->colour == 0xFFFAFFFF || grid || v->colour == 0x30FFFFFF || v->colour == 0x18FFFFFF);
     }
     if (capture_contours) for (u32 i = 0; i < allocated_quads; i++) {
-        const los_mesh_vertex *v[6];
+        const gd_mesh_vertex *v[6];
         for (u32 k = 0; k < 6; k++) v[k] = &vertices.v[(short_indices ? ((unsigned short *)indices.v)[i*6+k] : indices.v[i*6+k])-100];
         capture_triangle(v[0],v[1],v[2]); capture_triangle(v[3],v[4],v[5]);
     }
     if (ground_measure) for (u32 i = 0; i < allocated_vertices; i++) measure_ground(&vertices.v[i]);
     if (soft_measure) for (u32 i = 0; i < allocated_quads*2; i++) {
-        const los_mesh_vertex *v[3];
+        const gd_mesh_vertex *v[3];
         for (u32 k = 0; k < 3; k++) {
             v[k] = &vertices.v[(short_indices ? ((unsigned short *)indices.v)[i*3+k] : indices.v[i*3+k])-100];
             for (u32 a = 0; a < 2; a++) {
@@ -325,18 +325,18 @@ static int oracle_hidden(float x, float y)
         y > optics_range*.4f;
 }
 
-static float triangle_area(const los_mesh_vertex *a, const los_mesh_vertex *b, const los_mesh_vertex *c)
+static float triangle_area(const gd_mesh_vertex *a, const gd_mesh_vertex *b, const gd_mesh_vertex *c)
 {
     return ((b->position[0]-a->position[0])*(c->position[1]-a->position[1])-
             (b->position[1]-a->position[1])*(c->position[0]-a->position[0]))*.5f;
 }
 
-static int triangle_contains(const los_mesh_vertex *a, const los_mesh_vertex *b,
-                              const los_mesh_vertex *c, float x, float y)
+static int triangle_contains(const gd_mesh_vertex *a, const gd_mesh_vertex *b,
+                              const gd_mesh_vertex *c, float x, float y)
 {
     float area = triangle_area(a,b,c);
     if (area > -.000001f && area < .000001f) return 0;
-    const los_mesh_vertex *p[3] = {a,b,c};
+    const gd_mesh_vertex *p[3] = {a,b,c};
     for (u32 i = 0; i < 3; i++) {
         const float *v = p[i]->position, *w = p[(i+1)%3]->position;
         float side = (w[0]-v[0])*(y-v[1])-(w[1]-v[1])*(x-v[0]);
@@ -347,9 +347,9 @@ static int triangle_contains(const los_mesh_vertex *a, const los_mesh_vertex *b,
 
 /* Orthographic diagnostic image from the production mesh submission buffers.
  * It verifies topology, not the game's camera, depth or material/shader output. */
-static void capture_triangle(const los_mesh_vertex *a, const los_mesh_vertex *b, const los_mesh_vertex *c)
+static void capture_triangle(const gd_mesh_vertex *a, const gd_mesh_vertex *b, const gd_mesh_vertex *c)
 {
-    const los_mesh_vertex *v[3] = {a,b,c};
+    const gd_mesh_vertex *v[3] = {a,b,c};
     int x0 = 511, x1 = 0, y0 = 511, y1 = 0;
     for (u32 i = 0; i < 3; i++) {
         int x = (int)((v[i]->position[0]+280)*512/560);
@@ -399,7 +399,7 @@ static int probe_end(int built, u32 *quads)
     CHECK(probe_layer.quads <= 64);
     for (u32 c = 0; c < probe_layer.chunks; c++) for (u32 i = 0; i < probe_layer.chunk[c].quads; i++) for (u32 k = 0; k < 4; k++) {
         const float *p = probe_layer.point[probe_layer.chunk[c].point+probe_layer.quad[probe_layer.chunk[c].quad+i][k]].p;
-        los_mesh_point(&g_los_overlay_vertices[(*quads+i)*4+k],p[0],p[1],p[2]+26,probe_layer.chunk[c].colour);
+        gd_mesh_point(&g_gd_overlay_vertices[(*quads+i)*4+k],p[0],p[1],p[2]+26,probe_layer.chunk[c].colour);
     }
     *quads += probe_layer.quads;
     return built;
@@ -421,7 +421,7 @@ static void check_contour_clipping(void)
      * actual submitted triangles to an independent barycentric visibility field. */
     for (u32 mask = 0; mask < 16; mask++) {
         for (u32 i = 0; i < 4; i++) {
-            frame->points[i] = (los_overlay_point){{xy[i][0],xy[i][1],0},(mask & (1u<<i)) ? 2 : 1};
+            frame->points[i] = (world_overlay_point){{xy[i][0],xy[i][1],0},(mask & (1u<<i)) ? 2 : 1};
         }
         u32 quads = 0;
         CHECK(probe_patch(frame,&patch,LOS_DRAW_FILL,&quads));
@@ -434,12 +434,12 @@ static void check_contour_clipping(void)
             expected_strokes += hidden == 1 || hidden == 2;
         }
         for (u32 q = 0; q < quads; q++) {
-            const los_mesh_vertex *v = &g_los_overlay_vertices[q*4];
+            const gd_mesh_vertex *v = &g_gd_overlay_vertices[q*4];
             float a = triangle_area(v,v+3,v+1), b = triangle_area(v,v+2,v+3);
             CHECK(a <= 0 && b <= 0); area -= a+b;
             for (u32 i = 0; i < 4; i++) CHECK(v[i].colour == 0x30FFFFFF);
         }
-        CHECK(los_close(area,expected_area,.00001f));
+        CHECK(world_close(area,expected_area,.00001f));
         for (u32 y = 1; y < 50; y++) for (u32 x = 1; x < 50; x++) {
             float px = x/50.0f, py = y/50.0f, density;
             if (x+y == 50) continue; /* Shared triangle edge has inclusive coverage. */
@@ -447,10 +447,10 @@ static void check_contour_clipping(void)
             for (u32 i = 0; i < 4; i++) h[i] = frame->points[i].state == 2 ? 1 : 0;
             if (px+py <= 1) density = h[0]*py+h[1]*(1-px-py)+h[3]*px;
             else density = h[0]*(1-px)+h[2]*(px+py-1)+h[3]*(1-py);
-            if (los_close(density,.5f,.00001f)) continue;
+            if (world_close(density,.5f,.00001f)) continue;
             u32 covered = 0;
             for (u32 q = 0; q < quads; q++) {
-                const los_mesh_vertex *v = &g_los_overlay_vertices[q*4];
+                const gd_mesh_vertex *v = &g_gd_overlay_vertices[q*4];
                 covered += triangle_contains(v,v+3,v+1,px,py) || triangle_contains(v,v+2,v+3,px,py);
             }
             CHECK(covered == (u32)(density > .5f));
@@ -458,7 +458,7 @@ static void check_contour_clipping(void)
         quads = 0;
         CHECK(probe_patch(frame,&patch,LOS_DRAW_STROKE,&quads));
         CHECK(quads == expected_strokes);
-        for (u32 i = 0; i < quads*4; i++) CHECK(g_los_overlay_vertices[i].colour == 0xFFFFFFFF);
+        for (u32 i = 0; i < quads*4; i++) CHECK(g_gd_overlay_vertices[i].colour == 0xFFFFFFFF);
     }
     /* An absent surface suppresses affected triangles, without manufacturing
      * a visibility boundary around the hole. */
@@ -477,18 +477,18 @@ static void check_contour_clipping(void)
      * the arc, not dropped or cut along a chord; grid lines stop at the circle. */
     frame->header.cells = 0; frame->header.radius = 100; frame->header.units_per_metre = 1;
     const float rim[4][2] = {{50,30},{50,-30},{120,30},{120,-30}};
-    for (u32 i = 0; i < 4; i++) frame->points[i] = (los_overlay_point){{rim[i][0],rim[i][1],rim[i][0]*.5f},2};
+    for (u32 i = 0; i < 4; i++) frame->points[i] = (world_overlay_point){{rim[i][0],rim[i][1],rim[i][0]*.5f},2};
     for (int pass = LOS_DRAW_FILL; pass <= LOS_DRAW_GRID; pass += LOS_DRAW_GRID-LOS_DRAW_FILL) {
         quads = 0;
         CHECK(probe_patch(frame,&patch,pass,&quads) && quads);
         float covered = 0;
         for (u32 q = 0; q < quads; q++) {
-            const los_mesh_vertex *v = &g_los_overlay_vertices[q*4];
+            const gd_mesh_vertex *v = &g_gd_overlay_vertices[q*4];
             covered -= triangle_area(v,v+3,v+1)+triangle_area(v,v+2,v+3);
             for (u32 i = 0; i < 4; i++) {
                 CHECK(v[i].position[0]*v[i].position[0]+v[i].position[1]*v[i].position[1] <= 100*100*1.0001f);
                 /* Arc points lie on the source face's plane. */
-                if (pass == LOS_DRAW_FILL) CHECK(los_close(v[i].position[2],v[i].position[0]*.5f+26,.01f));
+                if (pass == LOS_DRAW_FILL) CHECK(world_close(v[i].position[2],v[i].position[0]*.5f+26,.01f));
             }
         }
         /* Square [50,120]x[-30,30] AND the r=100 disk: 2908.7 square units. */
@@ -499,16 +499,16 @@ static void check_contour_clipping(void)
     quads = 0;
     CHECK(probe_patch(frame,&patch,LOS_DRAW_STROKE,&quads) && quads == 2);
     for (u32 i = 0; i < quads*4; i++) {
-        const float *v = g_los_overlay_vertices[i].position;
+        const float *v = g_gd_overlay_vertices[i].position;
         CHECK(v[0]*v[0]+v[1]*v[1] <= 100*100*1.0001f);
     }
     quads = 0;
     /* Stroke colour/width is independent of fill opacity and clipped at radius. */
     frame->header.radius = 1; g_los_overlay_opacity = 1;
-    los_overlay_point a = {{1,0,0},2}, b = {{0,1,0},2};
+    world_overlay_point a = {{1,0,0},2}, b = {{0,1,0},2};
     CHECK(probe_end(los_contour_stroke(probe_begin(),frame,&a,&b),&quads) && quads == 1);
     for (u32 i = 0; i < 4; i++) {
-        const los_mesh_vertex *v = &g_los_overlay_vertices[i];
+        const gd_mesh_vertex *v = &g_gd_overlay_vertices[i];
         CHECK(v->colour == 0xFFFFFFFF);
         CHECK(v->position[0]*v->position[0]+v->position[1]*v->position[1] <= 1.000001f);
     }
@@ -532,17 +532,17 @@ static void check_transition_refinement(void)
     CHECK(frame->header.edge_count == 1);
     los_contour_track(frame,a); los_contour_track(frame,b);
     CHECK(frame->header.edge_count == 1); /* Shared-edge deduplication. */
-    los_overlay_point coarse, refined, reverse;
+    world_overlay_point coarse, refined, reverse;
     CHECK(los_contour_crossing(frame,a,b,&coarse) && coarse.position[0] == 16);
     u32 probes = 0;
     while (frame->header.edge_next < frame->header.edge_count && probes++ < 8)
         los_contour_sample(frame,&ground);
     CHECK(probes == 5 && frame->header.edge_next == 1);
     CHECK(los_contour_crossing(frame,a,b,&refined) && los_contour_crossing(frame,b,a,&reverse));
-    CHECK(los_close(refined.position[0],17.25f,1));
+    CHECK(world_close(refined.position[0],17.25f,1));
     CHECK(refined.position[0] > coarse.position[0]);
     CHECK(refined.position[0] == reverse.position[0] && refined.position[2] == reverse.position[2]);
-    CHECK(los_close(refined.position[2],terrain_z(refined.position[0],refined.position[1]),.01f));
+    CHECK(world_close(refined.position[2],terrain_z(refined.position[0],refined.position[1]),.01f));
     CHECK(refined.position[2] > coarse.position[2]+99); /* Height was queried. */
     /* A missing transition height invalidates the edge, rather than connecting
      * geometry across a known gap. Restarting clears records from the old sweep. */
@@ -575,15 +575,15 @@ static void check_coarse_transitions(void)
         los_overlay_sample(frame,reverse ? b : a,&ground);
         los_overlay_sample(frame,reverse ? a : b,&ground);
         CHECK(frame->header.edge_count == 1);
-        los_overlay_point before, after;
+        world_overlay_point before, after;
         CHECK(los_contour_crossing(frame,a,b,&before));
         u32 jobs = 0;
         while (frame->header.edge_next < frame->header.edge_count && jobs++ < 8)
             los_contour_sample(frame,&ground);
         CHECK(frame->header.edge_next == frame->header.edge_count);
         CHECK(los_contour_crossing(frame,a,b,&after));
-        CHECK(los_close(after.position[0],17.25f,1));
-        CHECK(!los_close(before.position[0],after.position[0],.5f));
+        CHECK(world_close(after.position[0],17.25f,1));
+        CHECK(!world_close(before.position[0],after.position[0],.5f));
         CHECK(frame->points[a+1].state == 0); /* No fine-grid sampling needed. */
     }
     endpoint_oracle = contour_oracle = 0;
@@ -601,11 +601,11 @@ static void check_dense_continuation(void)
     frame->header.adaptive = 1;
     u32 count = los_overlay_point_count(frame), segments = los_overlay_ring_segments(frame);
     for (u32 i = 0; i < los_overlay_decoration_points(frame); i++) los_overlay_sample(frame,count+i,&ground);
-    static los_overlay_point saved[LOS_OVERLAY_MAX_RINGS*LOS_OVERLAY_RING*2];
+    static world_overlay_point saved[LOS_OVERLAY_MAX_RINGS*WORLD_OVERLAY_RING*2];
     /* Known missing terrain must survive promotion, including the second ring. */
     frame->ring[7].state = frame->ring[segments*2+11].state = 3;
     memcpy(saved,frame->ring,sizeof saved);
-    los_overlay_point point = {{1,2,3},2};
+    world_overlay_point point = {{1,2,3},2};
     frame->points[123] = point;
     frame->header.edge_count = 1; frame->header.edge_next = 0;
     frame->edges[0] = (los_contour_edge){1,2,.25f,456};
@@ -616,12 +616,12 @@ static void check_dense_continuation(void)
     CHECK(frame->header.started_tick == started && frame->header.edge_count == 1 && !frame->header.edge_next);
     CHECK(frame->edges[0].fraction == .25f && frame->edges[0].height == 456);
     CHECK(frame->points[123].state == 2 && frame->points[123].position[2] == 3);
-    for (u32 ring = 0; ring < detection.count; ring++) for (u32 angle = 0; angle < LOS_OVERLAY_RING; angle++)
+    for (u32 ring = 0; ring < detection.count; ring++) for (u32 angle = 0; angle < WORLD_OVERLAY_RING; angle++)
     for (u32 side = 0; side < 2; side++) {
-        const los_overlay_point *out = &frame->ring[(ring*LOS_OVERLAY_RING+angle)*2+side];
+        const world_overlay_point *out = &frame->ring[(ring*WORLD_OVERLAY_RING+angle)*2+side];
         if (angle%6) CHECK(!out->state);
         else {
-            const los_overlay_point *old = &saved[(ring*segments+angle/6)*2+side];
+            const world_overlay_point *old = &saved[(ring*segments+angle/6)*2+side];
             CHECK(out->state == old->state);
             for (u32 axis = 0; axis < 3; axis++) CHECK(out->position[axis] == old->position[axis]);
         }
@@ -653,12 +653,12 @@ static void check_moving_ring_outline(void)
         radii[side] = x*x+y*y;
     }
     for (u32 i = 0; i < quads*4; i++) {
-        const los_mesh_vertex *v = &g_los_overlay_vertices[i];
+        const gd_mesh_vertex *v = &g_gd_overlay_vertices[i];
         float x = v->position[0]-frame->header.origin[0], y = v->position[1]-frame->header.origin[1];
-        CHECK(los_close(x*x+y*y,radii[i%2],.02f));
-        CHECK(los_finite(v->position[2]));
+        CHECK(world_close(x*x+y*y,radii[i%2],.02f));
+        CHECK(is_finite(v->position[2]));
         if (i >= 4 && i%4 < 2) for (u32 axis = 0; axis < 3; axis++)
-            CHECK(v->position[axis] == g_los_overlay_vertices[i-2].position[axis]);
+            CHECK(v->position[axis] == g_gd_overlay_vertices[i-2].position[axis]);
     }
     CHECK(ground_queries == queries && counter == time); /* No render-side terrain queries. */
     frame->ring[1].state = 3;
@@ -680,7 +680,7 @@ static void check_world_lattice_and_grid(void)
         if (sweep) origin[0] += step*7.3f, origin[1] -= step*2.6f;
         los_overlay_begin(&unit,origin,3000,64,tick,0,0,1);
         step = frame->header.step;
-        CHECK(los_close(step,6000.0f/62,.001f));
+        CHECK(world_close(step,6000.0f/62,.001f));
         float *out = sweep ? second : first;
         los_overlay_lattice(frame,10,20,&out[0],&out[1]);
         out[0] += origin[0]; out[1] += origin[1];
@@ -693,13 +693,13 @@ static void check_world_lattice_and_grid(void)
     }
     for (u32 i = 0; i < 2; i++) {
         float cells = (second[i]-first[i])/step, rounded = (float)(int)(cells+(cells >= 0 ? .5f : -.5f));
-        CHECK(los_close(cells,rounded,.01f) && rounded != 0);
+        CHECK(world_close(cells,rounded,.01f) && rounded != 0);
     }
     /* Grid strips cross a hidden quad on world multiples of the spacing. */
     memset(&frame->header,0,sizeof frame->header);
     frame->header.units_per_metre = 1; frame->header.radius = 1000000;
     const float xy[4][2] = {{150,450},{150,150},{450,450},{450,150}};
-    for (u32 i = 0; i < 4; i++) frame->points[i] = (los_overlay_point){{xy[i][0],xy[i][1],0},2};
+    for (u32 i = 0; i < 4; i++) frame->points[i] = (world_overlay_point){{xy[i][0],xy[i][1],0},2};
     const los_overlay_quad patch = {0,1,2,3};
     u32 quads = 0;
     CHECK(probe_patch(frame,&patch,LOS_DRAW_STROKE,&quads) && !quads);
@@ -707,12 +707,12 @@ static void check_world_lattice_and_grid(void)
     /* Lines 200..400 on each axis, each split once by the mesh diagonal. */
     CHECK(quads == 3*2*2);
     for (u32 q = 0; q < quads; q++) {
-        const los_mesh_vertex *v = &g_los_overlay_vertices[q*4];
-        CHECK(v->colour == 0xA0FFFFFF && los_close(v->position[2],32,.01f));
+        const gd_mesh_vertex *v = &g_gd_overlay_vertices[q*4];
+        CHECK(v->colour == 0xA0FFFFFF && world_close(v->position[2],32,.01f));
         float x = (v[0].position[0]+v[1].position[0])*.5f, y = (v[0].position[1]+v[1].position[1])*.5f;
-        int vertical = los_close(v[0].position[0],v[2].position[0],.01f);
+        int vertical = world_close(v[0].position[0],v[2].position[0],.01f);
         float line = vertical ? x : y;
-        CHECK(los_close(line,200,.01f) || los_close(line,300,.01f) || los_close(line,400,.01f));
+        CHECK(world_close(line,200,.01f) || world_close(line,300,.01f) || world_close(line,400,.01f));
     }
     quads = 0; g_los_overlay_grid_metres = 0;
     CHECK(probe_patch(frame,&patch,LOS_DRAW_GRID,&quads) && !quads);
@@ -726,7 +726,7 @@ static void check_transition_capacity(void)
     memset(frame->edge_hash,0,sizeof frame->edge_hash);
     frame->header.cells = 512;
     for (u32 y = 0; y <= 512; y++) for (u32 x = 0; x <= 512; x++)
-        frame->points[y*513+x] = (los_overlay_point){{(float)x,(float)y,0},(x+y)%2 ? 1 : 2};
+        frame->points[y*513+x] = (world_overlay_point){{(float)x,(float)y,0},(x+y)%2 ? 1 : 2};
     for (u32 i = 0; i < LOS_OVERLAY_MAX_POINTS; i++) los_contour_track(frame,i);
     CHECK(frame->header.edge_count == LOS_CONTOUR_MAX_EDGES && frame->header.edge_overflow);
     u32 records = 0;
@@ -738,7 +738,7 @@ static void check_transition_capacity(void)
     /* Saturation still renders all sampled topology with midpoint crossings. */
     u32 a = LOS_OVERLAY_MAX_POINTS-2, b = a+1;
     CHECK(!frame->edge_hash[los_contour_slot(frame,a,b)]);
-    los_overlay_point point;
+    world_overlay_point point;
     CHECK(los_contour_crossing(frame,a,b,&point) && point.position[0] == 511.5f);
 }
 
@@ -772,16 +772,16 @@ static void check_terrain_reuse_and_profile(void)
     /* Guard-band endpoints keep their real XY and terrain height past the
      * radius (the renderer clips at the circle), with the rim's visibility. */
     for (u32 i = 0; i < count; i++) los_overlay_sample(frame,i,&ground);
-    const los_overlay_point *edge = &frame->points[9*17+16];
+    const world_overlay_point *edge = &frame->points[9*17+16];
     float step = frame->header.step, guard = 256+step*1.414214f;
     float squared = edge->position[0]*edge->position[0]+edge->position[1]*edge->position[1];
     CHECK(edge->state == 1 && squared > 256*256 && squared <= guard*guard);
-    CHECK(los_close(edge->position[2],terrain_z(edge->position[0],edge->position[1]),.01f));
+    CHECK(world_close(edge->position[2],terrain_z(edge->position[0],edge->position[1]),.01f));
     for (u32 i = 0; i < count; i++) {
-        const los_overlay_point *p = &frame->points[i];
+        const world_overlay_point *p = &frame->points[i];
         float level = (float)los_overlay_point_level(frame,i%17,i/17), reach = 256+step*level*1.414214f;
         squared = p->position[0]*p->position[0]+p->position[1]*p->position[1];
-        if (los_overlay_surface(p)) CHECK(squared <= reach*reach+.1f);
+        if (gd_overlay_surface(p)) CHECK(squared <= reach*reach+.1f);
         else CHECK(p->state == 4);
     }
     /* Instrumentation records measured engine work only when explicitly on. */
@@ -790,7 +790,7 @@ static void check_terrain_reuse_and_profile(void)
     CHECK(before == counter);
     g_los_profile = 1;
     memset(&g_los_profile_query,0,sizeof g_los_profile_query);
-    los_overlay_point point = {{100,0,0},0}; los_overlay_classify(&point,&ground);
+    world_overlay_point point = {{100,0,0},0}; los_overlay_classify(&point,&ground);
     CHECK(g_los_profile_query.terrain_calls == 1 && g_los_profile_query.terrain_us == height_cost);
     CHECK(g_los_profile_query.visibility_calls == 1 && g_los_profile_query.visibility_us == 10);
     /* Exercise maximum-width log formatting under sanitizers. */
@@ -962,7 +962,7 @@ static void check_garrison(void)
     terrain_hit = 0;
     /* Range comparison must also start at the firing position. */
     district_obstacles = 0; context.range = 950;
-    los_overlay_point point = {{1000,0,0},0};
+    world_overlay_point point = {{1000,0,0},0};
     float z = terrain_z(1000,0);
     context.eye[2] = z+520;
     context.garrison.eye[1][2] = z+520;
@@ -1042,7 +1042,7 @@ static u32 task_index(void *task)
 }
 static void THISCALL task_register(void *task,void *self,int enabled)
 {
-    CHECK(self == task_manager && enabled == 1 && *(u32 *)task == (u32)g_los_task_vtable);
+    CHECK(self == task_manager && enabled == 1 && *(u32 *)task == (u32)g_render_task_vtable);
     tasks_pending[task_index(task)] = 1; tasks_registered++;
 }
 static void THISCALL task_reschedule(void *task,u32 delay)
@@ -1092,7 +1092,7 @@ static void check_whole_level_refinement(void)
     frame->header.active = 1; frame->header.cells = 128; frame->header.adaptive = 0;
     memset(frame->ring,0,sizeof frame->ring);
     for (u32 y = 0; y <= 128; y++) for (u32 x = 0; x <= 128; x++) {
-        los_overlay_point *p = &frame->points[y*129+x];
+        world_overlay_point *p = &frame->points[y*129+x];
         p->position[0] = x; p->position[1] = y; p->position[2] = 0;
         p->state = (x+y)%2 ? 1 : 2;
     }
@@ -1130,7 +1130,7 @@ static void check_stationary_refresh(void)
         CHECK(g_los_overlay_published.header.sequence == sequence);
         CHECK(tick-g_los_overlay_published.header.tick < 100);
     }
-    emitted = 0; los_render_overlay(batch); CHECK(emitted >= LOS_OVERLAY_RING);
+    emitted = 0; los_render_overlay(batch); CHECK(emitted >= WORLD_OVERLAY_RING);
     height_cost = 4; g_los_overlay_budget = 3000;
     for (u32 i = 0; i < 700 && !g_los_overlay_work.header.complete; i++) {
         update_cursor(); CHECK(g_los_overlay_published.header.complete);
@@ -1244,7 +1244,7 @@ static void check_firing_rings(void)
         *stealth = quiet;
         for (u32 i = 0; i < 1400 && (published->header.adaptive || !published->header.complete); i++) update_cursor();
         CHECK(published->header.complete && !published->header.adaptive);
-        CHECK(los_close(published->header.radius,g_los_overlay_work.header.radius,1));
+        CHECK(world_close(published->header.radius,g_los_overlay_work.header.radius,1));
     }
     ring_slack = 0;
 }
@@ -1266,7 +1266,7 @@ static void check_mesh_off(void)
     CHECK(published->header.complete && !published->header.mesh && published->points[0].state != 2);
     for (u32 i = 0; i < count; i++) g_los_overlay_render.points[i].state = 2;
     emitted = 0; los_render_overlay(batch);
-    CHECK(emitted >= LOS_OVERLAY_RING && !g_los_render_build.patches && g_los_ring_layer.quads == frame->header.detection.count*LOS_OVERLAY_RING);
+    CHECK(emitted >= WORLD_OVERLAY_RING && !g_los_render_build.patches && g_los_ring_layer.quads == frame->header.detection.count*WORLD_OVERLAY_RING);
     /* The obstacle watch compares against published lattice points: not against a frame without any. */
     los_ground_context ground;
     CHECK(los_ground_prepare(&ground,shooter,0,LOS_MODE_SPOTTING));
@@ -1317,7 +1317,7 @@ static void check_adaptive_boundaries(void)
         los_overlay_lattice(frame,x+1,256,&right,&row);
         left += frame->header.origin[0]; right += frame->header.origin[0]; row += frame->header.origin[1];
         if (oracle_hidden(left,row) == oracle_hidden(right,row)) continue;
-        const los_overlay_point *a = &frame->points[256*513+x], *b = a+1;
+        const world_overlay_point *a = &frame->points[256*513+x], *b = a+1;
         CHECK(a->state == (oracle_hidden(left,row) ? 2u : 1u));
         CHECK(b->state == (oracle_hidden(right,row) ? 2u : 1u));
         transitions++;
@@ -1327,7 +1327,7 @@ static void check_adaptive_boundaries(void)
      * every patch to subdivide, filling both FIFO ends. The queue must fit,
      * and duplicate midpoint jobs must not query the engine. */
     for (u32 y = 0; y <= 512; y++) for (u32 x = 0; x <= 512; x++) {
-        los_overlay_point *p = &frame->points[y*513+x];
+        world_overlay_point *p = &frame->points[y*513+x];
         p->state = (x/2)%2 ? 1 : 2; p->position[2] = 100.0f*(x*x+y*y);
     }
     los_adaptive_begin(frame); queries = ground_queries; slots = 0;
@@ -1344,7 +1344,7 @@ static void check_fast_motion(void)
     distance_multiplier = .35f; optics_range = 260000;
     endpoint_oracle = 0; run_count = 0; g_los_overlay_budget = 3000;
     *(u32 *)(shooter_spatial+0xE4) = shooter_kind = 4;
-    float units = los_units_per_metre();
+    float units = world_units_per_metre();
     u32 worst_age = 0, previews = 0;
     for (u32 mode = 1; mode <= 2; mode++) for (u32 cadence = 16; cadence <= 50; cadence += 34)
     for (u32 configured = 510; configured <= 512; configured += 2) {
@@ -1468,8 +1468,8 @@ static void check_detection_modes(void)
     CHECK(los_detection_prepare(&profile,LOS_MODE_SPOTTING,shooter,&context));
     const float expected[5] = {LOS_DETECTION_CALIBRATION*207792.203f,LOS_DETECTION_CALIBRATION*138528.141f,LOS_DETECTION_CALIBRATION*103896.102f,LOS_DETECTION_CALIBRATION*83116.883f,LOS_DETECTION_CALIBRATION*69264.070f};
     CHECK(profile.count == 5);
-    for (u32 i = 0; i < 5; i++) CHECK(los_close(profile.ranges[i],expected[i],1));
-    CHECK(los_close(profile.ranges[0]/los_units_per_metre(),2997.003f,.01f));
+    for (u32 i = 0; i < 5; i++) CHECK(world_close(profile.ranges[i],expected[i],1));
+    CHECK(world_close(profile.ranges[0]/world_units_per_metre(),2997.003f,.01f));
     CHECK(los_detection_radius(&profile) == profile.ranges[0] && context.range == 260000);
     const char *const stealth_names[5] = {"Poor","Medium","Good","Very Good","Exceptional"};
     const char *const optics_names[6] = {"Bad","Poor","Medium","Good","Very Good","Exceptional"};
@@ -1481,7 +1481,7 @@ static void check_detection_modes(void)
     CHECK(los_ground_prepare(&context,shooter,0,LOS_MODE_SPOTTING));
     CHECK(context.optical_strength == 80 && context.forest == .75f);
     CHECK(los_detection_prepare(&profile,LOS_MODE_SPOTTING,shooter,&context));
-    CHECK(profile.count == 5 && los_close(los_detection_radius(&profile),expected[0],1));
+    CHECK(profile.count == 5 && world_close(los_detection_radius(&profile),expected[0],1));
     /* Air optics (+34) never matter: the tool tracks ground targets only. */
     *(float *)(optics+0x34) = 0;
     CHECK(los_ground_prepare(&context,shooter,0,LOS_MODE_SPOTTING) && context.optical_strength == 80);
@@ -1513,24 +1513,24 @@ static void check_detection_modes(void)
     CHECK(los_detection_prepare(&profile,LOS_MODE_EXPOSURE,shooter,&context));
     CHECK(profile.count == 6 && context.range == 260000);
     const float exposure[6] = {LOS_DETECTION_CALIBRATION*51948.051f,LOS_DETECTION_CALIBRATION*77922.078f,LOS_DETECTION_CALIBRATION*103896.102f,LOS_DETECTION_CALIBRATION*155844.156f,LOS_DETECTION_CALIBRATION*220779.219f,260000};
-    for (u32 i = 0; i < 6; i++) CHECK(los_close(profile.ranges[i],exposure[i],1));
+    for (u32 i = 0; i < 6; i++) CHECK(world_close(profile.ranges[i],exposure[i],1));
     /* A forest cover bonus and a firing penalty are already combined by the
      * live visibility module; never apply cover a second time in the overlay. */
     *(float *)(visibility_module+0x24) = 2*3.75f*stealth_distance_scale;
     CHECK(los_detection_prepare(&profile,LOS_MODE_EXPOSURE,shooter,&context));
-    CHECK(los_close(profile.ranges[0],LOS_DETECTION_CALIBRATION*13852.814f,1));
+    CHECK(world_close(profile.ranges[0],LOS_DETECTION_CALIBRATION*13852.814f,1));
     *(float *)(visibility_module+0x24) = 2*3.75f*stealth_distance_scale/2;
     CHECK(los_detection_prepare(&profile,LOS_MODE_EXPOSURE,shooter,&context));
-    CHECK(los_close(profile.ranges[0],LOS_DETECTION_CALIBRATION*27705.628f,1));
+    CHECK(world_close(profile.ranges[0],LOS_DETECTION_CALIBRATION*27705.628f,1));
     *(float *)(visibility_module+0x24) = 2*stealth_distance_scale;
     optics_array[7] = saved_optics; optics_range = 260000;
     los_overlay_clear(); update_cursor();
     for (u32 i = 0; i < 100 && !g_los_overlay_work.header.complete; i++) update_cursor();
     CHECK(g_los_overlay_published.header.complete && g_los_overlay_published.header.detection.count == 5);
-    CHECK(los_close(g_los_overlay_work.header.radius,expected[0],1));
+    CHECK(world_close(g_los_overlay_work.header.radius,expected[0],1));
     CHECK(g_los_sweep_range == 260000);
     for (u32 i = 0; i < los_overlay_ring_points(&g_los_overlay_work); i++) {
-        const los_overlay_point *point = &g_los_overlay_work.ring[i];
+        const world_overlay_point *point = &g_los_overlay_work.ring[i];
         float x = point->position[0]-g_los_overlay_work.header.origin[0];
         float y = point->position[1]-g_los_overlay_work.header.origin[1];
         CHECK(x*x+y*y <= expected[0]*expected[0]+expected[0]);
@@ -1550,16 +1550,16 @@ static void check_detection_modes(void)
     CHECK(!g_los_overlay_published.header.complete && !g_los_retain_detail);
     for (u32 i = 0; i < 100 && !g_los_overlay_work.header.complete; i++) update_cursor();
     CHECK(g_los_overlay_published.header.complete && g_los_overlay_work.header.detection.count == 6);
-    emitted = 0; los_render_overlay(batch); CHECK(emitted >= 6*LOS_OVERLAY_RING);
+    emitted = 0; los_render_overlay(batch); CHECK(emitted >= 6*WORLD_OVERLAY_RING);
     /* Check each sampled circle at its actual radius, including ring wrap. */
     los_overlay_frame *frame = &g_los_overlay_work;
     for (u32 ring = 0; ring < 6; ring++) {
-        const los_overlay_point *p = &frame->ring[ring*LOS_OVERLAY_RING*2];
-        CHECK(los_close(p->position[0]-frame->header.origin[0],
-            exposure[ring]-2*los_units_per_metre(),1));
+        const world_overlay_point *p = &frame->ring[ring*WORLD_OVERLAY_RING*2];
+        CHECK(world_close(p->position[0]-frame->header.origin[0],
+            exposure[ring]-2*world_units_per_metre(),1));
         CHECK(p->state == 1);
         for (u32 i = 0; i < 4; i++) {
-            const los_overlay_point *corner = &frame->labels[ring*4+i];
+            const world_overlay_point *corner = &frame->labels[ring*4+i];
             CHECK(corner->state == 1);
             float x = corner->position[0]-frame->header.origin[0];
             float y = corner->position[1]-frame->header.origin[1];
@@ -1576,28 +1576,28 @@ static void check_detection_modes(void)
             before[i][axis] = frame->labels[i].position[axis]-frame->header.origin[axis];
         u32 shown = g_los_overlay_published.header.sequence;
         view_set_angle(-1.5707963f);
-        CHECK(los_close(g_view_right[0],0,1e-6f) && los_close(g_view_right[1],1,1e-6f));
+        CHECK(world_close(g_view_right[0],0,1e-6f) && world_close(g_view_right[1],1,1e-6f));
         update_cursor();
         los_render_overlay(batch);
         CHECK(g_los_overlay_published.header.sequence == shown);
         const los_overlay_frame *copies[3] = {frame,&g_los_overlay_published,&g_los_overlay_render};
         for (u32 k = 0; k < 3; k++) for (u32 i = 0; i < 24; i++) {
-            const los_overlay_point *p = &copies[k]->labels[i];
+            const world_overlay_point *p = &copies[k]->labels[i];
             CHECK(p->state == 1 &&
-                  los_close(p->position[0]-copies[k]->header.origin[0],-before[i][1],1) &&
-                  los_close(p->position[1]-copies[k]->header.origin[1],before[i][0],1));
+                  world_close(p->position[0]-copies[k]->header.origin[0],-before[i][1],1) &&
+                  world_close(p->position[1]-copies[k]->header.origin[1],before[i][0],1));
         }
         view_set_angle(0);
         CHECK(g_view_right[0] == 1 && g_view_right[1] == 0);
         update_cursor();
         for (u32 i = 0; i < 24; i++)
-            CHECK(los_close(frame->labels[i].position[0]-frame->header.origin[0],before[i][0],1) &&
-                  los_close(frame->labels[i].position[1]-frame->header.origin[1],before[i][1],1));
+            CHECK(world_close(frame->labels[i].position[0]-frame->header.origin[0],before[i][0],1) &&
+                  world_close(frame->labels[i].position[1]-frame->header.origin[1],before[i][1],1));
     }
     u32 queries = ground_queries, snapshots = snapshot_calls, before_labels = emitted;
     u32 label_quads = 0;
     CHECK(los_overlay_draw_labels(batch,frame,(const float [2]){0,0},&label_quads));
-    if (label_quads) CHECK(los_overlay_flush(batch,label_quads));
+    if (label_quads) CHECK(gd_overlay_flush(batch,label_quads));
     CHECK(emitted > before_labels+6 && queries == ground_queries && snapshots == snapshot_calls);
     for (u32 i = 0; i < 24; i++) frame->labels[i].state = 3;
     u32 prior = allocations; label_quads = 0;
@@ -1607,8 +1607,8 @@ static void check_detection_modes(void)
     u32 sequence = frame->header.sequence;
     *(float *)(visibility_module+0x24) *= 3.75f; update_cursor();
     CHECK(frame->header.sequence != sequence && g_los_overlay_published.header.active);
-    CHECK(los_close(frame->header.radius,LOS_DETECTION_CALIBRATION*220/(2*3.75f*stealth_distance_scale),1) &&
-          los_close(frame->header.detection.ranges[0],LOS_DETECTION_CALIBRATION*13852.814f,1));
+    CHECK(world_close(frame->header.radius,LOS_DETECTION_CALIBRATION*220/(2*3.75f*stealth_distance_scale),1) &&
+          world_close(frame->header.detection.ranges[0],LOS_DETECTION_CALIBRATION*13852.814f,1));
     *(float *)(visibility_module+0x24) = 0; update_cursor();
     CHECK(!g_los_overlay_published.header.active);
     *(float *)(visibility_module+0x24) = 2*stealth_distance_scale;
@@ -1621,15 +1621,15 @@ static void check_detection_modes(void)
     *(u32 *)(shooter_spatial+0xE4) = 2;
     alt = 0; update_cursor(); CHECK(!g_los_overlay_published.header.active);
     /* Fill has a uniform white wash alpha; visibility is clipped geometry. */
-    los_overlay_point clear = {{0,0,0},1};
+    world_overlay_point clear = {{0,0,0},1};
     u32 quads = 0; g_los_overlay_opacity = 50;
     CHECK(los_contour_fill_colour(50) == 0x18FFFFFF && los_contour_fill_colour(100) == 0x30FFFFFF);
     for (u32 i = 0; i < 6; i++) {
         quads = 0;
-        CHECK(los_overlay_add_quad(batch,&clear,&clear,&clear,&clear,
+        CHECK(gd_overlay_add_quad(batch,&clear,&clear,&clear,&clear,
             los_detection_colour(LOS_MODE_EXPOSURE,i),&quads));
         const u32 colours[6] = {0xFFFF5454u,0xFFFF5454u,0xFFFFA845u,0xFF7FFF75u,0xFF7FFF75u,0xFF75FFFFu};
-        CHECK(g_los_overlay_vertices[0].colour == colours[i]);
+        CHECK(g_gd_overlay_vertices[0].colour == colours[i]);
     }
     g_los_overlay_opacity = 100;
 }
@@ -1702,9 +1702,9 @@ static void check_supply_radius(void)
             CHECK(h->next == h->total && h->total == (weapons ? 122u : 0u)+(armor ? LOS_ARMOR_POINTS : 0u));
             if (!weapons) continue;
             CHECK(h->rings[0].radius == radii[k] && !h->rings[0].minimum && h->rings[0].weapon == LOS_SUPPLY_RING);
-            const los_overlay_point *p = &g_los_extras_work.points[los_extras_ring_base(h)];
-            CHECK(los_close(p[0].position[0]-h->origin[0],radii[k]-h->units*2,.1f));
-            if (!armor) CHECK(g_los_soft_out.colour[0] == yellow);
+            const world_overlay_point *p = &g_los_extras_work.points[los_extras_ring_base(h)];
+            CHECK(world_close(p[0].position[0]-h->origin[0],radii[k]-h->units*2,.1f));
+            if (!armor) CHECK(g_gd_soft_out.colour[0] == yellow);
         }
     }
     /* A changed live radius starts a fresh circle. */
@@ -1742,9 +1742,9 @@ static void check_supply_radius(void)
         CHECK(h->rings[2].weapon == 0 && h->rings[2].minimum);
         CHECK(h->total == 3*122+2*4 && los_extras_label_base(h) == 3*122);
         float ax, ay, centre[2] = {0,0};
-        los_overlay_ring_direction(los_extras_label_angle(0),&ax,&ay);
+        world_overlay_ring_direction(los_extras_label_angle(0),&ax,&ay);
         for (u32 corner = 0; corner < 4; corner++) {
-            const los_overlay_point *p = &g_los_extras_work.points[los_extras_label_base(h)+corner];
+            const world_overlay_point *p = &g_los_extras_work.points[los_extras_label_base(h)+corner];
             centre[0] += (p->position[0]-h->origin[0])/4; centre[1] += (p->position[1]-h->origin[1])/4;
         }
         CHECK(centre[0]*ax+centre[1]*ay > .5f*30000);
@@ -1983,29 +1983,29 @@ static void check_extra_features(void)
     /* Both boundaries are +/-45 degrees from hull +X. A turret rotation does
      * not enter this capture path. */
     float x = f->points[0].position[0]-h.origin[0], y = f->points[0].position[1]-h.origin[1];
-    CHECK(x > 0 && y < 0 && los_close(x,-y,.01f));
-    CHECK(los_close(f->points[48].position[0]-h.origin[0],
+    CHECK(x > 0 && y < 0 && world_close(x,-y,.01f));
+    CHECK(world_close(f->points[48].position[0]-h.origin[0],
                     f->points[48].position[1]-h.origin[1],.01f));
     /* The weapon ring is not capped by the existing 13,000-unit optics limit. */
-    CHECK(los_close(f->points[LOS_ARMOR_POINTS].position[0]-h.origin[0],30000-h.units*2,.1f));
+    CHECK(world_close(f->points[LOS_ARMOR_POINTS].position[0]-h.origin[0],30000-h.units*2,.1f));
     /* Caption corners sit inside their ring, each ring at its own angle. */
     for (u32 ring = 0; ring < h.count; ring++) {
         float centre[2] = {0,0};
         for (u32 corner = 0; corner < 4; corner++) {
-            const los_overlay_point *p = &f->points[los_extras_label_base(&h)+ring*4+corner];
+            const world_overlay_point *p = &f->points[los_extras_label_base(&h)+ring*4+corner];
             float dx = p->position[0]-h.origin[0], dy = p->position[1]-h.origin[1];
             CHECK(p->state == 1 && dx*dx+dy*dy < h.rings[ring].radius*h.rings[ring].radius);
             centre[0] += dx/4; centre[1] += dy/4;
         }
         float ax, ay;
-        los_overlay_ring_direction(los_extras_label_angle(ring),&ax,&ay);
+        world_overlay_ring_direction(los_extras_label_angle(ring),&ax,&ay);
         CHECK(centre[0]*ax+centre[1]*ay > .5f*h.rings[ring].radius);
     }
     /* Turning the camera half round re-lays only the captions, mirrored through
      * the ring's centre and reading the other way along the ground. */
     {
         u32 base = los_extras_label_base(&h);
-        static los_overlay_point rings[LOS_EXTRA_MAX_POINTS];
+        static world_overlay_point rings[LOS_EXTRA_MAX_POINTS];
         memcpy(rings,f->points,sizeof rings);
         f->header.next = h.total;   /* all sampled above */
         float turned[4] = {-1,0,0,-1};
@@ -2013,8 +2013,8 @@ static void check_extra_features(void)
         for (u32 i = 0; i < base; i++) CHECK(rings[i].state == f->points[i].state &&
             rings[i].position[0] == f->points[i].position[0] && rings[i].position[1] == f->points[i].position[1]);
         for (u32 i = base; i < h.total; i++)
-            CHECK(los_close(f->points[i].position[0]-h.origin[0],-(rings[i].position[0]-h.origin[0]),1) &&
-                  los_close(f->points[i].position[1]-h.origin[1],-(rings[i].position[1]-h.origin[1]),1));
+            CHECK(world_close(f->points[i].position[0]-h.origin[0],-(rings[i].position[0]-h.origin[0]),1) &&
+                  world_close(f->points[i].position[1]-h.origin[1],-(rings[i].position[1]-h.origin[1]),1));
         float plain[4] = {1,0,0,1};
         los_extras_relabel(f,plain);
         f->header.next = h.next;
@@ -2028,26 +2028,26 @@ static void check_extra_features(void)
     for (u32 i = 0; i < sizeof headings/sizeof headings[0]; i++) {
         set_hull_heading(headings[i][0],headings[i][1]);
         CHECK(los_extras_prepare(&invalid,shooter,LOS_CONTROL_ARMOR) && invalid.armor);
-        CHECK(los_close(invalid.forward[0],headings[i][0],.0001f) &&
-              los_close(invalid.forward[1],headings[i][1],.0001f));
+        CHECK(world_close(invalid.forward[0],headings[i][0],.0001f) &&
+              world_close(invalid.forward[1],headings[i][1],.0001f));
         f->header = invalid; los_extras_sample(f,24);
         float r = h.units*(LOS_ARMOR_LENGTH-2);
-        CHECK(los_close(f->points[24].position[0]-h.origin[0],r*headings[i][0],.02f) &&
-              los_close(f->points[24].position[1]-h.origin[1],r*headings[i][1],.02f));
+        CHECK(world_close(f->points[24].position[0]-h.origin[0],r*headings[i][0],.02f) &&
+              world_close(f->points[24].position[1]-h.origin[1],r*headings[i][1],.02f));
     }
     /* Pitch on a slope changes the projected length, not the ground heading. */
     const float pitched[12] = {.36f,.48f,.8f,0, -.8f,.6f,0,0, -.48f,-.64f,.6f,0};
     memcpy(shooter_spatial+0xA0,pitched,sizeof pitched);
     CHECK(los_extras_prepare(&invalid,shooter,LOS_CONTROL_ARMOR) && invalid.armor);
-    CHECK(los_close(invalid.forward[0],.6f,.0001f) && los_close(invalid.forward[1],.8f,.0001f));
+    CHECK(world_close(invalid.forward[0],.6f,.0001f) && world_close(invalid.forward[1],.8f,.0001f));
     set_hull_heading(0,1);
     CHECK(los_extras_prepare(&invalid,shooter,LOS_CONTROL_ARMOR) && invalid.armor);
     f->header = invalid; los_extras_sample(f,24);
-    CHECK(los_close(f->points[24].position[0],h.origin[0],.01f) && f->points[24].position[1] > h.origin[1]);
+    CHECK(world_close(f->points[24].position[0],h.origin[0],.01f) && f->points[24].position[1] > h.origin[1]);
     front_threshold = .5f;
     CHECK(los_extras_prepare(&invalid,shooter,LOS_CONTROL_ARMOR));
     f->header = invalid; los_extras_sample(f,0);
-    CHECK(los_close(f->points[0].position[0]-h.origin[0],(LOS_ARMOR_LENGTH*h.units-2*h.units)*.5f,.02f));
+    CHECK(world_close(f->points[0].position[0]-h.origin[0],(LOS_ARMOR_LENGTH*h.units-2*h.units)*.5f,.02f));
     front_threshold = .70710678118f;
     *(u32 *)(shooter_spatial+0xE4) = 4;
     CHECK(los_extras_prepare(&invalid,shooter,LOS_CONTROL_ARMOR) && !invalid.armor && !invalid.total);
@@ -2107,7 +2107,7 @@ static void check_extra_features(void)
     }
     /* On the move, a step every 66 ms: the rings go along evenly in every frame, whenever their new ground is ready. */
     {
-        float *x = (float *)(shooter_spatial+0x30), kept = *x, kept_slack = ring_slack, pace = los_units_per_metre()*3, last = 0, least = 1e9f, most = 0;
+        float *x = (float *)(shooter_spatial+0x30), kept = *x, kept_slack = ring_slack, pace = world_units_per_metre()*3, last = 0, least = 1e9f, most = 0;
         long long now = counter;
         u32 began = tick;
         ring_slack = 5;
@@ -2117,13 +2117,13 @@ static void check_extra_features(void)
             if (ms%11 == 0) los_update(cursor,0);
             if (ms%5) continue;
             emitted = 0; los_render_extras(batch); CHECK(emitted == 40+60+30);
-            const los_overlay_point *ring = &g_los_extras_shown[LOS_ARMOR_POINTS];
+            const world_overlay_point *ring = &g_los_extras_shown[LOS_ARMOR_POINTS];
             float centre = (ring[0].position[0]+ring[LOS_EXTRA_SEGMENTS].position[0])*.5f, d = centre-last;      /* opposite inner points */
             if (ms > 400 && ms < 900) { if (d < least) least = d; if (d > most) most = d; }
             last = centre;
         }
         printf("Weapon rings on the move: %.2f to %.2f of an even pace\n",least/(pace*5/66),most/(pace*5/66));
-        CHECK(least > pace*5/66*.6f && most < pace*5/66*1.4f && los_close(last,*x,.1f));
+        CHECK(least > pace*5/66*.6f && most < pace*5/66*1.4f && world_close(last,*x,.1f));
         *x = kept;
         for (u32 i = 0; i < 40; i++) { tick += 10; counter += 10000; los_update(cursor,0); }
         emitted = 0; los_render_extras(batch); counter += 200000; los_render_extras(batch); ring_slack = kept_slack;
@@ -2320,9 +2320,9 @@ static void check_cursor_and_mesh(void)
     for (u32 i = 0; i < 30 && !g_los_overlay_work.header.complete; i++) { tick += 16; input_cursor(position); }
     /* Open ground is clear: only the line around the range and the observer's centre marker, white dot then dark rim. */
     emitted = 0; los_render_overlay(batch); CHECK(emitted == LOS_EDGE_PIECES+2*LOS_MARKER_SEGMENTS);
-    const los_overlay_point *rim = g_los_overlay_render.header.marker;
+    const world_overlay_point *rim = g_los_overlay_render.header.marker;
     CHECK(g_los_overlay_render.header.shooter_id == LOS_CURSOR_ID && rim[0].state == 1);
-    CHECK(los_close(rim[0].position[0]-position[0],LOS_MARKER_RADIUS*los_units_per_metre(),1));
+    CHECK(world_close(rim[0].position[0]-position[0],LOS_MARKER_RADIUS*world_units_per_metre(),1));
     CHECK(rim[0].position[2] == terrain_z(rim[0].position[0],rim[0].position[1]));
     /* The free observer never draws rings: OPT, SLT, WPN and FA neither
      * restart its sweep nor add anything to the mesh and centre marker. */
@@ -2561,7 +2561,7 @@ static void cw_begin(void)
     manager = cw_manager;
     *(u32 *)(cw_manager+0xCC) = 0xF;
     *(u32 *)(cw_manager+0x14) = (u32)cw_smoke; *(u32 *)(cw_manager+0x18) = 0; *(u32 *)(cw_manager+0x128) = (u32)cw_smoke_type;
-    g_los_floor_root = &cw_floor_root; g_los_zones_root = &cw_zones_root;
+    g_world_floor_root = &cw_floor_root; g_los_zones_root = &cw_zones_root;
     g_los_page = cw_page; g_los_unpack = cw_unpack; g_los_unpin = cw_unpin; g_los_type = cw_type_of;
     *(u32 *)(cw_root+0x1C) = (u32)cw_scene; *(u32 *)(cw_scene+0x2C) = (u32)cw_floor;
     float edge[2] = {-CW_SIDE,-CW_SIDE}, far[2] = {CW_SIDE,CW_SIDE}, size[2] = {2*CW_SIDE/CW_GRID,2*CW_SIDE/CW_GRID};
@@ -2579,7 +2579,7 @@ static void cw_begin(void)
     *(float *)(cw_types[los_type_index(8)]+0x48) = 2000; cw_types[los_type_index(8)][0x55] = 1; *(float *)(cw_types[los_type_index(8)]+0xC) = 5; *(float *)(cw_types[los_type_index(8)]+0x10) = 6;
     cw_hills = 600;
 }
-static void cw_end(void) { manager = world; g_los_type = ground_type; g_los_floor_root = &no_floor; }
+static void cw_end(void) { manager = world; g_los_type = ground_type; g_world_floor_root = &no_floor; }
 
 /* The loader: which zones, lists and heights are copied, when a copy is kept, and what refuses one. */
 static void check_cached_world(void)
@@ -2637,7 +2637,7 @@ static void check_cached_world(void)
     float plate = cw_ground(-47000,38000)+cw_hills+900-los_world_height(&g_los_world,-44000,39000);
     CHECK(plate < .2f && plate > -.2f);
     CHECK(los_world_height(&g_los_world,CW_SIDE+5000,-CW_SIDE-10) == los_world_height(&g_los_world,CW_SIDE,-CW_SIDE));
-    CHECK(los_close(los_world_height(&g_los_world,CW_SIDE+5000,-CW_SIDE-10),cw_ground(CW_SIDE,-CW_SIDE),.2f));
+    CHECK(world_close(los_world_height(&g_los_world,CW_SIDE+5000,-CW_SIDE-10),cw_ground(CW_SIDE,-CW_SIDE),.2f));
     /* Of layers above one another the topmost counts, whichever comes first (water over the sea floor). */
     static los_world layers;
     los_face layer[2] = {{{0,4000,0},{0,0,4000},{700,700,700}},{{0,4000,0},{0,0,4000},{300,300,300}}};
@@ -2645,7 +2645,7 @@ static void check_cached_world(void)
     layers.max[0] = layers.max[1] = 4000;
     layers.faces = (los_faces){{0,0},1,1,layer,2,2,layer_start,layer_list};
     for (u32 i = 0; i < 2; i++) {
-        CHECK(los_close(los_world_height(&layers,1000,1000),700,.01f) && !los_world_height(&layers,3500,3500));
+        CHECK(world_close(los_world_height(&layers,1000,1000),700,.01f) && !los_world_height(&layers,3500,3500));
         layer_list[0] = 1; layer_list[1] = 0;
     }
     /* A terrain that is not what we expect: refused, with nothing held, until the next map. */
@@ -2688,7 +2688,7 @@ static void check_cached_world(void)
     u32 wet = 0;
     for (u32 y = 0; y < CW_NODES; y += 5) for (u32 x = 0; x < CW_NODES; x += 3) {
         float px = -CW_SIDE+(float)x*CW_PITCH, py = -CW_SIDE+(float)y*CW_PITCH, dry = cw_ground(px,py), z = los_world_height(&g_los_world,px,py);
-        if (dry < 4199) { CHECK(z == 4200); wet++; } else if (dry > 4201) CHECK(los_close(z,dry,.2f));
+        if (dry < 4199) { CHECK(z == 4200); wet++; } else if (dry > 4201) CHECK(world_close(z,dry,.2f));
     }
     CHECK(wet > 20);
     g_los_battle = battle;
@@ -2789,9 +2789,9 @@ static fn_los_terrain cw_kept_terrain; static fn_los_cells cw_kept_cells; static
 static void cw_mirror_engine(int on)
 {
     if (on) {
-        cw_kept_terrain = g_los_terrain; cw_kept_cells = g_los_cells; cw_kept_walk = g_los_walk;
-        g_los_terrain = cw_terrain; g_los_cells = cw_cells_of; g_los_walk = cw_walk;
-    } else { g_los_terrain = cw_kept_terrain; g_los_cells = cw_kept_cells; g_los_walk = cw_kept_walk; }
+        cw_kept_terrain = g_world_terrain; cw_kept_cells = g_los_cells; cw_kept_walk = g_los_walk;
+        g_world_terrain = cw_terrain; g_los_cells = cw_cells_of; g_los_walk = cw_walk;
+    } else { g_world_terrain = cw_kept_terrain; g_los_cells = cw_kept_cells; g_los_walk = cw_kept_walk; }
 }
 static void cw_context(los_ground_context *c)
 {
@@ -2910,20 +2910,20 @@ static u8 THISCALL cw_edge_terrain(void *self,const float *from,const float *to,
 static void check_border(void)
 {
     cw_begin(); cw_past_edge = 0; tick += 1000;
-    fn_los_terrain kept = g_los_terrain; g_los_terrain = cw_edge_terrain;
+    fn_los_terrain kept = g_world_terrain; g_world_terrain = cw_edge_terrain;
     float z;
-    CHECK(los_ground_height(100,-300,&z) && los_close(z,995,.01f));
-    CHECK(los_ground_height(CW_SIDE+70000,0,&z) && los_close(z,1600,.1f));
-    CHECK(los_ground_height(-CW_SIDE-1,CW_SIDE+5,&z) && los_close(z,1600,.1f));
-    CHECK(los_ground_height(CW_SIDE,-CW_SIDE,&z) && los_close(z,400,.1f) && !cw_past_edge);
+    CHECK(los_ground_height(100,-300,&z) && world_close(z,995,.01f));
+    CHECK(los_ground_height(CW_SIDE+70000,0,&z) && world_close(z,1600,.1f));
+    CHECK(los_ground_height(-CW_SIDE-1,CW_SIDE+5,&z) && world_close(z,1600,.1f));
+    CHECK(los_ground_height(CW_SIDE,-CW_SIDE,&z) && world_close(z,400,.1f) && !cw_past_edge);
     /* Another map at the same addresses is noticed in time; without a readable border the game's own answer stands. */
-    *(float *)(cw_floor+0x30) = 20000; tick += LOS_EDGES_MS;
-    CHECK(los_ground_height(50000,0,&z) && los_close(z,1200,.1f));
-    *(float *)(cw_floor+0x30) = -CW_SIDE; tick += LOS_EDGES_MS;
-    CHECK(los_ground_height(50000,0,&z) && los_close(z,1500,.1f) && !cw_past_edge);
-    *(float *)(cw_floor+0x30) = CW_SIDE; cw_floor_root = 0; tick += LOS_EDGES_MS;
+    *(float *)(cw_floor+0x30) = 20000; tick += WORLD_EDGES_MS;
+    CHECK(los_ground_height(50000,0,&z) && world_close(z,1200,.1f));
+    *(float *)(cw_floor+0x30) = -CW_SIDE; tick += WORLD_EDGES_MS;
+    CHECK(los_ground_height(50000,0,&z) && world_close(z,1500,.1f) && !cw_past_edge);
+    *(float *)(cw_floor+0x30) = CW_SIDE; cw_floor_root = 0; tick += WORLD_EDGES_MS;
     CHECK(los_ground_height(CW_SIDE+70000,0,&z) && z == -40000 && cw_past_edge == 1);
-    cw_floor_root = cw_root; g_los_terrain = kept;
+    cw_floor_root = cw_root; g_world_terrain = kept;
     cw_end();
 }
 
@@ -3010,7 +3010,7 @@ static void check_height_cost(void)
     cw_sweep_map(40,300);
     for (shooter_kind = 2; shooter_kind <= 4; shooter_kind += 2) for (u32 i = 0; i <= 4; i++) {
         const los_type_rules *r = los_world_rules_for(shooter_kind,(float)i/4);
-        CHECK(r && los_close(r->cost[los_type_index(2)],shooter_kind == 4 ? 2+(float)i/4 : 2,.0001f) && r->canopy[los_type_index(2)] == 700);
+        CHECK(r && world_close(r->cost[los_type_index(2)],shooter_kind == 4 ? 2+(float)i/4 : 2,.0001f) && r->canopy[los_type_index(2)] == 700);
     }
     shooter_kind = kept; cw_end();
 }
@@ -3174,23 +3174,23 @@ static void mj_compare(const char *of)
     u32 count = los_overlay_point_count(engine), all = count+los_overlay_decoration_points(engine), points = 0, differ = 0, inside = 0, hidden = 0;
     for (u32 i = 0; i < all; i++) los_overlay_sample(engine,i,&mj_ground);
     for (u32 i = 0; i < count; i++) {
-        const los_overlay_point *a = &ours->points[i], *b = &engine->points[i];
+        const world_overlay_point *a = &ours->points[i], *b = &engine->points[i];
         CHECK((a->state == 4) == (b->state == 4) && a->state != 0 && a->state != 3);
         if (a->state == 4) continue;
         points++; hidden += a->state == 2; differ += a->state != b->state;
         if (a->state != b->state) inside += !los_mesh_boundary(ours,i) && !los_mesh_boundary(engine,i);
-        CHECK(los_close(a->position[0],b->position[0],.01f) && los_close(a->position[1],b->position[1],.01f) && los_close(a->position[2],b->position[2],1.5f));
+        CHECK(world_close(a->position[0],b->position[0],.01f) && world_close(a->position[1],b->position[1],.01f) && world_close(a->position[2],b->position[2],1.5f));
     }
     for (u32 i = 0; i < los_overlay_ring_points(engine); i++) for (u32 k = 0; k < 3; k++)
-        CHECK(ours->ring[i].state == engine->ring[i].state && los_close(ours->ring[i].position[k],engine->ring[i].position[k],1.5f));
+        CHECK(ours->ring[i].state == engine->ring[i].state && world_close(ours->ring[i].position[k],engine->ring[i].position[k],1.5f));
     for (u32 i = 0; i < mj_rings.count*4; i++) for (u32 k = 0; k < 3; k++)
-        CHECK(ours->labels[i].state == 1 && los_close(ours->labels[i].position[k],engine->labels[i].position[k],1.5f));
+        CHECK(ours->labels[i].state == 1 && world_close(ours->labels[i].position[k],engine->labels[i].position[k],1.5f));
     /* It is drawn by its depths: the line runs where they pass 0, and only next to where the answers change does a point show
      * as the other. No edges are traced. */
     u32 width = h->cells+1, line = 0, other = 0, far = 0, off = 0, parted = 0;
     CHECK(h->field && !h->edge_count);
     for (u32 i = 0; i < count; i++) {
-        const los_overlay_point *b = &ours->points[i];
+        const world_overlay_point *b = &ours->points[i];
         u32 x = i%width, y = i/width, drawn = los_overlay_drawn(ours,i);
         CHECK(b->state == 4 ? drawn == 4 : drawn == (ours->depth[i] > 0 ? 2 : 1));
         float bx = b->position[0]-h->origin[0], by = b->position[1]-h->origin[1], within = h->radius-2*h->step;
@@ -3201,8 +3201,8 @@ static void mj_compare(const char *of)
             u32 n = k == 0 ? i-1 : k == 1 ? i-width : i-width+1;
             parted += (ours->points[n].state == 1 && b->state == 2) || (ours->points[n].state == 2 && b->state == 1);
             if (los_overlay_drawn(ours,n)+drawn != 3) continue;
-            const los_overlay_point *a = &ours->points[n];
-            los_overlay_point at;
+            const world_overlay_point *a = &ours->points[n];
+            world_overlay_point at;
             CHECK(los_contour_crossing(ours,n,i,&at));
             for (u32 j = 0; j < 3; j++) {
                 float low = a->position[j] < b->position[j] ? a->position[j] : b->position[j], high = a->position[j]+b->position[j]-low;
@@ -3275,7 +3275,7 @@ static void check_glide(void)
     do { now += 10000; } while (los_glide(7,1,at,units,now,seen) && ++calls < 100);
     CHECK(calls < 30 && !memcmp(seen,at,12));
     /* A tremble is no movement; a position that changes all the time is followed closely. */
-    at[0] += 5; now += 10000; CHECK(!los_glide(7,1,at,units,now,seen) && los_close(seen[0],at[0],6));
+    at[0] += 5; now += 10000; CHECK(!los_glide(7,1,at,units,now,seen) && world_close(seen[0],at[0],6));
     for (u32 i = 0; i < 200; i++) { at[0] += 20; now += 10000; los_glide(7,1,at,units,now,seen); }
     CHECK(at[0]-seen[0] < 100);
     /* Another unit, another battle, a jump, or a while without being asked: there at once. */
@@ -3296,7 +3296,7 @@ static void check_glide(void)
         int moving = los_glide(8,2,at,units,now,seen);
         float part = (seen[LOS_GLIDE_RADIUS]-before[LOS_GLIDE_RADIUS])/500;
         CHECK(part > 0 && part <= 1 && (moving || part == 1));
-        CHECK(los_close(seen[LOS_GLIDE_RANGE],before[LOS_GLIDE_RANGE]+903*part,.2f) && los_close(seen[LOS_GLIDE_FOREST],before[LOS_GLIDE_FOREST]+.1002f*part,.001f));
+        CHECK(world_close(seen[LOS_GLIDE_RANGE],before[LOS_GLIDE_RANGE]+903*part,.2f) && world_close(seen[LOS_GLIDE_FOREST],before[LOS_GLIDE_FOREST]+.1002f*part,.001f));
         if (!moving) break;
     } while (calls < 100);
     CHECK(calls > 3 && calls < 30 && !memcmp(seen,at,sizeof at));
@@ -3314,7 +3314,7 @@ static void check_fade_colours(void)
         for (u32 i = 0; i <= 100; i++) {
             u32 in = los_fade_colour(colours[c],(float)i/100,0), out = los_fade_colour(colours[c],(float)i/100,1);
             float x = (float)(in >> 24)/255, y = (float)(out >> 24)/255;
-            CHECK((in & 0xFFFFFF) == 0xFFFFFF && los_close(1-(1-x)*(1-y),a,.006f));
+            CHECK((in & 0xFFFFFF) == 0xFFFFFF && world_close(1-(1-x)*(1-y),a,.006f));
             CHECK(x >= last_in && y <= last_out && x-last_in < .03f && last_out-y < .03f);
             last_in = x; last_out = y;
         }
@@ -3343,7 +3343,7 @@ static void check_soft_field(void)
     memset(&f->header,0,sizeof f->header);
     f->header.cells = 20; f->header.step = 100; f->header.units_per_metre = 1; f->header.radius = 5000;
     for (u32 y = 0; y <= 20; y++) for (u32 x = 0; x <= 20; x++)
-        f->points[y*21+x] = (los_overlay_point){{(float)x*100,(float)y*100,(float)x*30+(float)y*7},1};
+        f->points[y*21+x] = (world_overlay_point){{(float)x*100,(float)y*100,(float)x*30+(float)y*7},1};
     f->points[12*21+16].state = 4;
     soft_field_of(f,.5f,15.3f);
     /* The distance to the boundary: to a hundredth of a cell next to it, a little too long further off, where it is added up. */
@@ -3361,7 +3361,7 @@ static void check_soft_field(void)
     f->points[5*21+4].state = 2;
     g_los_soft_work.right[5*21+4] = g_los_soft_work.up[5*21+4] = 64; g_los_soft_work.right[5*21+3] = g_los_soft_work.up[4*21+4] = 192;
     for (u32 y = 0; y <= 20; y++) los_soft_seed(f,y);
-    CHECK(los_close(g_los_soft_work.far[0][5*21+4],.1768f,.001f) && los_close(g_los_soft_work.far[0][5*21+5],.75f,.001f));
+    CHECK(world_close(g_los_soft_work.far[0][5*21+4],.1768f,.001f) && world_close(g_los_soft_work.far[0][5*21+5],.75f,.001f));
     for (u32 r = 0; r < LOS_SOFT_SPREAD; r++) for (u32 y = 0; y <= 20; y++) los_soft_spread(f,r,y);
     for (u32 y = 0; y <= 20; y++) los_soft_row(f,y);
     CHECK(f->depth[5*21+4] < 0 && f->depth[15*21+15] == (short)(-LOS_SOFT_DEEP*LOS_SOFT_UNIT));
@@ -3369,7 +3369,7 @@ static void check_soft_field(void)
     CHECK(los_soft_blocks(20) == 3);
     for (u32 b = 0; b < 9; b++) los_soft_block(f,b%3,b/3);
     CHECK(f->ground[0].stride == 8 && f->ground[3].stride == 8 && f->ground[2].stride == 0 && f->ground[8].stride == 0);
-    CHECK(los_close(f->ground[0].low,0,.01f) && los_close(f->ground[0].high,8*37,.01f));
+    CHECK(world_close(f->ground[0].low,0,.01f) && world_close(f->ground[0].high,8*37,.01f));
     CHECK(f->ground[4].stride == 0);                                       /* a point without ground */
     f->points[12*21+12].position[2] = 12*37;
     f->points[4*21+4].position[2] += 20; los_soft_block(f,0,0); CHECK(f->ground[0].stride == 4);
@@ -3564,7 +3564,7 @@ static void check_soft_resample(void)
         memcpy(h->grid,grid[turn],8); memcpy(h->origin,grid[turn],8);
         for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++) {
             float wx = h->grid[0]+((float)x-32)*h->step, wy = h->grid[1]+((float)y-32)*h->step, d = (wx*.6f+wy*.8f-90)/h->step;
-            f->points[y*65+x] = (los_overlay_point){{wx,wy,turn ? LOS_SOFT_NO_HEIGHT : 4000+wx*.1f-wy*.2f},turn ? 4 : 1};
+            f->points[y*65+x] = (world_overlay_point){{wx,wy,turn ? LOS_SOFT_NO_HEIGHT : 4000+wx*.1f-wy*.2f},turn ? 4 : 1};
             f->depth[y*65+x] = (short)((d > LOS_SOFT_DEEP ? LOS_SOFT_DEEP : d < -LOS_SOFT_DEEP ? -LOS_SOFT_DEEP : d)*LOS_SOFT_UNIT);
         }
         for (u32 b = 0; b < 64; b++) los_soft_block(f,b%8,b/8);
@@ -3577,8 +3577,8 @@ static void check_soft_resample(void)
             float z = g_los_soft.ground[g_los_soft.now][y*wide+x], is = g_los_soft.value[g_los_soft.now][y*wide+x];
             int had = wx > -2900 && wx < 3500 && wy > -3400 && wy < 3000;       /* the first mesh's own square */
             if (!(z < LOS_SOFT_NO_HEIGHT)) { missing++; CHECK(!had || wx < -2795 || wy < -3295 || wx > 3395 || wy > 2895); continue; }
-            CHECK(los_close(z,4000+wx*.1f-wy*.2f,.1f) && los_close(g_los_soft.target[y*wide+x],is,.01f));
-            if (d > -2 && d < 2) { near++; CHECK(los_close(is,d,.02f)); }
+            CHECK(world_close(z,4000+wx*.1f-wy*.2f,.1f) && world_close(g_los_soft.target[y*wide+x],is,.01f));
+            if (d > -2 && d < 2) { near++; CHECK(world_close(is,d,.02f)); }
         }
         CHECK(near > 200 && missing > 2000);
     }
@@ -3595,7 +3595,7 @@ static void check_soft_shapes(void)
     memset(h,0,sizeof *h);
     h->active = h->mesh = h->field = h->soft = 1; h->cells = 64; h->step = 100; h->units_per_metre = 1; h->radius = 2500;
     for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++)
-        f->points[y*65+x] = (los_overlay_point){{((float)x-32)*100,((float)y-32)*100,4000},1};
+        f->points[y*65+x] = (world_overlay_point){{((float)x-32)*100,((float)y-32)*100,4000},1};
     for (u32 border = 0; border < 2; border++) {
         h->bordered = border; h->border[0][0] = -2330; h->border[0][1] = -1270; h->border[1][0] = 1830; h->border[1][1] = 1540;
         soft_field_of(f,.4f,41.3f);
@@ -3617,9 +3617,9 @@ static void check_soft_shapes(void)
             if (!border && pass == LOS_DRAW_FILL) {
                 for (int y = -250; y < 250; y++) for (int x = -250; x < 250; x++)
                     right += x*x+y*y < 250*250 && (float)x+.5f+((float)y+.5f)*.4f > (41.3f-32-32*.4f)*10 ? 100 : 0;
-                CHECK(los_close(soft_area,right,right*.003f));
+                CHECK(world_close(soft_area,right,right*.003f));
             } else if (!border && pass == LOS_DRAW_STROKE)
-                CHECK(los_close(soft_area,2*half*2*LOS_STROKE*255/48,2*half*4*255/48*.02f));
+                CHECK(world_close(soft_area,2*half*2*LOS_STROKE*255/48,2*half*4*255/48*.02f));
         }
         g_los_overlay_opacity = opacity; g_los_overlay_grid_metres = metres;
     }
@@ -3635,7 +3635,7 @@ static void check_edge_line(void)
     memset(h,0,sizeof *h);
     h->active = h->mesh = h->soft = 1; h->cells = 64; h->step = 100; h->units_per_metre = 1; h->radius = 2500;
     for (u32 y = 0; y <= 64; y++) for (u32 x = 0; x <= 64; x++)
-        f.points[y*65+x] = (los_overlay_point){{((float)x-32)*100,((float)y-32)*100,4000+(float)x*10},1};
+        f.points[y*65+x] = (world_overlay_point){{((float)x-32)*100,((float)y-32)*100,4000+(float)x*10},1};
     for (u32 i = 0; i < 4; i++) {
         /* Of the moving picture; of an engine's sweep; of one that has every other point so far; and across the map's border. */
         h->field = i == 0; h->bordered = i == 3; h->border[0][0] = -9000; h->border[0][1] = -9000; h->border[1][0] = 0; h->border[1][1] = 9000;
@@ -3648,17 +3648,17 @@ static void check_edge_line(void)
         CHECK(los_overlay_draw_edge(batch,&f));
         drawn_on_map = fading = soft_measure = 0;
         float right = 2*3.14159265f*2500*2*LOS_STROKE*255/48;
-        CHECK(!soft_wrong && (i == 3 ? emitted+1 >= LOS_EDGE_PIECES/2 && emitted <= LOS_EDGE_PIECES/2 : emitted == LOS_EDGE_PIECES) && los_close(soft_area,i == 3 ? right/2 : right,right*.003f));
-        CHECK(los_close(soft_far,2500+LOS_STROKE,.1f) && los_close(soft_low[0],-2500-LOS_STROKE,.1f) && los_close(soft_high[1],2500+LOS_STROKE,.1f));
-        CHECK(i == 3 ? soft_high[0] < 12 : los_close(soft_high[0],2500+LOS_STROKE,.1f));
+        CHECK(!soft_wrong && (i == 3 ? emitted+1 >= LOS_EDGE_PIECES/2 && emitted <= LOS_EDGE_PIECES/2 : emitted == LOS_EDGE_PIECES) && world_close(soft_area,i == 3 ? right/2 : right,right*.003f));
+        CHECK(world_close(soft_far,2500+LOS_STROKE,.1f) && world_close(soft_low[0],-2500-LOS_STROKE,.1f) && world_close(soft_high[1],2500+LOS_STROKE,.1f));
+        CHECK(i == 3 ? soft_high[0] < 12 : world_close(soft_high[0],2500+LOS_STROKE,.1f));
         float z, slope[2];
-        CHECK(los_edge_ground(&f,1030,-470,&z,slope) && los_close(z,4320+103,.1f) && los_close(slope[0],.1f,.001f) && los_close(slope[1],0,.001f));
+        CHECK(los_edge_ground(&f,1030,-470,&z,slope) && world_close(z,4320+103,.1f) && world_close(slope[0],.1f,.001f) && world_close(slope[1],0,.001f));
         CHECK(!los_edge_ground(&f,9000,0,&z,slope));
     }
     g_los_soft.on = 0;
 }
 
-static void measure_ground(const los_mesh_vertex *v)
+static void measure_ground(const gd_mesh_vertex *v)
 {
     if (!(v->colour >> 24)) return;
     float z, slope[2], off = 1e9f;       /* between the picture's points, which mj_flick holds to the map */
@@ -3695,7 +3695,7 @@ static void mj_flick(void)
         for (u32 k = 0; k < wide*wide; k++) {
             float half = (float)h->cells*.5f, px = h->grid[0]+((float)(k%wide)-half)*h->step, py = h->grid[1]+((float)(k/wide)-half)*h->step;
             float z = g_los_soft.ground[g_los_soft.now][k];
-            if (z < LOS_SOFT_NO_HEIGHT) { if (i%20 == 0) CHECK(los_close(z,los_world_height(&g_los_world,px,py),1.5f)); }
+            if (z < LOS_SOFT_NO_HEIGHT) { if (i%20 == 0) CHECK(world_close(z,los_world_height(&g_los_world,px,py),1.5f)); }
             else CHECK(los_soft_within(px,py) < -h->step*.01f);
         }
     }
@@ -3716,26 +3716,26 @@ static void check_line_edges(void)
 {
     for (u32 i = 1; i <= 40; i++) {
         float pixel = (float)i*10, two[2] = {pixel,pixel};
-        los_line_edge e = los_line_edge_of(74,pixel);
-        CHECK(e.outer > e.inner && e.inner >= 0 && los_close(e.outer-e.inner,pixel,.01f));
-        CHECK(pixel > 296 ? e.part == LOS_LINE_FAINTEST : los_close(e.part*(e.outer+e.inner),148,.1f));
-        CHECK(los_line_points(two,74,74) == (pixel >= 148 ? 3 : 4));
+        gd_line_edge e = gd_line_edge_of(74,pixel);
+        CHECK(e.outer > e.inner && e.inner >= 0 && world_close(e.outer-e.inner,pixel,.01f));
+        CHECK(pixel > 296 ? e.part == GD_LINE_FAINTEST : world_close(e.part*(e.outer+e.inner),148,.1f));
+        CHECK(gd_line_points(two,74,74) == (pixel >= 148 ? 3 : 4));
     }
     float none[2] = {0,0};
-    CHECK(los_line_points(none,74,74) == 2);
+    CHECK(gd_line_points(none,74,74) == 2);
     /* From 10000 above and 10000 south, 45 degrees down, a screen of 1920 by 1080: along x and along y. */
     static float m[16] = {1,0,0,0, 0,1.2568f,.7071f,.7071f, 0,1.2568f,-.7071f,-.7071f, 0,0,14142,14142};
     float at[3] = {300,200,0}, w = at[1]*.7071f+14142;
-    g_view_screen[0] = 1920; g_view_screen[1] = 1080; los_line_view(m);
-    CHECK(los_close(los_line_pixel(at,0,1e6f),w/960,.5f));
+    g_view_screen[0] = 1920; g_view_screen[1] = 1080; gd_line_view(m);
+    CHECK(world_close(gd_line_pixel(at,0,1e6f),w/960,.5f));
     float up = at[1]*1.2568f, deep = w/((1.2568f-up/w*.7071f)*540);
-    CHECK(los_close(los_line_pixel(at,1,1e6f),deep,.5f) && los_line_pixel(at,1,10) == 10);
+    CHECK(world_close(gd_line_pixel(at,1,1e6f),deep,.5f) && gd_line_pixel(at,1,10) == 10);
     /* Across a slanting line it lies between the two, and the way round does not matter. */
-    float slant = los_line_pixel_across(at,.6f,.8f,1e6f);
-    CHECK(slant > w/960 && slant < deep && los_close(slant,los_line_pixel_across(at,-.6f,-.8f,1e6f),.01f));
-    CHECK(los_close(los_line_pixel_across(at,1,0,1e6f),w/960,.5f) && los_close(los_line_pixel_across(at,0,1,1e6f),deep,.5f));
-    at[1] = -30000; CHECK(los_line_pixel(at,0,1e6f) == 0);
-    los_line_view(0); CHECK(los_line_pixel(at,0,1e6f) == 0);
+    float slant = gd_line_pixel_across(at,.6f,.8f,1e6f);
+    CHECK(slant > w/960 && slant < deep && world_close(slant,gd_line_pixel_across(at,-.6f,-.8f,1e6f),.01f));
+    CHECK(world_close(gd_line_pixel_across(at,1,0,1e6f),w/960,.5f) && world_close(gd_line_pixel_across(at,0,1,1e6f),deep,.5f));
+    at[1] = -30000; CHECK(gd_line_pixel(at,0,1e6f) == 0);
+    gd_line_view(0); CHECK(gd_line_pixel(at,0,1e6f) == 0);
     g_view_screen[0] = g_view_screen[1] = 0;
 }
 /* The map copied anew after a change; in the meantime the engine has to answer. */
@@ -3751,7 +3751,7 @@ static void check_mesh_job(void)
     cw_mirror_engine(1);
     los_overlay_clear(); memset(&g_los_mesh_job.asked,0,sizeof g_los_mesh_job.asked); memset(&g_los_work,0,sizeof g_los_work);
     los_render_overlay(batch);   /* the last scene is off the screen */
-    memset(&g_los_edges,0,sizeof g_los_edges);
+    memset(&g_world_edges,0,sizeof g_world_edges);
     mj_rings.mode = LOS_MODE_SPOTTING; mj_rings.count = 3; mj_rings.ranges[0] = 30000; mj_rings.ranges[1] = 30000; mj_rings.ranges[2] = 12000;
     /* No threads to be had: the callbacks do the work, whole when time stands still. */
     mj_at(1234,-777,900);
@@ -3881,7 +3881,7 @@ static void check_height_reuse(void)
             inside++; asked += counter-before-(ground_queries-walks)*10 != 0;
             if (!sweep) first[i] = frame->points[i].position[2];
             else if (sweep == 1) CHECK(frame->points[i].position[2] == first[i]);
-            CHECK(los_close(frame->points[i].position[2],terrain_z(frame->points[i].position[0],frame->points[i].position[1]),.05f));
+            CHECK(world_close(frame->points[i].position[2],terrain_z(frame->points[i].position[0],frame->points[i].position[1]),.05f));
         }
         CHECK(inside > 2000 && inside-(ground_queries-queries) <= 1);   /* the eye itself needs no ray */
         CHECK(sweep == 1 ? !asked : sweep == 2 ? asked > 0 && asked < inside/8 : asked == inside);
@@ -3892,7 +3892,7 @@ static void check_height_reuse(void)
 /* The game's line shader, from its OpenGL build (pc/shader/v34/opengl.shc): what a vertex puts out, before blending as
  * out+ground*(1-alpha). Away from edges U and V do not change over a pixel, so both derivatives are at their least. */
 static float unit(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
-static void line_shader(const los_mesh_vertex *v, float out[4])
+static void line_shader(const gd_mesh_vertex *v, float out[4])
 {
     float x = v->u*7.69231e-5f, style = v->width, d = .0001f, c[4] = {(v->colour >> 16 & 255)/255.f,(v->colour >> 8 & 255)/255.f,(v->colour & 255)/255.f,(v->colour >> 24)/255.f};
     float stripe = unit((unit(-1.16667f+3.33333f*(v->v+.5f*d))-unit(-1.16667f+3.33333f*(v->v-.5f*d)))/(3.33333f*d));
@@ -3902,25 +3902,25 @@ static void line_shader(const los_mesh_vertex *v, float out[4])
 }
 static void check_true_colours(void)
 {
-    los_mesh_vertex v; float out[4];
-    g_los_true_colours = 1;
-    los_mesh_point(&v,1,2,3,0xC07A3D9C); line_shader(&v,out);      /* violet: its own light, and all of its alpha */
-    CHECK(los_close(out[3],0xC0/255.f,.01f));
+    gd_mesh_vertex v; float out[4];
+    g_true_colours = 1;
+    gd_mesh_point(&v,1,2,3,0xC07A3D9C); line_shader(&v,out);      /* violet: its own light, and all of its alpha */
+    CHECK(world_close(out[3],0xC0/255.f,.01f));
     static const float light[3] = {.1975f,.0430f,.3393f};           /* (channel/255)^2.2 */
-    for (u32 i = 0; i < 3; i++) { float want = light[i]*LOS_LIGHT*0xC0/255.f; CHECK(los_close(out[i],want,.006f)); }
-    los_mesh_point(&v,0,0,0,0xFFFF0000); line_shader(&v,out); CHECK(los_close(out[0],LOS_LIGHT,.01f) && !out[1] && !out[2] && los_close(out[3],1,.01f));
-    los_mesh_point(&v,0,0,0,0x007A3D9C); CHECK(!v.colour);         /* a soft edge's clear side */
+    for (u32 i = 0; i < 3; i++) { float want = light[i]*GD_LIGHT*0xC0/255.f; CHECK(world_close(out[i],want,.006f)); }
+    gd_mesh_point(&v,0,0,0,0xFFFF0000); line_shader(&v,out); CHECK(world_close(out[0],GD_LIGHT,.01f) && !out[1] && !out[2] && world_close(out[3],1,.01f));
+    gd_mesh_point(&v,0,0,0,0x007A3D9C); CHECK(!v.colour);         /* a soft edge's clear side */
     /* the same colour again as a caption's: brighter, and white too */
     u32 line, text;
-    los_mesh_point(&v,0,0,0,0xFF7A3D9C); line = v.colour;
-    g_los_text = 1; los_mesh_point(&v,0,0,0,0xFF7A3D9C); text = v.colour;
+    gd_mesh_point(&v,0,0,0,0xFF7A3D9C); line = v.colour;
+    g_gd_text = 1; gd_mesh_point(&v,0,0,0,0xFF7A3D9C); text = v.colour;
     CHECK((text & 255) > (line & 255)*3/2);
-    los_mesh_point(&v,0,0,0,0xFFFFFFFF); line_shader(&v,out); CHECK(los_close(out[0],LOS_TEXT_LIGHT,.01f) && los_close(out[3],1,.01f));
-    g_los_text = 0; los_mesh_point(&v,0,0,0,0xFF7A3D9C); CHECK(v.colour == line);
+    gd_mesh_point(&v,0,0,0,0xFFFFFFFF); line_shader(&v,out); CHECK(world_close(out[0],GD_TEXT_LIGHT,.01f) && world_close(out[3],1,.01f));
+    g_gd_text = 0; gd_mesh_point(&v,0,0,0,0xFF7A3D9C); CHECK(v.colour == line);
     /* white, and everything with the switch off: as before */
-    los_mesh_point(&v,0,0,0,0xA0FFFFFF); CHECK(v.colour == 0xA0FFFFFF && v.u == 13000 && !v.width);
-    g_los_true_colours = 0; los_mesh_point(&v,0,0,0,0xC07A3D9C); CHECK(v.colour == 0xC07A3D9C && v.u == 13000 && !v.width);
-    line_shader(&v,out); CHECK(los_close(out[3],.5f*0xC0*0xC0/65025.f,.01f));
+    gd_mesh_point(&v,0,0,0,0xA0FFFFFF); CHECK(v.colour == 0xA0FFFFFF && v.u == 13000 && !v.width);
+    g_true_colours = 0; gd_mesh_point(&v,0,0,0,0xC07A3D9C); CHECK(v.colour == 0xC07A3D9C && v.u == 13000 && !v.width);
+    line_shader(&v,out); CHECK(world_close(out[3],.5f*0xC0*0xC0/65025.f,.01f));
 }
 
 /* White stands for the player's colours of hidden ground and its edge, in the recorded mesh and in the moving picture; a ribbon's white
@@ -3928,14 +3928,14 @@ static void check_true_colours(void)
 static void check_tint(void)
 {
     g_co[CO_HIDDEN] = 0x123456; g_co[CO_EDGE] = 0x654321;
-    CHECK(los_layer_tint(0x30FFFFFF,los_layer_white(LOS_DRAW_FILL)) == 0x30123456 && los_layer_tint(0xA0FFFFFF,los_layer_white(LOS_DRAW_GRID)) == 0xA0123456);
-    CHECK(los_layer_tint(0xFFFFFFFF,los_layer_white(LOS_DRAW_STROKE)) == 0xFF654321);
+    CHECK(gd_layer_tint(0x30FFFFFF,los_layer_white(LOS_DRAW_FILL)) == 0x30123456 && gd_layer_tint(0xA0FFFFFF,los_layer_white(LOS_DRAW_GRID)) == 0xA0123456);
+    CHECK(gd_layer_tint(0xFFFFFFFF,los_layer_white(LOS_DRAW_STROKE)) == 0xFF654321);
     for (u32 i = 0; i < 5; i++) for (u32 mode = LOS_MODE_SPOTTING; mode <= LOS_MODE_EXPOSURE; mode++) {
         u32 ring = los_detection_colour(mode,i);
-        CHECK(los_layer_tint(ring,0x654321) == ring);
+        CHECK(gd_layer_tint(ring,0x654321) == ring);
     }
-    los_soft_begin(batch,0,LOS_DRAW_STROKE); CHECK(g_los_soft_out.white == 0x654321);
-    los_ribbon_begin(batch,los_units_per_metre()); CHECK(g_los_soft_out.white == 0xFFFFFF);
+    los_soft_begin(batch,0,LOS_DRAW_STROKE); CHECK(g_gd_soft_out.white == 0x654321);
+    gd_ribbon_begin(batch,world_units_per_metre()); CHECK(g_gd_soft_out.white == 0xFFFFFF);
     g_co[CO_HIDDEN] = g_co_default[CO_HIDDEN]; g_co[CO_EDGE] = g_co_default[CO_EDGE];
 }
 
@@ -4008,24 +4008,24 @@ static void check_map_border(void)
         {250,330,1000,1000,42500},{200,200,300,300,10000},{600,0,1000,1000,0},{0,0,1000,100,0}};
     for (u32 b = 0; b < 7; b++) for (u32 mask = 1; mask < 16; mask++) {
         memcpy(frame->header.border,borders[b],16);
-        for (u32 i = 0; i < 4; i++) frame->points[i] = (los_overlay_point){{xy[i][0],xy[i][1],xy[i][0]*.5f},(mask & (1u<<i)) ? 2 : 1};
+        for (u32 i = 0; i < 4; i++) frame->points[i] = (world_overlay_point){{xy[i][0],xy[i][1],xy[i][0]*.5f},(mask & (1u<<i)) ? 2 : 1};
         float area = 0;
         for (int pass = 0; pass < LOS_LAYERS; pass++) {
             u32 quads = 0;
             CHECK(probe_patch(frame,&patch,pass,&quads));
             for (u32 i = 0; i < quads*4; i++) {
-                const float *v = g_los_overlay_vertices[i].position;
+                const float *v = g_gd_overlay_vertices[i].position;
                 CHECK(v[0] >= borders[b][0]-.001f && v[1] >= borders[b][1]-.001f && v[0] <= borders[b][2]+.001f && v[1] <= borders[b][3]+.001f);
-                if (pass == LOS_DRAW_FILL) CHECK(los_close(v[2],v[0]*.5f+26,.01f));
+                if (pass == LOS_DRAW_FILL) CHECK(world_close(v[2],v[0]*.5f+26,.01f));
             }
             if (pass == LOS_DRAW_FILL) for (u32 q = 0; q < quads; q++) {
-                const los_mesh_vertex *v = &g_los_overlay_vertices[q*4];
+                const gd_mesh_vertex *v = &g_gd_overlay_vertices[q*4];
                 area -= triangle_area(v,v+3,v+1)+triangle_area(v,v+2,v+3);
             }
             if (b == 4 && pass == LOS_DRAW_GRID) CHECK(mask != 15 || quads);
             if (b >= 5) CHECK(!quads);
         }
-        if (mask == 15) CHECK(los_close(area,borders[b][4],1));
+        if (mask == 15) CHECK(world_close(area,borders[b][4],1));
         else CHECK(area >= -.01f && area <= borders[b][4]+1);
     }
     /* Edges far beyond it are not worth a ray; those next to it are. */
@@ -4058,7 +4058,7 @@ static void check_grid_joining(void)
         for (u32 i = 0; i < 40; i++) {
             u32 k = i*17%40;   /* shuffled; test 4 leaves a hole */
             if (test == 4 && k == 20) continue;
-            los_overlay_point p[2];
+            world_overlay_point p[2];
             for (u32 e = 0; e < 2; e++) {
                 p[e].position[0] = 300; p[e].position[1] = -2000+(float)(k+e)*100;
                 p[e].position[2] = (k+e)&1 ? 1000-bends[test%4] : 1000;
@@ -4066,7 +4066,7 @@ static void check_grid_joining(void)
             CHECK(los_grid_add(grid,0,3,&p[i&1],&p[!(i&1)]));
         }
         CHECK(los_grid_flush(grid,0,0,joined_line) && !grid->count);
-        CHECK(los_close(joined_length,test == 4 ? 3900 : 4000,.1f));
+        CHECK(world_close(joined_length,test == 4 ? 3900 : 4000,.1f));
         CHECK(test < 3 ? joined <= 2 : test == 3 ? joined > 20 : joined == 2);
         for (u32 i = 0; test < 3 && i < joined; i++)
             for (float t = joined_from[i][0]; t <= joined_to[i][0]+.01f; t += 100) {
@@ -4086,13 +4086,13 @@ static int los_test_main(void)
     *(float *)(visibility_module+0x24) = 2*stealth_distance_scale;
     *(float *)(optics+0x30) = 80;
     *(float *)(optics+0x34) = 120;
-    g_los_distance_multiplier = &distance_multiplier;
+    g_world_distance_multiplier = &distance_multiplier;
     g_los_overlay_minimum_range = &minimum_range;
-    g_los_key_state = key_state; g_los_frequency = 1000000;
+    g_los_key_state = key_state; g_clock_frequency = 1000000;
     g_los_battle = world;   /* any battle */
     check_battle_only();
-    g_los_terrain_manager = &manager;
-    g_los_floor_root = &no_floor;
+    g_world_terrain_manager = &manager;
+    g_world_floor_root = &no_floor;
     g_los_order_state = &order_state_slot;
     *(u32 *)(world+0x64) = (u32)viewing_player;
     visibility_module[0x28] = 2;
@@ -4116,7 +4116,7 @@ static int los_test_main(void)
     g_los_kind = ground_kind; g_los_altitude = ground_altitude;
     g_los_relief_enabled = &relief_enabled; g_los_obstacles_enabled = &obstacles_enabled;
     g_los_cells_manager = g_los_types_manager = &manager;
-    g_los_terrain = ground_terrain; g_los_cells = ground_cells; g_los_walk = ground_walk;
+    g_world_terrain = ground_terrain; g_los_cells = ground_cells; g_los_walk = ground_walk;
     g_los_type = ground_type; g_los_type_blocks = ground_blocks; g_los_forest_cost = ground_forest;
     g_los_map_add = ground_map_add; g_los_map_cleanup = ground_map_cleanup;
     g_los_vector_free = ground_free; g_los_allocator = ground_allocator; g_los_allocator_free = ground_allocator_free;
@@ -4195,7 +4195,7 @@ static int los_test_main(void)
     CHECK(resumed == 1);
     CHECK(g_los_overlay_work.header.cells == 128 && g_los_overlay_work.header.complete &&
           !g_los_overlay_work.header.adaptive);
-    CHECK(los_close(g_los_overlay_work.header.origin[0],200,0.1f));
+    CHECK(world_close(g_los_overlay_work.header.origin[0],200,0.1f));
     check_stationary_refresh();
     check_obstacle_watch();
     check_render_races();
@@ -4212,13 +4212,13 @@ static int los_test_main(void)
     *(u32 *)(shooter+0x20) = 7; update_cursor();
     /* Independent task is registered once, renders without Fire Pos. target gfx,
      * and is destroyed before its proxy is freed. */
-    orig_los_proxy_update = proxy_update; orig_los_proxy_destroy = proxy_destroy;
-    g_los_task_allocate = task_allocate; g_los_task_construct = task_construct;
-    g_los_task_register = task_register; g_los_task_destroy = task_destroy; g_los_task_manager = &task_manager;
-    g_los_task_reschedule = task_reschedule;
+    orig_world_proxy_update = proxy_update; orig_world_proxy_destroy = proxy_destroy;
+    g_render_task_allocate = task_allocate; g_render_task_construct = task_construct;
+    g_render_task_register = task_register; g_render_task_destroy = task_destroy; g_render_task_manager = &task_manager;
+    g_render_task_reschedule = task_reschedule;
     *(u32 *)(proxy+0x98) = (u32)task_resources; *(u32 *)(task_resources+0x10) = (u32)task_resource;
     *(u32 *)(task_resource+0x2C) = (u32)batch;
-    hk_los_proxy_update(proxy); hk_los_proxy_update(proxy);
+    hk_world_proxy_update(proxy); hk_world_proxy_update(proxy);
     CHECK(tasks_registered == 1 && tasks_allocated == 1 && proxy_updates == 2);
     /* First callbacks usually run before Alt is pressed. They must stay scheduled. */
     alt = 0; emitted = 0;
@@ -4226,23 +4226,23 @@ static int los_test_main(void)
     CHECK(task_callbacks == 2 && tasks_rescheduled == 2 && emitted == 0);
     alt = 1;
     for (u32 i = 0; i < 700 && !g_los_overlay_work.header.complete; i++) update_cursor();
-    emitted = 0; dispatch_task(tasks[0]); CHECK(emitted >= LOS_OVERLAY_RING && task_callbacks == 3);
+    emitted = 0; dispatch_task(tasks[0]); CHECK(emitted >= WORLD_OVERLAY_RING && task_callbacks == 3);
     alt = 0; u32 prior_emitted = emitted; dispatch_task(tasks[0]); CHECK(emitted == prior_emitted);
     alt = 1; dispatch_task(tasks[0]); CHECK(emitted > prior_emitted && task_callbacks == 5);
-    CHECK(hk_los_proxy_destroy(proxy,5) == proxy && proxy_destroys == 1 && tasks_removed == 1);
+    CHECK(hk_world_proxy_destroy(proxy,5) == proxy && proxy_destroys == 1 && tasks_removed == 1);
     dispatch_task(tasks[0]); CHECK(task_callbacks == 5 && !tasks_pending[0]);
-    hk_los_proxy_update(proxy); CHECK(tasks_registered == 2); hk_los_proxy_destroy(proxy,5);
-    CHECK(tasks_removed == 2 && !g_world_tick_busy && !g_los_overlay_render_busy);
+    hk_world_proxy_update(proxy); CHECK(tasks_registered == 2); hk_world_proxy_destroy(proxy,5);
+    CHECK(tasks_removed == 2 && !g_world_tick_busy && !g_gd_overlay_render_busy);
     check_whole_level_refinement();
     check_mesh_reduction();
     /* Stock tactical conversion and radius still use live optics. */
     distance_multiplier = .35f; optics_range = 260000;
-    CHECK(los_close(optics_range/los_units_per_metre(),3500,.01f));
+    CHECK(world_close(optics_range/world_units_per_metre(),3500,.01f));
     alt = 1; g_los_overlay_cells = 64;
     los_overlay_clear(); update_cursor();
-    CHECK(los_close(g_los_overlay_work.header.radius,LOS_DETECTION_CALIBRATION*207792.203f,1));
+    CHECK(world_close(g_los_overlay_work.header.radius,LOS_DETECTION_CALIBRATION*207792.203f,1));
     optics_range = 312000; update_cursor();
-    CHECK(los_close(g_los_overlay_work.header.radius,LOS_DETECTION_CALIBRATION*207792.203f,1));
+    CHECK(world_close(g_los_overlay_work.header.radius,LOS_DETECTION_CALIBRATION*207792.203f,1));
     distance_multiplier = 0; update_cursor(); CHECK(!g_los_overlay_published.header.active);
     distance_multiplier = 1; optics_range = 13000;
     /* Query budget remains bounded when terrain calls become expensive. */
@@ -4258,7 +4258,7 @@ static int los_test_main(void)
     CHECK(g_los_overlay_work.header.complete);
     /* Render bounds, both index formats, missing allocations and stale suppression. */
     for (short_indices=0;short_indices<2;short_indices++) {
-        emitted=0; los_render_overlay(batch); CHECK(emitted >= LOS_OVERLAY_RING);
+        emitted=0; los_render_overlay(batch); CHECK(emitted >= WORLD_OVERLAY_RING);
     }
     /* A busy exchange (the producer mid-copy) draws this thread's previous copy
      * instead of nothing, and never releases the producer's lock. */
@@ -4280,7 +4280,7 @@ static int los_test_main(void)
     u32 visible=0, hidden=0, outside=0;
     const los_overlay_frame *frame = &g_los_overlay_work;
     for (u32 i=0;i<los_overlay_point_count(frame);i++) {
-        const los_overlay_point *point = &frame->points[i];
+        const world_overlay_point *point = &frame->points[i];
         if (point->state == 3 || point->state == 4) continue;
         /* Guard-band points outside the radius take the rim's visibility. */
         float target[3] = {point->position[0],point->position[1],point->position[2]};
@@ -4304,7 +4304,7 @@ static int los_test_main(void)
     }
     CHECK(visible && hidden && outside); /* The guard band samples real rim terrain. */
     short_indices=1; emitted=0; los_render_overlay(batch);
-    CHECK(emitted>LOS_OVERLAY_RING && allocations==commits);
+    CHECK(emitted>WORLD_OVERLAY_RING && allocations==commits);
     check_adaptive_boundaries();
     check_fast_motion();
     check_identification();
@@ -4369,7 +4369,7 @@ static int test_result;
 static void on_test_stack(void) { test_result = los_test_main(); }
 int main(void)
 {
-    g_los_true_colours = 0;     /* but where a test turns it on */
+    g_true_colours = 0;     /* but where a test turns it on */
     void *stack = mmap(0,1024*1024,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     if (stack == MAP_FAILED || (unsigned long)stack+1024*1024 > 0x100000000UL) return 2;
     getcontext(&test_context);

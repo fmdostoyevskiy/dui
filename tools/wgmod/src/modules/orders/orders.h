@@ -75,7 +75,7 @@
 #define OD_SPARE_POINTS   16384
 #define OD_SPARE_QUERIES  96
 #define OD_SCAN_MS        250     /* always=1: looking for own units; under OD_HOLD_MS, so they never start to fade */
-/* Display choices in tactical metres (los_units_per_metre), not game rules. WARNO's sizes are kept as ratios: its
+/* Display choices in tactical metres (world_units_per_metre), not game rules. WARNO's sizes are kept as ratios: its
  * LineThickness 2000 is OD_HALF_WIDTH_M*2, CircleDestinationThickness 1000 half of that, CircleDestinationRadius
  * 2000 OD_RING_M (3000 and 4000 scale it). */
 #define OD_SAMPLE_M       15.0f   /* ground sample spacing */
@@ -86,7 +86,7 @@
 #define OD_REVERSE_HEADS  2       /* a reverse ends in "<<": two heads, wider than the forward one, pointing back */
 #define OD_REVERSE_HALF_M 14.0f
 #define OD_RING_M         14.0f
-#define OD_RING_SEGMENTS  18      /* 20 degrees: a whole step of los_overlay_ring_direction */
+#define OD_RING_SEGMENTS  18      /* 20 degrees: a whole step of world_overlay_ring_direction */
 #define OD_CACHE_M        2.0f    /* height cache cell */
 #define OD_ROUTE_SLACK_M  600.0f  /* a route ending further than this from the order's goal is not this order's */
 #define OD_GRADIENT_M     177.0f  /* WARNO MaxDistanceBetweenColorsGRU 500, at its 2.83 GRU per metre */
@@ -125,11 +125,11 @@ typedef struct { u32 tick, strips, next, sequence, texts, orders, follows; } od_
  * edge: how far from the marker's centre the text starts, which its growth leaves alone. */
 typedef struct { float at[3], axes[4], base, edge; u32 size, scaling; } ar_caption;
 /* px, tall: what c was laid out with (artillery.h). */
-typedef struct { los_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; float px, tall; ar_caption fit; } od_text;
+typedef struct { world_overlay_point c[4]; u32 plate, to, rgb[3]; char s[24]; u8 colour[24]; float px, tall; ar_caption fit; } od_text;
 typedef struct {
     od_header h;
     od_strip strip[OD_MAX_STRIPS];
-    los_overlay_point p[OD_MAX_POINTS];    /* each strip: left/right pairs, state 1 = drawable */
+    world_overlay_point p[OD_MAX_POINTS];    /* each strip: left/right pairs, state 1 = drawable */
     od_text text[OD_MAX_TEXTS];
     od_follow follow[OD_MAX_FOLLOW];
 } od_frame;
@@ -213,18 +213,18 @@ typedef struct {
     u8 circle_start;    /* MustDrawCircleStart: also one where the order starts */
     u8 radius;          /* CircleDestinationRadius in thousands */
 } od_look;
-static const od_look g_od_looks[OD_STYLES] = {
-    [OD_MOVE]       = {CO_MOVE,     1,1,1,0, 50,  0,0,2},
-    [OD_QUICK_MOVE] = {CO_FAST,     1,1,1,0, 50,  0,0,2},
-    [OD_REVERSE]    = {CO_REVERSE,  1,2,1,0, 50,  0,0,2},
-    [OD_HUNT]       = {CO_HUNT,     1,1,1,1, 50,  0,0,2},
-    [OD_ATTACK]     = {CO_ATTACK,   1,0,0,0, 50,180,0,2},
-    [OD_UNLOAD]     = {CO_UNLOAD,   1,0,1,0, 50,160,0,2},   /* in place: the circle alone */
-    [OD_LOAD]       = {CO_LOAD,     1,0,1,0, 50,225,1,2},
-    [OD_ALTITUDE]   = {CO_ALTITUDE, 1,0,1,0, 50,220,0,3},
-    [OD_EVACUATE]   = {CO_EVACUATE, 0,0,0,0,  0,160,0,4},
-    [OD_SUPPLY]     = {CO_SUPPLY,   1,1,1,0, 50,  0,0,2},   /* WARNO's move look, in the game's supply yellow */
-    [OD_OTHER]      = {CO_OTHER,    1,1,1,0, 50,  0,0,2},
+static const od_look g_od_looks[UO_STYLES] = {
+    [UO_MOVE]       = {CO_MOVE,     1,1,1,0, 50,  0,0,2},
+    [UO_QUICK_MOVE] = {CO_FAST,     1,1,1,0, 50,  0,0,2},
+    [UO_REVERSE]    = {CO_REVERSE,  1,2,1,0, 50,  0,0,2},
+    [UO_HUNT]       = {CO_HUNT,     1,1,1,1, 50,  0,0,2},
+    [UO_ATTACK]     = {CO_ATTACK,   1,0,0,0, 50,180,0,2},
+    [UO_UNLOAD]     = {CO_UNLOAD,   1,0,1,0, 50,160,0,2},   /* in place: the circle alone */
+    [UO_LOAD]       = {CO_LOAD,     1,0,1,0, 50,225,1,2},
+    [UO_ALTITUDE]   = {CO_ALTITUDE, 1,0,1,0, 50,220,0,3},
+    [UO_EVACUATE]   = {CO_EVACUATE, 0,0,0,0,  0,160,0,4},
+    [UO_SUPPLY]     = {CO_SUPPLY,   1,1,1,0, 50,  0,0,2},   /* WARNO's move look, in the game's supply yellow */
+    [UO_OTHER]      = {CO_OTHER,    1,1,1,0, 50,  0,0,2},
 };
 
 /* The box the game keeps every ordered point in (0xBB0B50, called on each order's click): [world+30], least x, y at +10 and
@@ -238,7 +238,7 @@ static void od_map_read(const u8 *world, u32 tick)
     if (!mapped_ptr(box,0x20)) return;
     memcpy(g_od_map.low,box+0x10,8); memcpy(g_od_map.high,box+0x18,8);
     for (u32 i = 0; i < 2; i++)
-        if (!los_finite(g_od_map.low[i]) || !los_finite(g_od_map.high[i]) ||
+        if (!is_finite(g_od_map.low[i]) || !is_finite(g_od_map.high[i]) ||
             !(g_od_map.high[i]-g_od_map.low[i] > g_od_units*OD_OFF_MAP_M)) return;
     g_od_map.known = 1;
 }
@@ -253,11 +253,11 @@ static int od_on_map(const float *at)
     return 1;
 }
 
-/* od_read_params without a destination off the map: nobody ordered that (user, 2027-01-01: a queued unload now and then drew
+/* uo_read_params without a destination off the map: nobody ordered that (user, 2027-01-01: a queued unload now and then drew
  * an arrow off the map). An unload is in place then, a queued movement goes to its slot or click point. */
-static void od_order_params(const u8 *p, od_params *out)
+static void od_order_params(const u8 *p, uo_params *out)
 {
-    od_read_params(p,out);
+    uo_read_params(p,out);
     if (out->has_dest && !od_on_map(out->dest)) out->has_dest = 0;
 }
 
@@ -285,13 +285,13 @@ static void od_log_order(u32 token, u32 look, const char *name, const char *look
     sb_s(&b,", parameters "); sb_x(&b,vt);
     if (road >= 0) { sb_s(&b,", road policy "); sb_i(&b,road & 7); }
     if (options1 >= 0) { sb_s(&b,", options +1 = "); sb_i(&b,options1 > 9 ? 9 : options1); }
-    sb_s(&b,", drawn as "); sb_s(&b,g_od_style_names[style < OD_STYLES ? style : OD_OTHER]); sb_log(&b);
+    sb_s(&b,", drawn as "); sb_s(&b,g_uo_style_names[style < UO_STYLES ? style : UO_OTHER]); sb_log(&b);
 }
 
 /* Ground height at (x,y) through a cell cache: 1 terrain, 2 none, 0 not known yet (query budget spent). */
 static u32 od_height(float x, float y, float *z)
 {
-    if (!los_finite(x) || !los_finite(y)) return 2;
+    if (!is_finite(x) || !is_finite(y)) return 2;
     float q = g_od_units*OD_CACHE_M, fx = x/q, fy = y/q;
     int qx = (int)(fx+(fx >= 0 ? .5f : -.5f)), qy = (int)(fy+(fy >= 0 ? .5f : -.5f));
     if (qx < -32000 || qx > 32000 || qy < -32000 || qy > 32000) return 2;
@@ -332,7 +332,7 @@ static float od_zoom(float x, float y, float z)
 /* What to multiply a style's circle radius by before od_zoom does, for an unload's slower growth. */
 static float od_circle_share(u32 style, float x, float y, float z)
 {
-    if (style != OD_UNLOAD) return 1;
+    if (style != UO_UNLOAD) return 1;
     float zoom = od_zoom(x,y,z);
     return (1+(zoom-1)*OD_UNLOAD_GROWTH)/zoom;
 }
@@ -354,7 +354,7 @@ static od_strip *od_strip_new(od_frame *f, u32 pairs, u32 colour)
     return s;
 }
 
-static void od_point(los_overlay_point *p, float x, float y, float z, int known)
+static void od_point(world_overlay_point *p, float x, float y, float z, int known)
 { p->position[0] = x; p->position[1] = y; p->position[2] = z; p->state = known ? 1u : 0u; }
 
 static float od_length(float x, float y) { return wg_sqrt(x*x+y*y); }
@@ -370,7 +370,7 @@ static void od_emit_ring(od_frame *f, float x, float y, float base_z, float radi
     float at[OD_RING_SEGMENTS+1][3], last = base_z;
     u32 state[OD_RING_SEGMENTS+1], first = pairs;
     for (u32 i = 0; i < pairs; i++) {
-        los_overlay_ring_direction((i%OD_RING_SEGMENTS)*(LOS_OVERLAY_RING/OD_RING_SEGMENTS),&at[i][0],&at[i][1]);
+        world_overlay_ring_direction((i%OD_RING_SEGMENTS)*(WORLD_OVERLAY_RING/OD_RING_SEGMENTS),&at[i][0],&at[i][1]);
         at[i][2] = 0;
         state[i] = od_height(x+at[i][0]*r,y+at[i][1]*r,&at[i][2]);
         if (state[i] == 1 && first == pairs) { first = i; last = at[i][2]; }
@@ -477,7 +477,7 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
     if (ramp > along[m-1]/2) ramp = along[m-1]/2;       /* a short line reaches its colour too */
     od_strip *s = od_strip_new(f,m,colour);
     s->lead = lead; s->half = w; s->px = OD_MIN_HALF_PX;
-    s->caps = (u8)(LOS_RIBBON_START | (arrow ? 0 : LOS_RIBBON_END));
+    s->caps = (u8)(GD_RIBBON_START | (arrow ? 0 : GD_RIBBON_END));
     for (u32 i = 0; i < m; i++) {
         const float *a = c[i ? i-1 : 0], *b = c[i+1 < m ? i+1 : m-1];
         float tx = b[0]-a[0], ty = b[1]-a[1], l = od_length(tx,ty);
@@ -506,7 +506,7 @@ static void od_emit_path(od_frame *f, float (*path)[2], u32 n, float base_z, u32
         if (st == 1) to[2] = z;
         const float *wide = arrow == 2 ? to : from, *point = arrow == 2 ? from : to;
         int ok = from_ok;
-        od_strip_new(f,2,colour)->caps = LOS_RIBBON_START;
+        od_strip_new(f,2,colour)->caps = GD_RIBBON_START;
         od_point(&f->p[f->h.next++],wide[0]+nx,wide[1]+ny,wide[2],ok);
         od_point(&f->p[f->h.next++],wide[0]-nx,wide[1]-ny,wide[2],ok);
         od_point(&f->p[f->h.next++],point[0],point[1],point[2],ok);
@@ -557,7 +557,7 @@ static u32 od_route(u32 id, const float start[2], const float goal[2], float (*p
     if (!n || n > OD_MAX_WAY || cur < 0 || (u32)cur >= n || !mapped_ptr(wp,n*0x34)) return 0;
     const float *end = (const float *)(wp+(n-1)*0x34+4);
     float slack = g_od_units*OD_ROUTE_SLACK_M;
-    if (!los_finite(end[0]) || !los_finite(end[1])) return 0;
+    if (!is_finite(end[0]) || !is_finite(end[1])) return 0;
     if (!(od_length(end[0]-goal[0],end[1]-goal[1]) <= slack)) {
         od_log_once(OD_DIAG_OTHER_ROUTE,"dui: orders: a planned route ends elsewhere than its order; a straight line instead\n");
         return 0;
@@ -566,7 +566,7 @@ static u32 od_route(u32 id, const float start[2], const float goal[2], float (*p
     g_od_way[k][0] = start[0]; g_od_way[k][1] = start[1]; k++;
     for (u32 i = (u32)cur; i < n; i++) {
         const float *w = (const float *)(wp+i*0x34+4);
-        if (!los_finite(w[0]) || !los_finite(w[1])) continue;
+        if (!is_finite(w[0]) || !is_finite(w[1])) continue;
         g_od_way[k][0] = w[0]; g_od_way[k][1] = w[1]; k++;
     }
     static u32 longest = 128;
@@ -588,10 +588,10 @@ static u32 od_end_marker(u32 token, const u8 *params)
 {
     u32 offset;
     const char *name;
-    u32 style = od_style(token,&offset,&name);
-    if (style == OD_ALTITUDE) return style;
-    if (style != OD_UNLOAD && style != OD_EVACUATE) return 0;
-    od_params p;
+    u32 style = uo_style(token,&offset,&name);
+    if (style == UO_ALTITUDE) return style;
+    if (style != UO_UNLOAD && style != UO_EVACUATE) return 0;
+    uo_params p;
     od_order_params(params,&p);
     return p.has_dest || p.target != 0xFFFFFFFFu ? 0 : style;
 }
@@ -600,11 +600,11 @@ static u32 od_end_marker(u32 token, const u8 *params)
  * from its creation property 0x4B, the order's click point, by the group's init 0xAC1A70 through 0xAB7800). A queued Move has no parameters (+90 null) until it starts,
  * so this is its destination; has_place 0 for the current order and when it is unset (+inf).
  * look: the token whose look is drawn, token itself unless the unit follows its stack (od_unit). options1: the
- * group's options byte +1 (OD_GROUP_OPTIONS; 0 a fast move), -1 when no group is known for the order. */
+ * group's options byte +1 (UO_GROUP_OPTIONS; 0 a fast move), -1 when no group is known for the order. */
 typedef struct { u32 token, look, alpha; const u8 *params; int current, has_place, options1; float place[3]; } od_order;
 
 /* The first few such orders' own idea of a destination, for the notes. */
-static void od_altitude_say(u32 id, const od_params *p, const od_order *o, const float *at)
+static void od_altitude_say(u32 id, const uo_params *p, const od_order *o, const float *at)
 {
     static u32 last, said;
     if (said >= 8 || id == last) return;
@@ -648,16 +648,16 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     static float path[OD_MAX_PATH][2];
     u32 offset, own_offset, alpha = o->alpha;
     const char *name, *own_name;
-    u32 style = od_style(o->look,&offset,&name);
-    od_style(o->token,&own_offset,&own_name);
-    if (style == OD_NONE) return 0;
-    od_params p;
-    od_read_params(o->params,&p);
-    if (p.has_dest && style != OD_ALTITUDE) {
+    u32 style = uo_style(o->look,&offset,&name);
+    uo_style(o->token,&own_offset,&own_name);
+    if (style == UO_NONE) return 0;
+    uo_params p;
+    uo_read_params(o->params,&p);
+    if (p.has_dest && style != UO_ALTITUDE) {
         if (!od_on_map(p.dest)) { od_place_say(id,o,"a destination off the map left out",p.dest,end); p.has_dest = 0; }
-        else if (style == OD_UNLOAD) od_place_say(id,o,"an unload with a destination",p.dest,end);
+        else if (style == UO_UNLOAD) od_place_say(id,o,"an unload with a destination",p.dest,end);
     }
-    if (offset == OD_TOKEN_MOVE && o->options1 == 0) style = OD_QUICK_MOVE;
+    if (offset == UO_TOKEN_MOVE && o->options1 == 0) style = UO_QUICK_MOVE;
     od_log_order(o->token,o->look,own_name,o->look != o->token ? name : 0,o->params,p.road,o->options1,style,
                  !o->current);
     if (marked) return 0;
@@ -667,17 +667,17 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     u32 unit_target, aim = 0;
     /* Landing, climbing and descending happen where the helicopter is. What such an order carries as a destination or click
      * point is no place to go to: drawn, the line ran to the edge of the map (user, 2026-12-31). */
-    if (style == OD_ALTITUDE) { goal[0] = end[0]; goal[1] = end[1]; in_place = 1; od_altitude_say(id,&p,o,end); }
-    else if (p.target != 0xFFFFFFFFu && od_aim_point(p.target,team,target,&unit_target)) {
+    if (style == UO_ALTITUDE) { goal[0] = end[0]; goal[1] = end[1]; in_place = 1; od_altitude_say(id,&p,o,end); }
+    else if (p.target != 0xFFFFFFFFu && uo_aim_point(p.target,team,target,&unit_target)) {
         const wg_glide *way = unit_target ? od_aim_way(p.target,target) : 0;
         if (way) { glide_at(way,g_od_now,target); aim = od_follow_add(f,way,target); }
         goal[0] = target[0]; goal[1] = target[1];
         od_log_once(OD_DIAG_TARGET,"dui: orders: drawing an order to a visible target\n");
     } else if (p.has_dest) { goal[0] = p.dest[0]; goal[1] = p.dest[1]; }
     /* Unload where it stands. An evacuate shows only as the circle ending the line before it (cap). */
-    else if (style == OD_UNLOAD) { goal[0] = end[0]; goal[1] = end[1]; in_place = 1; }
+    else if (style == UO_UNLOAD) { goal[0] = end[0]; goal[1] = end[1]; in_place = 1; }
     /* A queued movement without parameters goes to the unit's slot, else its group's click point. */
-    else if (o->has_place && style != OD_ATTACK && style != OD_LOAD && style != OD_EVACUATE) {
+    else if (o->has_place && style != UO_ATTACK && style != UO_LOAD && style != UO_EVACUATE) {
         goal[0] = o->place[0]; goal[1] = o->place[1];
         od_log_once(OD_DIAG_PLACE,"dui: orders: a queued order without parameters goes to its slot or click point\n");
     }
@@ -712,7 +712,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     }
     if (look->circle_alpha) {
         /* An unload with somewhere to go is WARNO's UnloadAtPosition, whose circle is stronger (225). */
-        u32 circle = look->circle_alpha == 160 && style == OD_UNLOAD && away ? 225 : look->circle_alpha;
+        u32 circle = look->circle_alpha == 160 && style == UO_UNLOAD && away ? 225 : look->circle_alpha;
         u32 a = alpha*circle/OD_WARNO_ALPHA;
         u32 rc = co_argb(a > 255 ? 255 : a,look->color);
         float radius = OD_RING_M*(float)look->radius/2*od_circle_share(style,last[0],last[1],base_z);
@@ -725,7 +725,7 @@ static int od_leg(od_frame *f, u32 id, const od_order *o, float end[2], od_start
     }
     od_bind(f,first,0,aim,0);
     /* An attack leaves the unit where it is (it closes in only as far as it must). */
-    if (style != OD_ATTACK) {
+    if (style != UO_ATTACK) {
         end[0] = last[0]; end[1] = last[1];
         if (!in_place) { start->follow = aim; start->air = 0; }
     }
@@ -773,12 +773,12 @@ static void od_queue_log(u32 id, const u8 *queue, u32 current)
     sb_s(&b,"dui: orders: unit "); sb_x(&b,id); sb_s(&b," state "); sb_x(&b,current);
     sb_s(&b,", queue "); sb_x(&b,count); sb_s(&b,":");
     for (u32 k = 0; k < count && k < 4 && mapped_ptr(group+k,4); k++) {
-        const u8 *g = sim_module(1,0x88,group[k],OD_VT_GROUP);
+        const u8 *g = sim_module(1,0x88,group[k],UO_VT_GROUP);
         sb_s(&b," "); sb_x(&b,group[k]);
         sb_s(&b,g ? "=" : "=missing"); if (mapped_ptr(g,0x8C)) sb_x(&b,*(const u32 *)(g+0x88));
-        if (mapped_ptr(g,OD_GROUP_OPTIONS+2)) {
-            sb_s(&b,"/"); sb_u(&b,g[OD_GROUP_OPTIONS+1] > 9 ? 9 : g[OD_GROUP_OPTIONS+1]);
-            sb_s(&b,"/"); sb_x(&b,*(const u32 *)(g+OD_GROUP_ORDER_ID));
+        if (mapped_ptr(g,UO_GROUP_OPTIONS+2)) {
+            sb_s(&b,"/"); sb_u(&b,g[UO_GROUP_OPTIONS+1] > 9 ? 9 : g[UO_GROUP_OPTIONS+1]);
+            sb_s(&b,"/"); sb_x(&b,*(const u32 *)(g+UO_GROUP_ORDER_ID));
         }
     }
     sb_log(&b);
@@ -787,11 +787,11 @@ static void od_queue_log(u32 id, const u8 *queue, u32 current)
 static const u8 *od_queue(u32 id)
 {
     u32 stack;
-    const u8 *queue = od_queue_find(id,&stack);
-    if (queue && stack == OD_NO_UNIT) { od_log_once(OD_DIAG_QUEUE_UNIT,"dui: orders: the order queue is the unit's own\n"); return queue; }
+    const u8 *queue = uo_queue_find(id,&stack);
+    if (queue && stack == UO_NO_UNIT) { od_log_once(OD_DIAG_QUEUE_UNIT,"dui: orders: the order queue is the unit's own\n"); return queue; }
     if (queue) { od_log_once(OD_DIAG_QUEUE_STACK,"dui: orders: the order queue is the unit's stack's\n"); return queue; }
     od_queue_why("unit",id);
-    if (stack != OD_NO_UNIT) od_queue_why("its stack",stack);
+    if (stack != UO_NO_UNIT) od_queue_why("its stack",stack);
     else od_log_once(OD_DIAG_QUEUE_NO_STACK,"dui: orders: a unit without a queue has no stack either\n");
     return 0;
 }
@@ -807,7 +807,7 @@ static int od_group_slot(const u8 *g, u32 id, float place[3])
     for (; n; n--, r += 0x1C) {
         if (*(const u32 *)r != id) continue;
         memcpy(place,r+4,12);
-        if (!los_finite(place[0]) || !los_finite(place[1])) return 0;
+        if (!is_finite(place[0]) || !is_finite(place[1])) return 0;
         od_log_once(OD_DIAG_SLOT,"dui: orders: a queued order goes to the unit's own slot\n");
         return 1;
     }
@@ -819,15 +819,15 @@ static void od_unit(od_frame *f, od_track *t, u32 alpha, u32 team)
     const u8 *unit = t->unit;
     u32 id = t->id;
     float position[3];
-    if (!od_unit_position(unit,id,position)) return;
+    if (!uo_unit_position(unit,id,position)) return;
     /* From where it is shown now, which it leaves towards where it is. */
     glider_step(&t->glide,id,position,g_od_units,g_od_now);
     glide_at(&t->glide.way,g_od_now,position);
-    od_start start = {od_follow_add(f,&t->glide.way,position),od_flies(unit)};
+    od_start start = {od_follow_add(f,&t->glide.way,position),uo_flies(unit)};
     float end[2] = {position[0],position[1]};
     od_order orders[OD_MAX_QUEUED+1];
     u32 n = 0;
-    const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
+    const u8 *se = sim_module(0,0xC8,id,UO_VT_STATE_ENGINE);
     if (!mapped_ptr(se,0x1C)) se = 0;
     const u8 *queue = od_queue(id);
     if (!mapped_ptr(queue,0x24)) queue = 0;
@@ -839,31 +839,31 @@ static void od_unit(od_frame *f, od_track *t, u32 alpha, u32 team)
      * (2026-12-13 log: FollowFormation under a Move group and under a Reverse group), so it takes the look of that
      * order, its destination still its own slot. Only movement looks: an attack or load drawn to a formation slot
      * would point at the wrong place. */
-    const u8 *front = count ? sim_module(1,0x88,group[0],OD_VT_GROUP) : 0;
-    if (!mapped_ptr(front,OD_GROUP_OPTIONS+2)) front = 0;
+    const u8 *front = count ? sim_module(1,0x88,group[0],UO_VT_GROUP) : 0;
+    if (!mapped_ptr(front,UO_GROUP_OPTIONS+2)) front = 0;
     if (se) {
-        u32 token = *(const u32 *)(se+0x10), look = token, front_token = front ? od_group_token(front) : 0;
-        if (front && token == od_token(OD_TOKEN_FOLLOW) && token) {
+        u32 token = *(const u32 *)(se+0x10), look = token, front_token = front ? uo_group_token(front) : 0;
+        if (front && token == uo_token(UO_TOKEN_FOLLOW) && token) {
             u32 offset;
             const char *name;
-            u32 style = od_style(front_token,&offset,&name);
-            if (style == OD_MOVE || style == OD_REVERSE || style == OD_HUNT || style == OD_SUPPLY || style == OD_UNLOAD)
+            u32 style = uo_style(front_token,&offset,&name);
+            if (style == UO_MOVE || style == UO_REVERSE || style == UO_HUNT || style == UO_SUPPLY || style == UO_UNLOAD)
                 look = front_token;
         }
         orders[n].token = token; orders[n].look = look;
         orders[n].params = (const u8 *)*(const u32 *)(se+0x18);
-        orders[n].options1 = front && look == front_token ? front[OD_GROUP_OPTIONS+1] : -1;
+        orders[n].options1 = front && look == front_token ? front[UO_GROUP_OPTIONS+1] : -1;
         orders[n].current = 1; orders[n].has_place = 0; orders[n++].alpha = alpha*OD_ALPHA_CURRENT/255;
     }
     for (u32 i = 1; i < count && i <= OD_MAX_QUEUED; i++) {
-        const u8 *g = sim_module(1,0x88,group[i],OD_VT_GROUP);
-        if (!mapped_ptr(g,OD_GROUP_OPTIONS+2)) { od_log_once(OD_DIAG_QUEUE_MISSING,"dui: orders: a queued order's group was not found\n"); continue; }
+        const u8 *g = sim_module(1,0x88,group[i],UO_VT_GROUP);
+        if (!mapped_ptr(g,UO_GROUP_OPTIONS+2)) { od_log_once(OD_DIAG_QUEUE_MISSING,"dui: orders: a queued order's group was not found\n"); continue; }
         od_log_once(OD_DIAG_QUEUE,"dui: orders: drawing queued (Shift) orders\n");
-        orders[n].token = orders[n].look = od_group_token(g);
+        orders[n].token = orders[n].look = uo_group_token(g);
         orders[n].params = (const u8 *)*(const u32 *)(g+0x90);
-        orders[n].options1 = g[OD_GROUP_OPTIONS+1];
+        orders[n].options1 = g[UO_GROUP_OPTIONS+1];
         if (!od_group_slot(g,id,orders[n].place) || !od_on_map(orders[n].place)) memcpy(orders[n].place,g+0xBC,12);
-        orders[n].has_place = los_finite(orders[n].place[0]) && los_finite(orders[n].place[1]) && od_on_map(orders[n].place);
+        orders[n].has_place = is_finite(orders[n].place[0]) && is_finite(orders[n].place[1]) && od_on_map(orders[n].place);
         orders[n].current = 0; orders[n++].alpha = alpha*OD_ALPHA_QUEUED/255;
     }
     int marked = 0;
@@ -871,7 +871,7 @@ static void od_unit(od_frame *f, od_track *t, u32 alpha, u32 team)
         u32 cap = i+1 < n ? od_end_marker(orders[i+1].token,orders[i+1].params) : 0, offset;
         const char *name;
         /* a second landing in the same place: one circle */
-        if (i && od_style(orders[i].token,&offset,&name) == OD_ALTITUDE && od_style(orders[i-1].token,&offset,&name) == OD_ALTITUDE) marked = 1;
+        if (i && uo_style(orders[i].token,&offset,&name) == UO_ALTITUDE && uo_style(orders[i-1].token,&offset,&name) == UO_ALTITUDE) marked = 1;
         marked = od_leg(f,id,&orders[i],end,&start,position[2],team,cap,cap ? orders[i+1].alpha : 0,marked);
     }
 }
@@ -886,7 +886,7 @@ static void od_track_unit(const u8 *unit, u32 picked, u32 tick, const u8 *player
             if (picked) g_od_track[i].chosen = tick;
             return;
         }
-    if (g_od_tracked == OD_MAX_UNITS || !player || od_owner(id) != player) return;
+    if (g_od_tracked == OD_MAX_UNITS || !player || uo_owner(id) != player) return;
     if (picked) od_log_once(OD_DIAG_OWN,"dui: orders: own unit selected\n");
     od_track *t = &g_od_track[g_od_tracked++];
     t->glide.id = 0xFFFFFFFFu;
@@ -900,13 +900,13 @@ static void od_track_unit(const u8 *unit, u32 picked, u32 tick, const u8 *player
 static void od_scan(u32 tick, const u8 *player)
 {
     module_span spans[2];
-    if (!module_spans(module_collection(0,OD_KEY_COMPANY_UNIT),spans)) return;
+    if (!module_spans(module_collection(0,UO_KEY_COMPANY_UNIT),spans)) return;
     for (u32 s = 0; s < 2; s++)
         for (u32 k = 0; k < spans[s].n && k < 65536; k++) {
             const u8 *company = module_slot(&spans[s],k);
-            if (!mapped_ptr(company,0x14) || *(const u32 *)company != OD_VT_COMPANY_UNIT ||
+            if (!mapped_ptr(company,0x14) || *(const u32 *)company != UO_VT_COMPANY_UNIT ||
                 *(const u32 *)(company+0x10) == 0xFFFFFFFFu) continue;
-            od_track_unit(od_object(*(const u32 *)(company+8)),0,tick,player);
+            od_track_unit(uo_object(*(const u32 *)(company+8)),0,tick,player);
         }
     if (g_od_tracked) od_log_once(OD_DIAG_ALWAYS,"dui: orders: showing every own unit's orders (always=1)\n");
 }
@@ -946,8 +946,8 @@ static void od_match_over(void) { g_od_world = g_ar_world = 0; g_od_tracked = 0;
  * Leaves g_od_round.player 0 when there is nothing to show. */
 static void od_round_begin(void)
 {
-    const u8 *world = (const u8 *)*g_los_terrain_manager;
-    float units = los_units_per_metre();
+    const u8 *world = (const u8 *)*g_world_terrain_manager;
+    float units = world_units_per_metre();
     const u8 *player = mapped_ptr(world,0x68) ? (const u8 *)*(const u32 *)(world+0x64) : 0;
     if (!mapped_ptr(player,0x60) || !(units > 0)) return;
     int clock = ar_ticks();
@@ -1004,8 +1004,8 @@ static void od_orders(void *cursor, od_frame *f, u32 tick)
     for (u32 i = 0; i < g_od_tracked;) {
         od_track *t = &g_od_track[i];
         u32 age = tick-t->seen;
-        if (!t->unit) t->unit = od_object(t->id);
-        if (age >= OD_HOLD_MS+OD_FADE_MS || !t->unit || od_owner(t->id) != player) {   /* or given away */
+        if (!t->unit) t->unit = uo_object(t->id);
+        if (age >= OD_HOLD_MS+OD_FADE_MS || !t->unit || uo_owner(t->id) != player) {   /* or given away */
             *t = g_od_track[--g_od_tracked]; continue; }
         i++;
     }
@@ -1027,14 +1027,14 @@ static void od_steps(long long now)
     for (u32 i = 0; i < g_od_tracked; i++) {
         od_track *t = &g_od_track[i];
         if (t->glide.id != t->id) continue;
-        const u8 *unit = od_object(t->id);
-        if (unit && od_unit_position(unit,t->id,at)) g_od_stepped |= glider_step(&t->glide,t->id,at,g_od_units,now);
+        const u8 *unit = uo_object(t->id);
+        if (unit && uo_unit_position(unit,t->id,at)) g_od_stepped |= glider_step(&t->glide,t->id,at,g_od_units,now);
     }
     for (u32 i = 0; i < OD_MAX_AIMS; i++) {
         if (!g_od_aim[i].refresh || g_od_aim[i].refresh != g_od_refresh) continue;
         u32 id = g_od_aim[i].glide.id;
-        const u8 *unit = od_object(id);
-        if (unit && od_unit_position(unit,id,at)) g_od_stepped |= glider_step(&g_od_aim[i].glide,id,at,g_od_units,now);
+        const u8 *unit = uo_object(id);
+        if (unit && uo_unit_position(unit,id,at)) g_od_stepped |= glider_step(&g_od_aim[i].glide,id,at,g_od_units,now);
     }
 }
 static int od_due(u32 tick)
@@ -1042,11 +1042,11 @@ static int od_due(u32 tick)
     static long long probed;
     long long now;
     QueryPerformanceCounter(&now);
-    if (los_elapsed_us(probed,now) >= OD_PROBE_US) {
+    if (elapsed_us(probed,now) >= OD_PROBE_US) {
         probed = now;
         WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { od_steps(now); }
     }
-    if (tick-g_od_last < OD_PERIOD_MS && !(g_od_stepped && los_elapsed_us(g_od_now,now) >= OD_STEP_US)) return 0;
+    if (tick-g_od_last < OD_PERIOD_MS && !(g_od_stepped && elapsed_us(g_od_now,now) >= OD_STEP_US)) return 0;
     g_od_last = tick; g_od_now = now; g_od_stepped = 0;
     if (!++g_od_refresh) g_od_refresh = 2;
     return 1;
@@ -1090,7 +1090,7 @@ static float od_pull(const float *v)
 
 static view_lens g_od_render_lens;   /* as g_od_lens, for the frame being drawn */
 static long long g_od_render_now;
-static los_ribbon_row g_od_row[OD_MAX_SAMPLES+1];      /* the strip being drawn, and its points' states */
+static gd_ribbon_row g_od_row[OD_MAX_SAMPLES+1];      /* the strip being drawn, and its points' states */
 static u32 g_od_row_state[OD_MAX_SAMPLES+1];
 
 /* Where follower n (number + 1) is in this frame; off: how far that is from where the strips were laid out. */
@@ -1107,7 +1107,7 @@ static int od_followed(const od_frame *f, u32 n, float *at, float *off)
  * passed go. Returns the row the line begins with. */
 static u32 od_relay(const od_strip *s, const float *from, const float *to)
 {
-    los_ribbon_row *r = g_od_row;
+    gd_ribbon_row *r = g_od_row;
     u32 far = s->lead-1, k = 1;
     float bx = r[far].at[0], by = r[far].at[1], px = r[0].at[0]+from[0], py = r[0].at[1]+from[1];
     float ex = bx+to[0], ey = by+to[1], dx = px-ex, dy = py-ey, l = od_length(dx,dy), behind = od_length(r[0].at[0]-bx,r[0].at[1]-by);
@@ -1137,7 +1137,7 @@ static u32 od_relay(const od_strip *s, const float *from, const float *to)
 static void od_fly(u32 first, u32 n, float height)
 {
     static float over[OD_MAX_SAMPLES+1];      /* the highest of a row and the two beside it */
-    los_ribbon_row *r = g_od_row;
+    gd_ribbon_row *r = g_od_row;
     float above = height-r[first].at[2], total = 0, reach, along = 0, ground = r[n-1].at[2];
     if (!(above > g_od_units)) return;
     for (u32 i = first; i < n; i++) {
@@ -1168,16 +1168,16 @@ static int od_row_drawn(u32 i)   /* the stretch from row i to the next */
 static int od_draw_strip(const od_frame *f, const od_strip *s)
 {
     u32 n = s->pairs, first = 0;
-    los_ribbon_row *r = g_od_row;
+    gd_ribbon_row *r = g_od_row;
     if (n < 2 || n > sizeof g_od_row/sizeof g_od_row[0]) return 1;
     for (u32 i = 0; i < n; i++) {
-        const los_overlay_point *p = &f->p[s->start+i*2];
+        const world_overlay_point *p = &f->p[s->start+i*2];
         u32 st = p[0].state;
         g_od_row_state[i] = (st & ~0xFFu) | ((st & 0xFF) == 1 && (p[1].state & 0xFF) == 1);
-        los_ribbon_pair(&r[i],p,st & OD_POINT_ALPHA ? ((st >> 8) & 0xFF) << 24 | (s->colour & 0xFFFFFF) : s->colour,0);
+        gd_ribbon_pair(&r[i],p,st & OD_POINT_ALPHA ? ((st >> 8) & 0xFF) << 24 | (s->colour & 0xFFFFFF) : s->colour,0);
     }
     for (u32 i = 0; i < n; i++) if (!(r[i].half > 0)) {      /* an arrowhead's point */
-        const los_ribbon_row *beside = &r[i ? i-1 : 1];
+        const gd_ribbon_row *beside = &r[i ? i-1 : 1];
         r[i].across[0] = beside->across[0]; r[i].across[1] = beside->across[1];
     }
     float from[3], to[3], start[2], end[2];
@@ -1197,8 +1197,8 @@ static int od_draw_strip(const od_frame *f, const od_strip *s)
     for (u32 i = first, j; i+1 < n; i = j > i ? j : i+1) {
         for (j = i; j+1 < n && od_row_drawn(j); j++) {}
         /* A dash's ends are soft as well. */
-        u32 caps = (i > first ? LOS_RIBBON_START : s->caps & LOS_RIBBON_START) | (j+1 < n ? LOS_RIBBON_END : s->caps & LOS_RIBBON_END);
-        if (j > i && !los_ribbon(&r[i],j-i+1,caps)) return 0;
+        u32 caps = (i > first ? GD_RIBBON_START : s->caps & GD_RIBBON_START) | (j+1 < n ? GD_RIBBON_END : s->caps & GD_RIBBON_END);
+        if (j > i && !gd_ribbon(&r[i],j-i+1,caps)) return 0;
     }
     return 1;
 }
@@ -1206,8 +1206,8 @@ static int od_draw_strip(const od_frame *f, const od_strip *s)
 /* Render thread, a battlefield.h handler: draw the newest published lines, queued legs under current ones. */
 static void od_render(void *batch)
 {
-    g_los_text = 0;     /* a fault may have left it on */
-    if ((!g_orders && !g_artillery) || !los_render_enter()) return;
+    g_gd_text = 0;     /* a fault may have left it on */
+    if ((!g_orders && !g_artillery) || !gd_render_enter()) return;
     od_frame *f = &g_od_render;
     /* A busy exchange keeps this thread's previous copy, as los_render_overlay. */
     if (__sync_bool_compare_and_swap(&g_od_exchange,0,1)) {
@@ -1228,16 +1228,16 @@ static void od_render(void *batch)
         QueryPerformanceCounter(&g_od_render_now);
         if (g_artillery) {
             WG_GUARD(WF_ARTILLERY) {
-                los_ribbon_begin(batch,g_od_units);
+                gd_ribbon_begin(batch,g_od_units);
                 for (u32 i = f->h.strips; i-- > f->h.orders;) if (!od_draw_strip(f,&f->strip[i])) break;
-                los_soft_flush();
+                gd_soft_flush();
             }
         }
         if (g_orders) {
             WG_GUARD(WF_ORDERS) {
-                los_ribbon_begin(batch,g_od_units);
+                gd_ribbon_begin(batch,g_od_units);
                 for (u32 i = f->h.orders; i-- > 0;) if (!od_draw_strip(f,&f->strip[i])) break;
-                los_soft_flush();
+                gd_soft_flush();
             }
         }
         if (g_artillery) {
@@ -1252,9 +1252,9 @@ static void od_render(void *batch)
                 }
             }
         }
-        if (quads) { WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { los_overlay_flush(batch,quads); } }
+        if (quads) { WG_GUARD(g_orders ? WF_ORDERS : WF_ARTILLERY) { gd_overlay_flush(batch,quads); } }
     }
-    __sync_lock_release(&g_los_overlay_render_busy);
+    __sync_lock_release(&g_gd_overlay_render_busy);
 }
 
 /* The frame the orders and artillery's markers are drawn in, for both installers: whichever is on needs it. */

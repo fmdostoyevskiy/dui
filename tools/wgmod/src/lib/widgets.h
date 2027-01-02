@@ -6,19 +6,19 @@
 
 /* Colours: only the game's olive HUD palette (game_palette.h), alpha included, so what the modules draw sits in the
  * game's HUD without colours of their own. Every module's buttons and lines use these roles. */
-#define PL_BG        GP_BLOCK_5      /* the vanilla panel's background */
-#define PL_HEAD      GP_OVERBLOCK_0  /* a darker strip */
-#define PL_EDGE      GP_LINE_0
-#define PL_LINE      GP_LINE_0
-#define PL_TEXT      GP_TEXT_0
-#define PL_MUTE      GP_LINE_0
-#define PL_BTN       GP_BLOCK_0
-#define PL_BTN_EDGE  GP_LINE_0
-#define PL_OFF       GP_BLOCK_3
-#define PL_OFF_EDGE  GP_LINE_2
-#define PL_OFF_T     GP_TEXT_2       /* text and icons on a button that is off */
-#define PL_HP_EMPTY  GP_BLOCK_33
-#define PL_BAD       GP_TEXT_6
+#define WD_BG        GP_BLOCK_5      /* the vanilla panel's background */
+#define WD_HEAD      GP_OVERBLOCK_0  /* a darker strip */
+#define WD_EDGE      GP_LINE_0
+#define WD_LINE      GP_LINE_0
+#define WD_TEXT      GP_TEXT_0
+#define WD_MUTE      GP_LINE_0
+#define WD_BTN       GP_BLOCK_0
+#define WD_BTN_EDGE  GP_LINE_0
+#define WD_OFF       GP_BLOCK_3
+#define WD_OFF_EDGE  GP_LINE_2
+#define WD_OFF_T     GP_TEXT_2       /* text and icons on a button that is off */
+#define WD_HP_EMPTY  GP_BLOCK_33
+#define WD_BAD       GP_TEXT_6
 /* A unit's state, as the selected-unit panel draws it. */
 #define PX_BLOCK     GP_BLOCK_32     /* weapon blocks, identity block, supply */
 #define PX_CRIT      GP_TEXT_6       /* red: critical, empty, rearm */
@@ -29,7 +29,7 @@
 #define PX_AMBER     GP_TEXT_3
 
 /* Upper-case copy, as the game's HUD writes names and labels. */
-static const char *pl_up(char *dst, u32 cap, const char *s)
+static const char *wd_up(char *dst, u32 cap, const char *s)
 {
     u32 n = 0;
     for (; s[n] && n + 1 < cap; n++) dst[n] = s[n] >= 'a' && s[n] <= 'z' ? (char)(s[n] - 32) : s[n];
@@ -38,22 +38,22 @@ static const char *pl_up(char *dst, u32 cap, const char *s)
 }
 
 /* A game-style button: fill and 1 px border; grey when off. (The rail's buttons.) */
-static void pl_button(pdraw *d, float x0, float y0, float x1, float y1, float t, int off)
+static void wd_button(pdraw *d, float x0, float y0, float x1, float y1, float t, int off)
 {
-    pd_rect(d, x0 + t, y0 + t, x1 - t, y1 - t, off ? PL_OFF : PL_BTN);
-    pd_frame(d, x0, y0, x1, y1, t, off ? PL_OFF_EDGE : PL_BTN_EDGE);
+    pd_rect(d, x0 + t, y0 + t, x1 - t, y1 - t, off ? WD_OFF : WD_BTN);
+    pd_frame(d, x0, y0, x1, y1, t, off ? WD_OFF_EDGE : WD_BTN_EDGE);
 }
 
 /* The mouse over a clickable control: a light wash and a bright border, drawn over the control. Shared by the
  * selected-unit panel and the right-side rail so every button reacts the same way. */
-#define PL_HOVER_WASH GP_OVERBLOCK_1
-static void pl_hover(pdraw *d, float x0, float y0, float x1, float y1, float t)
+#define WD_HOVER_WASH GP_OVERBLOCK_1
+static void wd_hover(pdraw *d, float x0, float y0, float x1, float y1, float t)
 {
-    pd_rect(d, x0 + t, y0 + t, x1 - t, y1 - t, PL_HOVER_WASH);
-    pd_frame(d, x0, y0, x1, y1, t, PL_TEXT);
+    pd_rect(d, x0 + t, y0 + t, x1 - t, y1 - t, WD_HOVER_WASH);
+    pd_frame(d, x0, y0, x1, y1, t, WD_TEXT);
 }
 
-static float pl_text_w(const pf_size *f, const char *s)
+static float wd_text_w(const pf_size *f, const char *s)
 {
     float w = 0;
     const u8 *rows;
@@ -62,11 +62,11 @@ static float pl_text_w(const pf_size *f, const char *s)
 }
 
 /* Text cut to max_w with "..." when it doesn't fit. */
-static float pl_text_fit(pdraw *d, const pf_size *f, float x, float y, const char *s, float max_w, u32 rgba)
+static float wd_text_fit(pdraw *d, const pf_size *f, float x, float y, const char *s, float max_w, u32 rgba)
 {
-    if (pl_text_w(f, s) <= max_w) return pd_text(d, f, x, y, s, rgba);
+    if (wd_text_w(f, s) <= max_w) return pd_text(d, f, x, y, s, rgba);
     char b[256];
-    float dots = pl_text_w(f, "..."), w = 0;
+    float dots = wd_text_w(f, "..."), w = 0;
     u32 n = 0;
     while (s[n]) {
         const u8 *rows;
@@ -83,16 +83,16 @@ static float pl_text_fit(pdraw *d, const pf_size *f, float x, float y, const cha
 
 static float pd_text_r(pdraw *d, const pf_size *f, float right, float y, const char *s, u32 rgba)
 {
-    float x = right - pl_text_w(f, s);
+    float x = right - wd_text_w(f, s);
     pd_text(d, f, x, y, s, rgba);
     return x;
 }
 
 /* Baseline that centres f's capitals between y0 and y1. */
-static float pl_base(const pf_size *f, float y0, float y1) { return snap((y0 + y1) / 2 + f->ascent / 2 - 1); }
+static float wd_base(const pf_size *f, float y0, float y1) { return snap((y0 + y1) / 2 + f->ascent / 2 - 1); }
 
 /* Segmented bar of v out of max, filled from the left. */
-static void pl_seg_bar(pdraw *d, float x0, float y0, float x1, float y1, float v, float max, int segs, float gap,
+static void wd_seg_bar(pdraw *d, float x0, float y0, float x1, float y1, float v, float max, int segs, float gap,
                        u32 fill, u32 empty)
 {
     if (segs < 1) segs = 1;
@@ -107,11 +107,11 @@ static void pl_seg_bar(pdraw *d, float x0, float y0, float x1, float y1, float v
     }
 }
 
-static void pl_set(float *r, float x0, float y0, float x1, float y1) { r[0] = x0; r[1] = y0; r[2] = x1; r[3] = y1; }
-static int pl_in(const float *r, float x, float y) { return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
+static void wd_set(float *r, float x0, float y0, float x1, float y1) { r[0] = x0; r[1] = y0; r[2] = x1; r[3] = y1; }
+static int wd_in(const float *r, float x, float y) { return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
 
 /* Health segments: one per point while they stay at least 3 px wide, else one per 2, 5, 10, 20, 50... points. */
-static int pl_hp_segs(float max, float w)
+static int wd_hp_segs(float max, float w)
 {
     static const int step[] = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
     int pts = (int)(max + 0.5f);
@@ -124,11 +124,11 @@ static int pl_hp_segs(float max, float w)
 }
 
 /* Hit tests (pixel edges: the right and bottom ones are outside). */
-static int rh_contains(const float *r, float x, float y)
+static int wd_contains(const float *r, float x, float y)
 { return x >= r[0] && x < r[2] && y >= r[1] && y < r[3]; }
 
 /* Only a press and release on the same live control constitute a click. */
-static int rh_click(int *pressed, int hit, int left, int blocked)
+static int wd_click(int *pressed, int hit, int left, int blocked)
 {
     if (blocked) { *pressed = 0; return 0; }
     if (left == 1) *pressed = hit;

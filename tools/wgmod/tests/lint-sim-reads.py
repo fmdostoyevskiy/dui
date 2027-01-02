@@ -31,7 +31,7 @@ SRC = ROOT / 'src'
 # Functions whose result is a pointer into sim-owned objects, and how many bytes they proved mapped before
 # returning it (0: none, the caller must probe).
 SIM_CALLS = {'ProxyModule': 0, 'UnitMapFind': 0, 'sim_module': 12, 'module_of': 0, 'module_slot': 0,
-             'module_view': None, 'od_object': 0x24, 'od_owner': 0x24}   # None: its third argument
+             'module_view': None, 'uo_object': 0x24, 'uo_owner': 0x24}   # None: its third argument
 CHECKS = {'mapped_ptr': (0, 1), 'readable': (0, 1), 'probe_readable': (0, 1)}   # name: (pointer arg, size arg)
 # Files whose objects are the game's own UI or label objects: each is handed to our hook by the game on the thread
 # that owns it, for the length of that call, so there is no other thread to free it. (The sim chains they do read
@@ -300,7 +300,7 @@ SELFTEST = [
     (0, 'static int f(const u8 *m){ u8 c[8]; const u8 *b = (const u8 *)*(const u32 *)(m+0xC); if (!probe_copy(c,b,8)) return 0; return *(const u32 *)(c+4); }'),
     (1, 'static int f(u32 id){ const u8 *v = module_view(0xB4,id,0x40); return v ? *(const u32 *)(v+0x40) : 0; }'),
     (0, 'static int f(u32 id){ const u8 *v = module_view(0xB4,id,0x40); return v ? *(const u32 *)(v+0x3C) : 0; }'),
-    (0, 'static int f(u32 id){ const u8 *u = od_object(id); return u ? *(const u32 *)(u+0x20) : 0; }'),
+    (0, 'static int f(u32 id){ const u8 *u = uo_object(id); return u ? *(const u32 *)(u+0x20) : 0; }'),
     (0, 'static int f(const u8 *m){ const u8 *b = (const u8 *)*(const u32 *)(m+0xC); return *(const u32 *)(b+4); /* lint: ok b is the game\'s own */ }'),
     (0, 'static int f(const u8 *m){ int x = *(const int *)(m+4) * *(const int *)(m+8); return x; }'),
 ]
