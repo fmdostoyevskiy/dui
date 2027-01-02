@@ -44,29 +44,24 @@ static void THISCALL mm_draw_minimap(void *widget, void *ctx)
     WG_GUARD(WF_MINIMAP) { mm_draw_compass(widget,ctx); }
 }
 
+/* The whole native Draw and layout, and the shared renderer's paths: the compass also works with the stock HUD. */
+static const wg_fingerprint g_mm_guards[] = {
+    /* Generated from build 131544; checked by tests/check-minimap.py. */
+    {0x1A02AF8,0x38,0x0CA54732u},
+    {0x120DF10,0x1D14,0x12655C6Au},
+    {0x1210100,0x27F,0x162E2165u},
+    {0x531870,0xC0,0x5D02BB5Fu},
+    {0x117CDD0,0x20,0x9F621330u},
+    {0x10DF610,0x5,0xD8E0D5EBu},
+    {0x10D7860,0x500,0x6CD3E98Fu},
+    {0x10E2F90,0x40,0xE45AAE27u},
+    {0x10E3370,0x40,0x59C96E6Du},
+    {0x96DDF0,0x20,0x127275CAu},
+};
+
 static void install_minimap(void)
 {
-    if (!g_minimap_compass) return;
-    /* Independent of install_panel_redraw: the compass also works with the stock HUD.
-     * Include the complete native Draw/layout and shared renderer paths before staging the vtable patch. */
-    static const wg_fingerprint guards[] = {
-        /* Generated from build 131544; checked by tests/check-minimap.py. */
-        {0x1A02AF8,0x38,0x0CA54732u},
-        {0x120DF10,0x1D14,0x12655C6Au},
-        {0x1210100,0x27F,0x162E2165u},
-        {0x531870,0xC0,0x5D02BB5Fu},
-        {0x117CDD0,0x20,0x9F621330u},
-        {0x10DF610,0x5,0xD8E0D5EBu},
-        {0x10D7860,0x500,0x6CD3E98Fu},
-        {0x10E2F90,0x40,0xE45AAE27u},
-        {0x10E3370,0x40,0x59C96E6Du},
-        {0x96DDF0,0x20,0x127275CAu},
-    };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: minimap compass disabled (build/layout fingerprint mismatch)\n"); return;
-    }
     hook_slot(MINIMAP_VT+8,0x120DF10,(void *)mm_draw_minimap,&mm_native_draw);
-    log_s("dui: minimap compass enabled (N/E/S/W)\n");
 }
 
 #endif

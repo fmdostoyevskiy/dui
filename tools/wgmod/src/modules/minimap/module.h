@@ -1,7 +1,9 @@
-/* See module.h. */
+/* N, E, S and W on the minimap's rim. The smallest module: a template for a new one. */
+#include "lib/base.h"
+#include "config.h"
 #include "minimap.h"
 
 static const wg_module module_minimap = {
-    .config = minimap_config, .rows = minimap_rows, .row_count = sizeof minimap_rows/sizeof minimap_rows[0], .on = &g_minimap_compass,
-    .install = install_minimap,
+    .config = minimap_config, WG_ROWS(minimap_rows), .on = &g_minimap_compass,
+    WG_GUARDS(g_mm_guards), .install = install_minimap,
 };

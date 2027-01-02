@@ -328,6 +328,7 @@ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 c
 + state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=0 selection=1
 == minimap broken
 - minimap: 01A02B00 also -> mm_draw_minimap
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=0 rail=1 events=1 root_input=1 labels=1 selection=1
 == objective names broken
 - objective names: 00BC77DD call -> zn_name
 == panel destructor broken

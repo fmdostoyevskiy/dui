@@ -3,13 +3,9 @@
  * This is the single translation unit: headers contain private implementations.
  * This file is the core: it reads the configuration, then walks the modules of modules/list.h and installs each.
  */
-#include "lib/runtime.h"
+#include "lib/base.h"
 #include "modules/events/event_queue.h"
-#include "lib/module.h"
 #include "config.h"
-#include "lib/patch.h"
-#include "lib/fault_guard.h"
-#include "lib/game_api.h"
 #include "crash_log.h"
 #include "system_log.h"
 #include "modules/settings_all.h"
@@ -61,7 +57,31 @@ static void screen_size_log(void *root, void *ctx)
 #define WG_VERSION "dev"
 #endif
 
-/* One patch transaction per module: all of it goes in, or none and the module is off. */
+static void module_log(u32 i, const char *what) { log_s("dui: "); log_s(g_feature_name[i]); log_s(what); log_s("\n"); }
+
+/* One patch transaction per module: all of it goes in, or none and the module is off. 1 when it is in and on. */
+static int module_install(u32 i)
+{
+    const wg_module *m = g_modules[i];
+    if (WG_FEATURE_OFF(i)) return 0;     /* marker_apply has said why */
+    if (m->on && !*m->on) { module_log(i," off in dui.ini"); return 0; }
+    if (m->guard_count && !images_match(m->guards,m->guard_count)) {
+        module_log(i," disabled: the game's code is not the one it was made for (WarGame3.exe build 131544)");
+        feature_disable(i); return 0;
+    }
+    int ok = 1;
+    if (m->install) {
+        patch_begin(g_feature_name[i]);
+        m->install();
+        ok = patch_commit();
+    }
+    if (!ok) { handlers_drop(i); feature_disable(i); }
+    if (m->installed) m->installed(ok);
+    ok = ok && (!m->on || *m->on);       /* its installer may have switched it off, and said why */
+    if (ok) module_log(i," on");
+    return ok;
+}
+
 static void install_game_features(void)
 {
     QueryPerformanceFrequency(&g_clock_frequency);
@@ -77,15 +97,7 @@ static void install_game_features(void)
             continue;
         }
         if (m->service && !want) continue;
-        int ok = 1;
-        if (m->install) {       /* one that is switched off stages nothing, and says so in the log */
-            patch_begin(g_feature_name[i]);
-            m->install();
-            ok = patch_commit();
-        }
-        if (!ok) { handlers_drop(i); feature_disable(i); }
-        if (m->installed) m->installed(ok);
-        if (ok && want && (!m->on || *m->on)) in |= 1u << i;    /* its installer may have switched it off */
+        if (module_install(i)) in |= 1u << i;
     }
 }
 

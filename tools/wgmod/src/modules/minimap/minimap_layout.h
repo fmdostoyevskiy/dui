@@ -1,6 +1,8 @@
-/* Upright compass letters on the inset minimap rim. Requires panel.h's font/drawing helpers. */
+/* Upright compass letters on the inset minimap rim: pure drawing, so the host test renders it (tests/rail.c). */
 #ifndef WGMOD_MINIMAP_LAYOUT_H
 #define WGMOD_MINIMAP_LAYOUT_H
+
+#include "lib/draw.h"
 
 typedef struct { float x, y; } mm_label;
 

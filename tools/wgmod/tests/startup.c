@@ -589,8 +589,7 @@ static void feature_dependency_checks(void)
 static void minimap_checks(void)
 {
     fixture(); g_minimap_compass = 0;
-    patch_begin("minimap disabled"); install_minimap();
-    assert(!g_patch_count && patch_commit());
+    assert(!module_install(WF_MINIMAP) && !g_patch_count && strstr(logged,"minimap off in dui.ini"));
     assert(*(u32 *)(MINIMAP_VT+8) == 0x120DF10);
     g_minimap_compass = 1;
     const u32 dependencies[] = {0x120DF10,0x1210100,0x531870,0x10D7860};
@@ -605,9 +604,10 @@ static void minimap_checks(void)
             *(u8 *)at ^= 1;
             assert(!mprotect((void *)page,4096,PROT_READ|PROT_EXEC));
         }
-        patch_begin("minimap dependency rejection"); install_minimap();
+        g_minimap_compass = 1;
+        assert(!module_install(WF_MINIMAP) && !g_minimap_compass && strstr(logged,"minimap disabled"));
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
-        assert(patch_commit() && *(u32 *)(MINIMAP_VT+8) == 0x120DF10);
+        assert(*(u32 *)(MINIMAP_VT+8) == 0x120DF10);
     }
     for (int failure = 0; failure < 3; failure++) {
         fixture();
@@ -615,13 +615,12 @@ static void minimap_checks(void)
         if (failure == 2) fail_flush = 1;
         /* This feature uses shared rendering without requiring the redesigned panel or rail. */
         g_panel_redraw = g_rail_redraw = 0;
-        patch_begin("standalone minimap"); install_minimap();
-        assert(g_patch_count == 1 && *(u32 *)(MINIMAP_VT+8) == 0x120DF10);
-        assert(patch_commit() == !failure);
+        g_minimap_compass = 1;
+        assert(module_install(WF_MINIMAP) == !failure && g_minimap_compass == !failure);
         assert(*(u32 *)(MINIMAP_VT+8) == (failure ? 0x120DF10 : (u32)mm_draw_minimap));
         for (u32 i = 0; i < WG_IMAGE_SIZE/4096; i++) assert(protections[i] == 0x20);
     }
-    fixture();
+    fixture(); g_minimap_compass = 1;
     /* Ground captions take the map's applied rotation, and the world frame when the map does not rotate. */
     {
         static u8 widget[0x100], resource[0x60];
