@@ -1027,7 +1027,7 @@ static void install_selection(void)
     hook_slot_replace(SL_HOLDER_VT+8,0x11F9E90,(void *)sl_holder_draw,&orig_sl_holder_draw);
     hook_slot_replace(SL_HOLDER_VT+12,0x10C5290,(void *)sl_holder_input,&orig_sl_holder_input);
     hook_replace(SL_TAB_KEY,b_key,7,(void *)sl_key_event,&orig_sl_key);
-    if (g_battlefield_ok) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
+    if (g_battlefield_ok && unit_orders_match()) handler_add(WH_WORLD_TICK,WF_SELECTION,WORLD_TICK_UNITS,(void *)sl_order_tick);
     else log_s("dui: selection panel: no movement states\n");
     log_s("dui: selection panel on\n");
 }

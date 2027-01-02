@@ -8,6 +8,9 @@
 #ifndef WGMOD_SELECTION_SIM_H
 #define WGMOD_SELECTION_SIM_H
 
+#include "lib/battlefield.h"
+#include "lib/unit_orders.h"
+
 #define SL_HELI_VT   0x019BA3FCu    /* TMouvementHandlerHelicopter: state +160 */
 
 typedef struct { u32 label; lr_wpn_data d; u8 smoke; float written; } sl_sim_rec;
@@ -88,7 +91,8 @@ static u32 sl_order(u32 id)
 {
     const u8 *se = sim_module(0,0xC8,id,OD_VT_STATE_ENGINE);
     if (!mapped_ptr(se,0x1C)) se = 0;
-    const u8 *queue = od_queue(id);
+    u32 stack;
+    const u8 *queue = od_queue_find(id,&stack);
     const u32 *group = mapped_ptr(queue,0x24) && *(const u32 *)(queue+0x20) ? (const u32 *)*(const u32 *)(queue+0x1C) : 0;
     const u8 *front = mapped_ptr(group,4) ? sim_module(1,0x88,group[0],OD_VT_GROUP) : 0;
     if (!mapped_ptr(front,OD_GROUP_OPTIONS+2)) front = 0;

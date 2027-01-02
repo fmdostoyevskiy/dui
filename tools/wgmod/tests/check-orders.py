@@ -9,7 +9,7 @@ from pe import PE, EXE
 from sources import text
 
 pe = PE(EXE)
-source = text('orders.h', 'incoming.h')
+source = text('orders.h', 'unit_orders.h', 'incoming.h')
 
 guards = re.findall(r'\{(0x[0-9A-F]+),(0x[0-9A-F]+),(0x[0-9A-F]+)u\}', source)
 assert len(guards) >= 10
