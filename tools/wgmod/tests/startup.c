@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <asm/ldt.h>
 #include "../src/wgmod.c"
@@ -60,8 +61,14 @@ BOOL WINAPI VirtualProtect(void *p, u32 n, u32 protection, u32 *old)
     protections[(at-WG_IMAGE_BASE)/4096] = protection;
     return 1;
 }
+static int list_patches;
+static void patch_list_commit(void);
 BOOL WINAPI FlushInstructionCache(HANDLE h, const void *p, u32 n)
-{ (void)h; (void)p; (void)n; return ++flush_calls != fail_flush; }
+{
+    (void)h;
+    if (list_patches && !p && !n) patch_list_commit();   /* patch_commit has just written its transaction */
+    return ++flush_calls != fail_flush;
+}
 static short WINAPI fake_key(int key) { (void)key; return 0; }
 void *WINAPI GetProcAddress(HANDLE h, const char *name) { (void)h; (void)name; return fake_key; }
 HANDLE WINAPI LoadLibraryA(const char *name) { (void)name; return (HANDLE)1; }
@@ -1601,11 +1608,71 @@ static void selection_key_checks(void)
     puts("selection panel: Tab through the game's handler picks one stack after the other");
 }
 
-int main(void)
+/* Every patched site, in the order written, for tests/check-patches.py: once with every feature on, once with each
+ * one off and once with each group's fingerprints broken, so a restructuring can show that it changes none of it. */
+static void patch_list_commit(void)
+{
+    for (u32 i = 0; i < g_patch_count; i++) {
+        const wg_patch *p = &g_patches[i];
+        printf("patch|%s|%08X|",g_patch_name,p->at);
+        for (u32 j = 0; j < p->n; j++) printf("%02X",p->after[j]);
+        puts("");
+    }
+}
+
+static void patch_list(void)
+{
+    static const struct { const char *name; int *flag; int off; u32 broken; } runs[] = {
+        {"everything on",0,0,0},
+        {"income off",&g_income_decimals,0,0}, {"airport off",&g_countdown,0,0},
+        {"weapon icons off",&g_weapon_icons,0,0}, {"los off",&g_los_overlay,0,0}, {"orders off",&g_orders,0,0},
+        {"artillery off",&g_artillery,0,0}, {"panel off",&g_panel_redraw,0,0}, {"minimap off",&g_minimap_compass,0,0},
+        {"objective names off",&g_zone_names,-1,0}, {"rail off",&g_rail_redraw,0,0},
+        {"events off",&g_events_enabled,0,0}, {"labels off",&g_label_redesign,0,0}, {"selection off",&g_selection,0,0},
+        {"los broken",0,0,0xBDE0D0}, {"panel broken",0,0,0xBFEA80}, {"rail broken",0,0,0x11DE2A0},
+        {"labels broken",0,0,0x11B5B8E}, {"minimap broken",0,0,0x1210100}, {"objective names broken",0,0,0xCBBA30},
+        {"panel destructor broken",0,0,0x11D6C50},
+    };
+    for (u32 i = 0; i < sizeof runs/sizeof runs[0]; i++) {
+        fflush(stdout);
+        pid_t child = fork();   /* each run starts from the untouched globals */
+        assert(child >= 0);
+        if (!child) {
+            fixture();
+            g_income_decimals = g_countdown = g_weapon_icons = g_los_overlay = g_orders = g_artillery = 1;
+            g_panel_redraw = g_minimap_compass = g_rail_redraw = g_rail_timer = g_events_enabled = 1;
+            g_label_redesign = g_selection = 1;
+            g_zone_names = 0;
+            if (runs[i].flag) *runs[i].flag = runs[i].off;
+            if (runs[i].broken) {
+                void *page = (void *)(runs[i].broken&~4095u);
+                assert(!mprotect(page,4096,PROT_READ|PROT_WRITE));
+                *(u8 *)runs[i].broken ^= 1;
+                assert(!mprotect(page,4096,PROT_READ|PROT_EXEC));
+            }
+            list_patches = 1;
+            printf("run|%s\n",runs[i].name);
+            install_game_features();
+            printf("state|income=%d airport=%d weapon_icons=%d los=%d orders=%d artillery=%d incoming=%d camera=%d panel=%d "
+                   "panel_clicks=%d panel_dtor=%d minimap=%d rail=%d events=%d root_input=%d labels=%d selection=%d\n",
+                   g_income_decimals != 0,g_countdown != 0,g_weapon_icons != 0,g_los_overlay != 0,g_orders != 0,
+                   g_artillery != 0,g_in_ok != 0,g_view_camera_ok != 0,g_panel_redraw != 0,g_wb_actions_enabled != 0,
+                   g_panel_dtor_ok != 0,g_minimap_compass != 0,g_rail_redraw != 0,g_events_active != 0,g_rh_input_ok != 0,
+                   g_label_redesign != 0,g_selection != 0);
+            fflush(stdout);
+            _exit(0);
+        }
+        int status;
+        assert(waitpid(child,&status,0) == child && status == 0);
+    }
+}
+
+int main(int argc, char **argv)
 {
     assert(sizeof(void *) == 4);
     assert(mmap((void *)WG_IMAGE_BASE,WG_IMAGE_SIZE,PROT_READ|PROT_WRITE,
                 MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0) == (void *)WG_IMAGE_BASE);
+    if (argc > 1 && !strcmp(argv[1],"patches")) { patch_list(); return 0; }
     image_checks(); patch_checks(); label_checks(); panel_damage_checks(); feature_dependency_checks(); minimap_checks();
     panel_destroy_checks(); root_input_dependency_checks(); executable_checks(); label_option_checks(); label_crit_kind_checks(); label_line_checks();
     panel_damage_snapshot_checks(); income_checks(); rail_editor_focus_checks(); los_root_input_checks();

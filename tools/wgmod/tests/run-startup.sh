@@ -8,3 +8,4 @@ clang -m32 -msse2 -mfpmath=sse -O2 -fno-pie -no-pie -fdeclspec -fno-builtin -ffu
     -Wl,--gc-sections -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Wno-ignored-attributes \
     tests/startup.c -o build/test-startup
 ./build/test-startup
+python3 tests/check-patches.py

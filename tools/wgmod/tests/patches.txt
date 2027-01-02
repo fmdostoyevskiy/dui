@@ -1,0 +1,286 @@
+== everything on
+decimal points/income: 011DFE59 call -> income_format
+decimal points/income: 011DFF80 call -> income_format
+decimal points/income: 011DFFD5 call -> income_format_shared
+decimal points/income: 00BC5E8D call -> income_split_hook
+decimal points/income: 011DFEC6 call -> income_module_hook
+airport: 01203B20 hook 9 -> hk_icon_dtor
+airport: 0120AFC0 hook 7 -> hk_set_refit_bar
+airport: 0120CF90 hook 8 -> hk_icon_draw
+panel destructor: 011D60A0 hook 5 -> hk_panel_destroy
+weapon icons: 011E0040 hook 5 -> hk_panel_update
+weapon icons: 011CEB16 call -> hk_send_all_weapons
+LOS: 00BDE0D0 hook 5 -> hk_cursor_feedback
+LOS: 00BDFEF0 hook 5 -> hk_cursor_input
+LOS: 011E8A60 hook 5 -> hk_los_battle_ctor
+LOS: 011EA500 hook 9 -> hk_los_battle_dtor
+LOS: 012C9600 hook 5 -> hk_los_armory_ctor
+LOS: 01305750 hook 5 -> hk_los_proxy_destroy
+LOS: 0130AA30 hook 6 -> hk_los_proxy_update
+LOS: 007D1DC8 bytes 02
+damage tick: 00CA0620 hook 6 -> hk_damage_tick
+panel: 00DAF8F0 hook 10 -> hk_wpn_publish
+panel: 00C95E00 hook 5 -> hk_pm_damage_update
+panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
+panel: 011E3EE0 hook 8 -> hk_panel_draw
+panel: 01A0121C slot -> hk_panel_input
+minimap: 01A02B00 slot -> mm_draw_minimap
+objective names: 00BC77DD call -> zn_name
+rail/events: 01A024E4 slot -> rh_input_main
+rail/events: 00BFC930 hook 5 -> events_popup
+rail/events: 00A95120 hook 5 -> events_damage
+rail/events: 00A951A0 hook 5 -> events_death
+rail/events: 00BFEDE0 hook 5 -> events_objective
+rail/events: 00C95040 hook 5 -> events_batch
+rail/events: 00C3EBBF call -> events_capture
+rail/events: 00C3EBF0 call -> events_capture
+rail/events: 00BDB36D call -> events_contest
+rail/events: 00AA6650 hook 6 -> events_flare
+rail/events: 00AD4C30 hook 5 -> events_hint
+rail/events: 00BAE920 hook 7 -> events_end
+rail/events: 00BB6980 hook 5 -> events_screen
+rail/events: 019FF310 slot -> events_phase
+rail/events: 00A953F0 hook 5 -> events_silent_key
+rail/events: 00BAE530 hook 6 -> events_no_position
+rail/events: 0099E5B0 hook 8 -> events_space
+rail/events: 00AA68A1 call -> events_silent_flare
+rail/events: 00A9530E call -> events_no_hq
+rail/events: 00A94C6B call -> events_no_hq
+rail/events: 00A94F0B call -> events_no_hq
+rail/events: 01A024E0 slot -> rh_draw_main
+rail/events: 01A024D8 slot -> rh_destroy_main
+rail/events: 01A00D7C slot -> rh_input_score
+rail/events: 01A00520 slot -> rh_input_flare
+rail/events: 01A02BCC slot -> rh_input_speed
+rail/events: 011E48F2 call -> rh_score_children
+rail/events: 011E38F5 call -> rh_score_children
+rail/events: 0120FD4C call -> rh_score_children
+labels: 011BE4C9 call -> lp_plate_draw
+labels: 011BE7C7 call -> lp_plate_draw
+labels: 01987B5C slot -> lp_update
+labels: 01987B48 slot -> lr_label_dtor
+labels: 019FF5C4 slot -> lr_feedback_draw
+labels: 019FF4E4 slot -> lp_icon_draw
+labels: 019FF6FC slot -> lr_aim_draw
+labels: 00BFDF20 hook 7 -> lr_wpn_unit
+labels: 00C017C0 hook 6 -> lr_wpn_label
+labels: 019FF65C slot -> lr_crits_draw
+labels: 019FF610 slot -> lr_text_draw
+labels: 00C59AB0 hook 5 -> lr_crit_build
+labels: 00BFE080 hook 7 -> lr_dmg_unit
+labels: 00C01980 hook 6 -> lr_dmg_label
+labels: 019FF6B4 slot -> lr_criticon_draw
+selection: 019FFE8C slot -> sl_left_draw
+selection: 019FFE90 slot -> sl_left_input
+selection: 01A01864 slot -> sl_holder_draw
+selection: 01A01868 slot -> sl_holder_input
+selection: 009AB920 hook 7 -> sl_key_event
+options page: 01A05510 slot -> st_page_draw
+options page: 01A05514 slot -> st_page_input
+options page: 01A05580 slot -> st_page_draw
+options page: 01A05584 slot -> st_page_input
+options page: 01A05600 slot -> st_page_draw
+options page: 01A05604 slot -> st_page_input
+options page: 01A05670 slot -> st_page_draw
+options page: 01A05674 slot -> st_page_input
+options page: 01A05AF0 slot -> st_page_draw
+options page: 01A05AF4 slot -> st_page_input
+options page: 01A05770 slot -> st_menu_button
+state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== income off
+- decimal points/income: 011DFE59 call -> income_format
+- decimal points/income: 011DFF80 call -> income_format
+- decimal points/income: 011DFFD5 call -> income_format_shared
+- decimal points/income: 00BC5E8D call -> income_split_hook
+- decimal points/income: 011DFEC6 call -> income_module_hook
++ state: income=0 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== airport off
+- airport: 01203B20 hook 9 -> hk_icon_dtor
+- airport: 0120AFC0 hook 7 -> hk_set_refit_bar
+- airport: 0120CF90 hook 8 -> hk_icon_draw
++ state: income=1 airport=0 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== weapon icons off
+- weapon icons: 011E0040 hook 5 -> hk_panel_update
+- weapon icons: 011CEB16 call -> hk_send_all_weapons
++ state: income=1 airport=1 weapon_icons=0 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== los off
+- LOS: 00BDE0D0 hook 5 -> hk_cursor_feedback
+- LOS: 00BDFEF0 hook 5 -> hk_cursor_input
+- LOS: 011E8A60 hook 5 -> hk_los_battle_ctor
+- LOS: 011EA500 hook 9 -> hk_los_battle_dtor
+- LOS: 012C9600 hook 5 -> hk_los_armory_ctor
+- LOS: 01305750 hook 5 -> hk_los_proxy_destroy
+- LOS: 0130AA30 hook 6 -> hk_los_proxy_update
+- LOS: 007D1DC8 bytes 02
++ state: income=1 airport=1 weapon_icons=1 los=0 orders=0 artillery=1 incoming=0 camera=0 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== orders off
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=0 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== artillery off
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=0 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== panel off
+- panel: 00DAF8F0 hook 10 -> hk_wpn_publish
+- panel: 00C95E00 hook 5 -> hk_pm_damage_update
+- panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
+- panel: 011E3EE0 hook 8 -> hk_panel_draw
+- panel: 01A0121C slot -> hk_panel_input
++ selection: 00DAF8F0 hook 10 -> hk_wpn_publish
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== minimap off
+- minimap: 01A02B00 slot -> mm_draw_minimap
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=0 rail=1 events=1 root_input=1 labels=1 selection=1
+== objective names off
+- objective names: 00BC77DD call -> zn_name
+== rail off
+- rail/events: 00BFC930 hook 5 -> events_popup
+- rail/events: 00A95120 hook 5 -> events_damage
+- rail/events: 00A951A0 hook 5 -> events_death
+- rail/events: 00BFEDE0 hook 5 -> events_objective
+- rail/events: 00C95040 hook 5 -> events_batch
+- rail/events: 00C3EBBF call -> events_capture
+- rail/events: 00C3EBF0 call -> events_capture
+- rail/events: 00BDB36D call -> events_contest
+- rail/events: 00AA6650 hook 6 -> events_flare
+- rail/events: 00AD4C30 hook 5 -> events_hint
+- rail/events: 00BAE920 hook 7 -> events_end
+- rail/events: 00BB6980 hook 5 -> events_screen
+- rail/events: 019FF310 slot -> events_phase
+- rail/events: 00A953F0 hook 5 -> events_silent_key
+- rail/events: 00BAE530 hook 6 -> events_no_position
+- rail/events: 0099E5B0 hook 8 -> events_space
+- rail/events: 00AA68A1 call -> events_silent_flare
+- rail/events: 00A9530E call -> events_no_hq
+- rail/events: 00A94C6B call -> events_no_hq
+- rail/events: 00A94F0B call -> events_no_hq
+- rail/events: 01A024E0 slot -> rh_draw_main
+- rail/events: 01A024D8 slot -> rh_destroy_main
+- rail/events: 01A00D7C slot -> rh_input_score
+- rail/events: 01A00520 slot -> rh_input_flare
+- rail/events: 01A02BCC slot -> rh_input_speed
+- rail/events: 011E48F2 call -> rh_score_children
+- rail/events: 011E38F5 call -> rh_score_children
+- rail/events: 0120FD4C call -> rh_score_children
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=0 events=0 root_input=1 labels=1 selection=1
+== events off
+- rail/events: 00BFC930 hook 5 -> events_popup
+- rail/events: 00A95120 hook 5 -> events_damage
+- rail/events: 00A951A0 hook 5 -> events_death
+- rail/events: 00BFEDE0 hook 5 -> events_objective
+- rail/events: 00C95040 hook 5 -> events_batch
+- rail/events: 00C3EBBF call -> events_capture
+- rail/events: 00C3EBF0 call -> events_capture
+- rail/events: 00BDB36D call -> events_contest
+- rail/events: 00AA6650 hook 6 -> events_flare
+- rail/events: 00AD4C30 hook 5 -> events_hint
+- rail/events: 00BAE920 hook 7 -> events_end
+- rail/events: 00BB6980 hook 5 -> events_screen
+- rail/events: 019FF310 slot -> events_phase
+- rail/events: 00A953F0 hook 5 -> events_silent_key
+- rail/events: 00BAE530 hook 6 -> events_no_position
+- rail/events: 0099E5B0 hook 8 -> events_space
+- rail/events: 00AA68A1 call -> events_silent_flare
+- rail/events: 00A9530E call -> events_no_hq
+- rail/events: 00A94C6B call -> events_no_hq
+- rail/events: 00A94F0B call -> events_no_hq
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=0 root_input=1 labels=1 selection=1
+== labels off
+- labels: 011BE4C9 call -> lp_plate_draw
+- labels: 011BE7C7 call -> lp_plate_draw
+- labels: 01987B5C slot -> lp_update
+- labels: 01987B48 slot -> lr_label_dtor
+- labels: 019FF5C4 slot -> lr_feedback_draw
+- labels: 019FF4E4 slot -> lp_icon_draw
+- labels: 019FF6FC slot -> lr_aim_draw
+- labels: 00BFDF20 hook 7 -> lr_wpn_unit
++ selection: 00BFDF20 hook 7 -> lr_wpn_unit
+- labels: 00C017C0 hook 6 -> lr_wpn_label
++ selection: 00C017C0 hook 6 -> lr_wpn_label
+- labels: 019FF65C slot -> lr_crits_draw
+- labels: 019FF610 slot -> lr_text_draw
+- labels: 00C59AB0 hook 5 -> lr_crit_build
+- labels: 00BFE080 hook 7 -> lr_dmg_unit
+- labels: 00C01980 hook 6 -> lr_dmg_label
+- labels: 019FF6B4 slot -> lr_criticon_draw
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=0 selection=1
+== selection off
+- selection: 019FFE8C slot -> sl_left_draw
+- selection: 019FFE90 slot -> sl_left_input
+- selection: 01A01864 slot -> sl_holder_draw
+- selection: 01A01868 slot -> sl_holder_input
+- selection: 009AB920 hook 7 -> sl_key_event
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=0
+== los broken
+- LOS: 00BDE0D0 hook 5 -> hk_cursor_feedback
+- LOS: 00BDFEF0 hook 5 -> hk_cursor_input
+- LOS: 011E8A60 hook 5 -> hk_los_battle_ctor
+- LOS: 011EA500 hook 9 -> hk_los_battle_dtor
+- LOS: 012C9600 hook 5 -> hk_los_armory_ctor
+- LOS: 01305750 hook 5 -> hk_los_proxy_destroy
+- LOS: 0130AA30 hook 6 -> hk_los_proxy_update
+- LOS: 007D1DC8 bytes 02
++ state: income=1 airport=1 weapon_icons=1 los=0 orders=1 artillery=1 incoming=0 camera=0 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== panel broken
+- panel: 00DAF8F0 hook 10 -> hk_wpn_publish
+- panel: 00C95E00 hook 5 -> hk_pm_damage_update
+- panel: 00CA04C0 hook 5 -> hk_pm_damage_publish
+- panel: 011E3EE0 hook 8 -> hk_panel_draw
+- panel: 01A0121C slot -> hk_panel_input
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=0 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
+== rail broken
+- rail/events: 01A024E4 slot -> rh_input_main
+- rail/events: 00BFC930 hook 5 -> events_popup
+- rail/events: 00A95120 hook 5 -> events_damage
+- rail/events: 00A951A0 hook 5 -> events_death
+- rail/events: 00BFEDE0 hook 5 -> events_objective
+- rail/events: 00C95040 hook 5 -> events_batch
+- rail/events: 00C3EBBF call -> events_capture
+- rail/events: 00C3EBF0 call -> events_capture
+- rail/events: 00BDB36D call -> events_contest
+- rail/events: 00AA6650 hook 6 -> events_flare
+- rail/events: 00AD4C30 hook 5 -> events_hint
+- rail/events: 00BAE920 hook 7 -> events_end
+- rail/events: 00BB6980 hook 5 -> events_screen
+- rail/events: 019FF310 slot -> events_phase
+- rail/events: 00A953F0 hook 5 -> events_silent_key
+- rail/events: 00BAE530 hook 6 -> events_no_position
+- rail/events: 0099E5B0 hook 8 -> events_space
+- rail/events: 00AA68A1 call -> events_silent_flare
+- rail/events: 00A9530E call -> events_no_hq
+- rail/events: 00A94C6B call -> events_no_hq
+- rail/events: 00A94F0B call -> events_no_hq
+- rail/events: 01A024E0 slot -> rh_draw_main
+- rail/events: 01A024D8 slot -> rh_destroy_main
+- rail/events: 01A00D7C slot -> rh_input_score
+- rail/events: 01A00520 slot -> rh_input_flare
+- rail/events: 01A02BCC slot -> rh_input_speed
+- rail/events: 011E48F2 call -> rh_score_children
+- rail/events: 011E38F5 call -> rh_score_children
+- rail/events: 0120FD4C call -> rh_score_children
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=0 panel_dtor=1 minimap=1 rail=1 events=0 root_input=0 labels=1 selection=1
+== labels broken
+- labels: 011BE4C9 call -> lp_plate_draw
+- labels: 011BE7C7 call -> lp_plate_draw
+- labels: 01987B5C slot -> lp_update
+- labels: 01987B48 slot -> lr_label_dtor
+- labels: 019FF5C4 slot -> lr_feedback_draw
+- labels: 019FF4E4 slot -> lp_icon_draw
+- labels: 019FF6FC slot -> lr_aim_draw
+- labels: 00BFDF20 hook 7 -> lr_wpn_unit
++ selection: 00BFDF20 hook 7 -> lr_wpn_unit
+- labels: 00C017C0 hook 6 -> lr_wpn_label
++ selection: 00C017C0 hook 6 -> lr_wpn_label
+- labels: 019FF65C slot -> lr_crits_draw
+- labels: 019FF610 slot -> lr_text_draw
+- labels: 00C59AB0 hook 5 -> lr_crit_build
+- labels: 00BFE080 hook 7 -> lr_dmg_unit
+- labels: 00C01980 hook 6 -> lr_dmg_label
+- labels: 019FF6B4 slot -> lr_criticon_draw
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=1 panel_dtor=1 minimap=1 rail=1 events=1 root_input=1 labels=0 selection=1
+== minimap broken
+- minimap: 01A02B00 slot -> mm_draw_minimap
+== objective names broken
+- objective names: 00BC77DD call -> zn_name
+== panel destructor broken
+- panel destructor: 011D60A0 hook 5 -> hk_panel_destroy
+- weapon icons: 011E0040 hook 5 -> hk_panel_update
+- weapon icons: 011CEB16 call -> hk_send_all_weapons
++ state: income=1 airport=1 weapon_icons=1 los=1 orders=1 artillery=1 incoming=1 camera=1 panel=1 panel_clicks=0 panel_dtor=0 minimap=1 rail=1 events=1 root_input=1 labels=1 selection=1
