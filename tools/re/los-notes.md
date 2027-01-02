@@ -436,7 +436,7 @@ The DirectX caches were not disassembled; the same `.cg` files are taken to be b
 - Check, two layers as drawn then: red at alpha C0 comes out (255,146,116) with `RD_morning`, K 5.7; the screenshot has (252,148,116).
   Violet with `RD_morning_cloud`, K 2.1: (251,204,233) against (252,205,236). K and the time of day were fitted.
 - The game's own overlays undo the post processing in `MaterialInterface2D_BlendOverlay_CompensatePostprocess`, with K taken as 1.
-- `LOS_LIGHT` 0.3 had the least mean error over the seven RD presets and K 2 to 8 in that model.
+- `GD_LIGHT` 0.3 had the least mean error over the seven RD presets and K 2 to 8 in that model.
 
 ## Front armor cone
 
@@ -636,7 +636,7 @@ In game (2026-12-31, 20:00): "perfect, this is what I wanted", but for two thing
 once its camera followed the unit and the unit flew at 200 km/h:
 - The grid flickered. Its lines are 2 m wide, mostly less than a pixel, and with hard edges show only where they meet a pixel's middle: with the
   camera on the move lines across the screen were missing 13-65% of the time. Now their edges are as wide as a pixel
-  there (`los_line_pixel`) and thinner lines are fainter: none missing, brightness within 2% from frame to frame (was 12-32%).
+  there (`gd_line_pixel`) and thinner lines are fainter: none missing, brightness within 2% from frame to frame (was 12-32%).
   Grid and boundary are also drawn 0.1 and 0.2% nearer to the camera (`los_pull`), in case the overlay writes depth, which is not known: 32-bit
   positions are off by more than the 6 units between fill and grid.
 - A helicopter's near edge over a forest went in surges. The picture was pulled towards each new mesh, fast at first and then slower, at 61-153% of the unit's speed. Now it

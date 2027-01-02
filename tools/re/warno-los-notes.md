@@ -99,7 +99,7 @@ budget. Moving sweeps intentionally stop refinement at 100 ms once a preview
 exists; an expensive initial preview can take longer. This is a source-level
 latency constraint, not a runtime measurement.
 
-`los_overlay_draw.h::los_overlay_add_quad` assigns opaque/transparent white at
+`los_overlay_draw.h::gd_overlay_add_quad` assigns opaque/transparent white at
 hidden/visible vertices. Mixed classifications are interpolated over triangles.
 The current draw path has detection rings but no explicit visibility contour
 stroke. This explains a mechanism for soft grid-dependent boundaries. It does

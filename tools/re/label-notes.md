@@ -390,7 +390,7 @@ All fields below are on the damage module.
   https://claude.ai/artifact/4dCmLNswbGfMN9awweJGFo; replaces the aim bar): a
   17 × 17 design-px tile 4 px left of the plate, centred on its height. On
   plates below the default 43.7 px it shrinks half as fast as the plate and
-  its gap closes faster, down to the halo's width (`lr_tile_slot`; user,
+  its gap closes faster, down to the halo's width (`ut_tile_slot`; user,
   2026-12-29: too small and too far away at small label sizes). Dark
   tile, white ring filling clockwise from 12 o'clock while aiming, four
   crosshair ticks. Locked: white tile, dark ring, ticks and centre dot. It
@@ -435,7 +435,7 @@ All fields below are on the damage module.
   (`T+0x20`, 0x70 bytes each, count `T+0x24`; reserve + loaded, so a guided
   launch counts) and the salvo reload of the latest-fired weapon (max
   `W+0x30` over weapons sharing its stock). The pure state machine is
-  `lr_aim_step` in `unit_tiles.h` (host scenarios in `tests/label-tile.c`):
+  `ut_aim_step` in `unit_tiles.h` (host scenarios in `tests/label-tile.c`):
   only a new target handle restarts; the ring follows the clock smoothly
   and a shot before its end waits for it (at most 0.3 s); the reload's first
   seen start is latched. Engaged = `T+0x88` (target / weapon eligibility,
@@ -498,7 +498,7 @@ fade, culling and clicks, replacing their status elements. The
 - Damage-record hooks carry the longest remaining stun into a copied label timer.
 - Label destruction clears the K-to-L and element-to-K caches. Startup regressions cover cache reuse.
 
-Plate snapping (2026-11-18, built, untested in game): the plate rectangle arrives at fractional screen pixels, so each edge rounded on its own and the morale ring (and vanilla plate) changed width by a pixel as units moved. With `redesign=1` the plate wrapper passes vanilla `0x11B7170` and our parts a snapped rectangle (`lr_plate_snap`: whole-pixel size, corners a quarter pixel past a boundary so coverage is the same whether pixel centres sit at n or n + 0.5). Vanilla's own edge (`0x1167900`) is also unsnapped, thickness = style scale and half of it.
+Plate snapping (2026-11-18, built, untested in game): the plate rectangle arrives at fractional screen pixels, so each edge rounded on its own and the morale ring (and vanilla plate) changed width by a pixel as units moved. With `redesign=1` the plate wrapper passes vanilla `0x11B7170` and our parts a snapped rectangle (`ut_plate_snap`: whole-pixel size, corners a quarter pixel past a boundary so coverage is the same whether pixel centres sit at n or n + 0.5). Vanilla's own edge (`0x1167900`) is also unsnapped, thickness = style scale and half of it.
 
 Native validation still needs to check tile symbols, stripe layering, crit words and stun timing
 across full/merged labels, zoom levels and own/allied/enemy selections. The diagnostics in

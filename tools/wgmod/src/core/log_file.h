@@ -23,7 +23,7 @@ static u32 module_folder(HANDLE self, unsigned short *path)
 }
 
 /* The file `name` (ASCII) in path, whose folder part is n long. */
-static const unsigned short *beside(unsigned short *path, u32 n, const char *name)
+static const unsigned short *beside_dll(unsigned short *path, u32 n, const char *name)
 {
     do path[n++] = (u8)*name; while (*name++);
     return path;
@@ -50,15 +50,15 @@ static void log_open(HANDLE self)
     unsigned short path[320], old[320], now[8];
     u32 n = module_folder(self, path);
     if (!n) return;
-    CreateDirectoryW(beside(path, n, LOG_FOLDER), 0);   /* fails when it is there already */
+    CreateDirectoryW(beside_dll(path, n, LOG_FOLDER), 0);   /* fails when it is there already */
     sbuf name = SBUF(64);
     GetLocalTime(now);
     log_file_name(&name, now);
-    g_log = log_create(beside(path, n, name.b));
-    if (g_log == (HANDLE)-1) { g_log = log_create(beside(path, n, "dui.log")); return; }
+    g_log = log_create(beside_dll(path, n, name.b));
+    if (g_log == (HANDLE)-1) { g_log = log_create(beside_dll(path, n, "dui.log")); return; }
     /* The one log of earlier versions goes along: left beside the exe it would be taken for the newest. */
     memcpy(old, path, sizeof old);
-    MoveFileW(beside(old, n, "dui.log"), beside(path, n, LOG_FOLDER "\\dui.log"));
+    MoveFileW(beside_dll(old, n, "dui.log"), beside_dll(path, n, LOG_FOLDER "\\dui.log"));
 }
 
 #endif

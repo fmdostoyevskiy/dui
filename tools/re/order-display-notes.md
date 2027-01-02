@@ -354,7 +354,7 @@ The parameter classes are in namespace `IA::Order` (RTTI `.?AVTMoveOrderParamete
 - queued unloads still drew no circle (user, 2026-12-24). The log has ground stacks with `Move` then a group whose token
   is 1 (`None`): the group's init rebuilds +0x88 from the order id at +0x8C (`0xB3C190` -> `0xD2DB70`), and that switch
   has no case for UnloadFromTransport (id 0xE, enum `0x1D85538`), so it falls to the default, `None`. wgmod
-  (`od_group_token`) now takes the unload token for a `None` group whose +0x8C is 0xE. The queue log prints each
+  (`uo_group_token`) now takes the unload token for a `None` group whose +0x8C is 0xE. The queue log prints each
   group's id last, to confirm (that those logged `None` groups were unloads is inferred). Ids left without a token too:
   2, 3, 5, 7, 8, 0xB, MergeCompany 0xF, SplitCompany 0x14, StandBy 0x18, 0x1A, LeaveDistrict 0x1E, AssaultDistrict 0x1F,
   AirplaneAttack 0x22;
@@ -409,7 +409,7 @@ from their games; the fixes have not been tried in ours.
 - **helicopters' lines: jagged, not starting at the helicopter, jumping forward** (user, 2026-12-31). Read from the code, not yet
   seen fixed in game. Lines were hard-edged ribbons on the ground, so they started under a helicopter that can be 84 m up, and
   they were redrawn from the unit's raw position, which changes about every 66 ms. Now:
-  - ribbons have edges a pixel wide (`los_ribbon.h`); so have the circles, artillery rings, OPT/SLT/WPN rings and the FA cone;
+  - ribbons have edges a pixel wide (`world_draw.h`); so have the circles, artillery rings, OPT/SLT/WPN rings and the FA cone;
   - the renderer moves a line's first leg in every frame (`glide.h`, `od_relay`): at most about one step behind the unit, 91-107%
     of an even pace in `tests/orders.c`. Circles, attack lines and artillery rings on a moving target go with the target;
   - a flying unit's line (spatial kind >= 4) starts at its height and is on the ground 6 times that height ahead (`od_fly`),

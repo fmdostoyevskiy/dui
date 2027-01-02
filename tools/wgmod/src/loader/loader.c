@@ -24,7 +24,7 @@ static u32 WINAPI show_report(void *unused)
     int (WINAPI *box)(HANDLE, const unsigned short *, const unsigned short *, u32) =
         user ? (int (WINAPI *)(HANDLE, const unsigned short *, const unsigned short *, u32))GetProcAddress(user, "MessageBoxW") : 0;
     unsigned short title[24];
-    if (box) box(0, g_report, beside(title, 0, "Dostoyevsky UI"), 0x50010 /* error icon, in front, on top */);
+    if (box) box(0, g_report, beside_dll(title, 0, "Dostoyevsky UI"), 0x50010 /* error icon, in front, on top */);
     return 0;
 }
 
@@ -43,11 +43,11 @@ static void report_failure(HANDLE self, u32 error, int missing)
 
     sb_clear(&b);
     sb_s(&b, "The mod could not be loaded. The game runs without it.\n\nWindows error "); sb_u(&b, error); sb_s(&b, ": ");
-    beside(g_report, 0, b.b);
+    beside_dll(g_report, 0, b.b);
     u32 n = b.n;
     n += FormatMessageW(0x12FF /* the system's text, no inserts, on one line */, 0, error, 0, g_report+n, 500, 0);
-    beside(g_report, n, "\n\n"); n += 2;
-    beside(g_report, n, advice);
+    beside_dll(g_report, n, "\n\n"); n += 2;
+    beside_dll(g_report, n, advice);
     /* On a thread of its own: it starts once every DLL is ready, and the game goes on behind the message. */
     HANDLE thread = CreateThread(0, 0, show_report, 0, 0, 0);
     if (thread) CloseHandle(thread);
@@ -62,13 +62,13 @@ BOOL WINAPI DllMain(HANDLE self, u32 reason, void *reserved)
     unsigned short path[300];
     u32 n = module_folder(self, path);
     if (!n) return 1;
-    if (GetFileAttributesW(beside(path, n, LEGACY_FILE)) != 0xFFFFFFFFu) {
+    if (GetFileAttributesW(beside_dll(path, n, LEGACY_FILE)) != 0xFFFFFFFFu) {
         FatalAppExitA(0, "Dostoyevsky UI: files from the old version of the mod are still installed.\n\n"
                          "Delete " LEGACY_FILE " from the game folder and start the game again. Copy any settings "
                          "you changed into dui.ini first. wgmod.log and wgmod.fault can be deleted too.");
         return 0;
     }
-    if (!LoadLibraryW(beside(path, n, "dui.dll"))) {
+    if (!LoadLibraryW(beside_dll(path, n, "dui.dll"))) {
         u32 error = GetLastError();
         report_failure(self, error, GetFileAttributesW(path) == 0xFFFFFFFFu);
     }

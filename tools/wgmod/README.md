@@ -515,6 +515,13 @@ one folder:
 | `hud_root.h` | Service: draw and input of the in-game HUD's root widget, for the panel, the rail and LoS |
 | `battlefield.h` | Service: a turn on the simulation's thread and one on the render thread, for LoS, orders, artillery and the selection |
 | `camera_follow.h` | Service: the camera and the minimap's rotation for `view.h`, each frame |
+| `draw.h` / `panel_font.h` / `panel_gdifont.h` / `panel_textures.h` | Rectangles, text and textures on the HUD, sent to the game as one batch |
+| `widgets.h` | The mod's own buttons, bars, hover and click tests, in the game's palette (`game_palette.h`) |
+| `world.h` | Reading the battlefield: terrain height, map edges, units per metre |
+| `world_draw.h` / `ground_font.h` | Lines, ribbons, meshes and captions on the ground |
+| `glide.h` / `timing.h` / `game_clock.h` | Even movement between the simulation's steps; the performance counter; the match clock |
+| `pointers.h` / `ui_input.h` / `hud_config.h` | Probed reads; the mouse over the HUD; settings that several modules share |
+| `fault_guard.h` | Runs a step so that a fault in it switches off its module, not the game |
 | `native_widgets.h` | The game's own functions to draw, lay out and place its widgets |
 | `unit_tiles.h` | The status tiles and the lock-on tile of labels and the selection panel: pure drawing |
 | `players.h` | What the roster knows of the players, for captions on the ground |
@@ -550,9 +557,12 @@ one folder:
 | `zone_names.h` | Objective names from a chosen camp's list |
 | `settings.h` / `settings_layout.h` | The mod's page in the options menu: native integration and saving; collecting the modules' rows, drawing and hit geometry |
 
-Panel lifecycle integration follows `panel.h`, so teardown can clear its click bindings;
-weapon prediction follows that lifecycle integration. All feature hooks use `patch.h` for executable
-checks; rail and event validation do not depend on the LOS implementation.
+`tests/modules.txt` lists every name one module uses of another, and `tests/check-modules.py` fails when the code and the list
+differ, or when the library uses a module. Shared code belongs in `src/lib`; a module that wants to hear of a hook registers for it.
+
+Names tell where library code lives: `gd_` draws on the ground (`world_draw.h`), `world_` reads the battlefield (`world.h`),
+`uo_` unit orders, `ul_` unit labels, `ut_` unit tiles, `pd_` / `pb_` HUD drawing and its batch (`draw.h`), `wd_` our own
+widgets, `nw_` the game's.
 
 Run every host suite with `sh tests/run-all.sh`, or use the individual `run-*.sh` scripts below.
 The combined runner stops on a failure, including environments that cannot run 32-bit tests.

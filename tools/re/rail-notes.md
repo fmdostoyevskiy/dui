@@ -78,7 +78,7 @@ player missing from the network performance table (16-byte entries, slot then pi
 rail marks a player gone once its ping has read and then stays -1 for 3 s; AI and the host never read. Each state
 change is logged (`wgmod: roster: NAME, team N surrendered`), and an unlinked row once per match.
 
-Texts resolve through `73D470`, existing `pm_wstr` ASCII conversion and `504300`
+Texts resolve through `73D470`, existing `wide_text` ASCII conversion and `504300`
 handle release, as in the bottom HUD. Hidden/removed rows and missing pointers are
 excluded. Gains use the native formatted label (`118BAF0`), including which team
 has a positive gain. Unknown score targets show `--` rather than a fabricated cap.

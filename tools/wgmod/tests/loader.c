@@ -64,7 +64,7 @@ u32 WINAPI FormatMessageW(u32 flags, const void *from, u32 error, u32 language, 
 {
     (void)from; (void)language; (void)with;
     assert(flags == 0x12FF && error == (u32)dui_fails && cap == 500);
-    return (u32)(beside(out, 0, "Reason."), 7);
+    return (u32)(beside_dll(out, 0, "Reason."), 7);
 }
 BOOL WINAPI CreateDirectoryW(const unsigned short *path, void *a) { (void)a; narrow(folder, path); return !no_folder; }
 HANDLE WINAPI CreateFileW(const unsigned short *path, u32 access, u32 share, void *a, u32 how, u32 flags, HANDLE t)
