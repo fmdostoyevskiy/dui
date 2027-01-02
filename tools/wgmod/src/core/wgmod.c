@@ -7,7 +7,6 @@
 #include "config.h"
 #include "crash_log.h"
 #include "system_log.h"
-#include "modules/settings_all.h"
 #include "modules/modules.h"
 
 static void modules_config(const char *ini)

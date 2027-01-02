@@ -49,7 +49,7 @@ static u32 GetPrivateProfileIntA(const char *section, const char *key, int fallb
 static u32 GetPrivateProfileStringA(const char *section, const char *key, const char *fallback, char *out, u32 cap, const char *path)
 { (void)section; (void)key; (void)path; snprintf(out, cap, "%s", fallback); return (u32)strlen(out); }
 #include "lib/module.h"
-#include "../src/modules/settings_all.h"
+#include "module-settings.h"
 #define PANEL_NO_GAME
 #define PB_SPILL(d) 0
 
@@ -67,9 +67,10 @@ static void remember(const char *font, int objectives)
 { panel_font_choose(font); g_zone_names_choice = (u32)(objectives+1); st_remember(); }
 
 /* As the core does it at the start, but in an order of its own: the places alone decide where a row goes. */
+static u32 added;
 static void configure(void)
 {
-#define MODULE(name,config) config(""); st_add(name##_rows, sizeof name##_rows/sizeof name##_rows[0])
+#define MODULE(name,config) config(""); st_add(name##_rows, sizeof name##_rows/sizeof name##_rows[0]); added += sizeof name##_rows/sizeof name##_rows[0]
     MODULE(settings, settings_config); MODULE(zone_names, zone_names_config); MODULE(selection, selection_config);
     MODULE(labels, labels_config); MODULE(events, events_settings); MODULE(rail, rail_config); MODULE(minimap, minimap_config);
     MODULE(panel, panel_config); MODULE(artillery, artillery_config); MODULE(orders, orders_config); MODULE(los, los_config);
@@ -204,7 +205,7 @@ static void clicks(void)
             CHECK(!st_pending(i));
         }
     }
-    CHECK(seen == g_st_count && seen == 62);
+    CHECK(seen == g_st_count && seen == added);
     CHECK(st_apply(ST_NONE) == -1 && st_apply(ST_TAB) == -1 && st_apply(ST_HITS) == -1);
     u32 i = at("panel","scale"), was = g_panel_scale;
     g_panel_scale = 200; CHECK(st_apply(ST_UP0+(int)i) == -1 && g_panel_scale == 200); g_panel_scale = was;   /* at the end: no write */

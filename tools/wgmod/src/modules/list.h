@@ -1,7 +1,7 @@
 /* Every module, in the order they are installed: id for the fault guards (WF_<id>), symbol, name in the log and in
  * dui.fault. Handlers of the same hook run in this order. A module stands below the ones it needs, the services
  * (lib/services.h) first.
- * A new module takes a line here and its includes in modules.h and settings_all.h. */
+ * A new module takes a line here and its include in modules.h. */
 #ifndef WGMOD_MODULE_LIST_H
 #define WGMOD_MODULE_LIST_H
 

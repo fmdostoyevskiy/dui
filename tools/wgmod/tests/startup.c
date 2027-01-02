@@ -1867,7 +1867,9 @@ static void module_checks(void)
     assert(child >= 0);
     if (!child) {
         modules_config("dui.ini");
-        assert(g_st_count == 62 && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names_fixed && !g_zone_names && !g_weapon_icons);
+        u32 rows = 0;
+        for (u32 i = 1; i < WF_COUNT; i++) rows += g_modules[i]->row_count;
+        assert(rows && g_st_count == rows && g_label_redesign && g_los_overlay && g_rail_redraw && g_zone_names_fixed && !g_zone_names && !g_weapon_icons);
         for (u32 i = 1; i < WF_COUNT; i++) {
             assert(g_modules[i] && g_feature_name[i][0] && !(g_modules[i]->needs >> i));
             assert(!g_modules[i]->needs || g_modules[i]->on || g_modules[i]->disable);
