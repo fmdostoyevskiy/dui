@@ -67,7 +67,6 @@ static void patch_call(u32 at, void *to) { patch_u32(at+1,(u32)to-at-5); }
 static int hook(u32 at, const u8 *b, u32 n, void *to, void *next) { (void)at; (void)b; (void)n; memcpy(next,&to,4); return 1; }
 static int hook_replace(u32 at, const u8 *b, u32 n, void *to, void *next) { return hook(at,b,n,to,next); }
 static int hook_slot(u32 at, u32 native, void *to, void *next) { memcpy((void *)at,&to,4); memcpy(next,&native,4); return 1; }
-static int hook_room(u32 n) { (void)n; return 1; }
 enum { WH_HUD_GONE, WH_HUD_DRAW, WH_SCORE };
 static void handler_add(u32 list, u32 feature, int place, void *call) { (void)list; (void)feature; (void)place; (void)call; }
 static int config_mode;

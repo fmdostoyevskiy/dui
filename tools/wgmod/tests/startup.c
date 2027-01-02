@@ -579,7 +579,7 @@ static void feature_dependency_checks(void)
         patch_begin("feature dependency rejection");
         if (feature == 0) install_los();
         else if (feature == 1) install_rail();
-        else install_events();
+        else assert(!module_install(WF_EVENTS) && !g_events_enabled);
         assert(!g_patch_count && !g_tramp_used && !alloc_calls && !protect_calls);
         assert(!g_events_active && patch_commit());
     }

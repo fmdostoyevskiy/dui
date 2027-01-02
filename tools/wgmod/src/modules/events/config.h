@@ -2,6 +2,8 @@
 #ifndef WGMOD_EVENTS_CONFIG_H
 #define WGMOD_EVENTS_CONFIG_H
 
+#include "modules/rail/config.h"   /* the log is on the rail: greyed while that is off */
+
 static int g_events_enabled = 1, g_events_offscreen = 1;
 static int g_events_match_start, g_events_match_end, g_events_score_margin = 1;
 static u32 g_events_merge_ms = 15000, g_events_sound_ms = 1500;

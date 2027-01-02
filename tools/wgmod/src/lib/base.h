@@ -6,6 +6,7 @@
 #include "lib/module.h"
 #include "lib/patch.h"
 #include "lib/fault_guard.h"
+#include "lib/handlers.h"
 #include "lib/game_api.h"
 #include "lib/pointers.h"
 

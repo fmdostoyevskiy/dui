@@ -271,13 +271,6 @@ static int hook_replace(u32 at, const u8 *expect, u32 len, void *to, void *next)
 static int hook_slot(u32 at, u32 native, void *to, void *next) { return hook_slot_function(at,native,to,next,0); }
 static int hook_slot_replace(u32 at, u32 native, void *to, void *next) { return hook_slot_function(at,native,to,next,1); }
 
-/* Whether n more functions can be hooked, for a part of a transaction that may be left out. */
-static int hook_room(u32 n)
-{
-    if (!g_tramp_mem) g_tramp_mem = VirtualAlloc(0,TRAMP_BYTES,0x3000,0x40);
-    return g_tramp_mem && g_tramp_used+n*TRAMP_ONE <= TRAMP_BYTES;
-}
-
 static void patch_restore_pages(u32 count)
 {
     while (count) {

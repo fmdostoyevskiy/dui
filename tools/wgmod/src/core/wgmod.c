@@ -4,7 +4,6 @@
  * This file is the core: it reads the configuration, then walks the modules of modules/list.h and installs each.
  */
 #include "lib/base.h"
-#include "modules/events/event_queue.h"
 #include "config.h"
 #include "crash_log.h"
 #include "system_log.h"
@@ -115,7 +114,6 @@ BOOL WINAPI DllMain(HANDLE self, u32 reason, void *reserved)
             log_s("dui: unsupported executable image; no game hooks\n");
             return 1;
         }
-        guard_register_lock(&g_events_lock);
         guard_register_lock(&g_gd_overlay_render_busy);
         marker_apply(g_fault_self_stamp);
         install_game_features();

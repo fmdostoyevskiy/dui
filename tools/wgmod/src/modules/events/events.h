@@ -1,4 +1,4 @@
-/* Battlefield event integration, executable build 131544. Included after panel.h.
+/* Battlefield event integration, executable build 131544.
  * Gameplay callbacks copy their payload while it is alive. Only the UI uses camera/audio.
  * Queue lock never spans an engine call. See notification-notes.md for producer evidence. */
 #ifndef WGMOD_EVENTS_H
@@ -15,7 +15,7 @@
 #include "lib/camera.h"
 #include "lib/text_ascii.h"
 #include "lib/module.h"
-#include "modules/events/config.h"
+#include "config.h"
 static int g_events_active;
 static ep_score g_events_score;
 static ep_zones g_events_zones;
@@ -773,69 +773,65 @@ static const rail_page events_page = {
     WF_EVENTS, &g_events_active, "LOG", "EVENT LOG", "BATTLEFIELD LOG", "No events yet", events_lines, events_click
 };
 
+/* EVENTS_GUARDS: generated from the unmodified executable; checked by check-events.py. */
+static const wg_fingerprint g_events_guards[] = {
+    {0xC3E6D0,0x530,0x7EE4E959u}, /* capture frame +10 and both notification call sites */
+    {0x5A4030,0x185,0x03BE612Bu}, /* world-to-clip matrix and native frustum */
+    {0x535530,0x260,0xE12E4FEDu}, /* clip convention */
+    {0x47DBD0,0x28,0x336BFB2Fu}, /* native normalized frustum bounds */
+    {0x193D820,0x10,0x39F0FFE5u},
+    {0x193D4E0,0x10,0x8A97F865u},
+    {0x19444EC,0x40,0xA5958296u}, /* camera layouts */
+    {0x195A6F0,0x40,0x4B20B20Eu},
+    {0xBFEDE0,0x478,0x0A8DADC6u},
+    {0xAB0120,0x30,0x1A3A808Bu},
+    {0xC173D0,0x66,0x6F3635F9u},
+    {0xA635C0,0x1F,0x099EC715u}, {0xA635E0,0x37,0xC8BAA75Du},
+    {0xBBD9D0,0xD3,0xA5326243u},
+    {0xBC4B90,0x57,0x4588A3C8u},
+    {0x958970,0x2F,0x34ECBB77u},
+    {0x6C15B0,0x30,0x5949CF33u},
+    {0x6D3390,0x30,0xB068B327u},
+    {0xBFC930,0xB0,0x1FE083FAu},
+    {0xA95120,0x80,0xA809F48Bu},
+    {0xA951A0,0x1B8,0xDF716F94u}, {0xAFD2A0,0x3E,0x913A07DCu}, {0xB16650,0x12,0x8B04DA16u},
+    {0xC95040,0x821,0x2C06D514u},
+    {0xA93410,0x47,0xAEF71ACBu},
+    {0xAA6650,0x2A3,0x1C643AB4u},
+    {0xA953F0,0xBE,0x981F606Eu},
+    {0xBAE530,0x3B,0xD9C14378u},
+    {0x99E5B0,0x197,0x19E681CFu},
+    {0xA94C10,0xD0,0x1A2DC504u},
+    {0xA94EB0,0xD0,0xB4292FA9u},
+    {0xB00700,0x40,0x9A151F3Eu},
+    {0xB00690,0x40,0x8EFEA9BDu},
+    {0xB9C370,0x119,0xADBEF40Bu},
+    {0xC52DE0,0x8,0xAEF4CDF9u},
+    {0x70AC20,0x60,0xA80CEEF7u},
+    {0xBB7F70,0x30,0x8EA9FF17u},
+    {0x9AABD0,0x151,0x45D0E34Au},
+    {0xAD65A0,0x10C,0x259A8F5Au},
+    {0x520290,0x19,0x0EB2264Eu},
+    {0x19873E8,0x2C,0x80C2781Au},
+    {0xAD4C30,0x10A,0x383EBF5Du},
+    {0x11BC990,0x7F,0x7F8D2859u},
+    {0x19FF30C,0x8,0x08A46D27u},
+    {0xBAE920,0x6B,0x2F14F1F9u},
+    {0xBB6980,0x128,0x7A086E23u}, /* result screen: winner and reason */
+    {0xB79A10,0xCD,0x033B9202u}, /* player's alliance number */
+    {0xA63350,0x106,0x82174223u}, /* alliance number to object id */
+    {0xC15750,0x12A,0x72E1C979u},
+    {0xC17840,0x244,0x70AA7A31u},
+    {0xB91E40,0x3C,0x8AAE45DEu},
+    {0xB7B160,0xCC,0xDB571687u}, /* local camp, for the PACT voice */
+    {0xBC5A00,0x1CC,0x91044347u}, /* capture evaluation: the contested flag (income.h patches elsewhere in it) */
+    {0xBDB367,0xA,0x79DA2D63u}, /* its one call */
+};
+
 static void install_events(void)
 {
-    if (!g_events_enabled) { if (!WG_FEATURE_OFF(WF_EVENTS)) log_s("dui: event log off in dui.ini\n"); return; }
-    /* EVENTS_GUARDS: generated from the unmodified executable; checked by check-events.py. */
-    static const wg_fingerprint guards[] = {
-        {0xC3E6D0,0x530,0x7EE4E959u}, /* capture frame +10 and both notification call sites */
-        {0x5A4030,0x185,0x03BE612Bu}, /* world-to-clip matrix and native frustum */
-        {0x535530,0x260,0xE12E4FEDu}, /* clip convention */
-        {0x47DBD0,0x28,0x336BFB2Fu}, /* native normalized frustum bounds */
-        {0x193D820,0x10,0x39F0FFE5u},
-        {0x193D4E0,0x10,0x8A97F865u},
-        {0x19444EC,0x40,0xA5958296u}, /* camera layouts */
-        {0x195A6F0,0x40,0x4B20B20Eu},
-        {0xBFEDE0,0x478,0x0A8DADC6u},
-        {0xAB0120,0x30,0x1A3A808Bu},
-        {0xC173D0,0x66,0x6F3635F9u},
-        {0xA635C0,0x1F,0x099EC715u}, {0xA635E0,0x37,0xC8BAA75Du},
-        {0xBBD9D0,0xD3,0xA5326243u},
-        {0xBC4B90,0x57,0x4588A3C8u},
-        {0x958970,0x2F,0x34ECBB77u},
-        {0x6C15B0,0x30,0x5949CF33u},
-        {0x6D3390,0x30,0xB068B327u},
-        {0xBFC930,0xB0,0x1FE083FAu},
-        {0xA95120,0x80,0xA809F48Bu},
-        {0xA951A0,0x1B8,0xDF716F94u}, {0xAFD2A0,0x3E,0x913A07DCu}, {0xB16650,0x12,0x8B04DA16u},
-        {0xC95040,0x821,0x2C06D514u},
-        {0xA93410,0x47,0xAEF71ACBu},
-        {0xAA6650,0x2A3,0x1C643AB4u},
-        {0xA953F0,0xBE,0x981F606Eu},
-        {0xBAE530,0x3B,0xD9C14378u},
-        {0x99E5B0,0x197,0x19E681CFu},
-        {0xA94C10,0xD0,0x1A2DC504u},
-        {0xA94EB0,0xD0,0xB4292FA9u},
-        {0xB00700,0x40,0x9A151F3Eu},
-        {0xB00690,0x40,0x8EFEA9BDu},
-        {0xB9C370,0x119,0xADBEF40Bu},
-        {0xC52DE0,0x8,0xAEF4CDF9u},
-        {0x70AC20,0x60,0xA80CEEF7u},
-        {0xBB7F70,0x30,0x8EA9FF17u},
-        {0x9AABD0,0x151,0x45D0E34Au},
-        {0xAD65A0,0x10C,0x259A8F5Au},
-        {0x520290,0x19,0x0EB2264Eu},
-        {0x19873E8,0x2C,0x80C2781Au},
-        {0xAD4C30,0x10A,0x383EBF5Du},
-        {0x11BC990,0x7F,0x7F8D2859u},
-        {0x19FF30C,0x8,0x08A46D27u},
-        {0xBAE920,0x6B,0x2F14F1F9u},
-        {0xBB6980,0x128,0x7A086E23u}, /* result screen: winner and reason */
-        {0xB79A10,0xCD,0x033B9202u}, /* player's alliance number */
-        {0xA63350,0x106,0x82174223u}, /* alliance number to object id */
-        {0xC15750,0x12A,0x72E1C979u},
-        {0xC17840,0x244,0x70AA7A31u},
-        {0xB91E40,0x3C,0x8AAE45DEu},
-        {0xB7B160,0xCC,0xDB571687u}, /* local camp, for the PACT voice */
-        {0xBC5A00,0x1CC,0x91044347u}, /* capture evaluation: the contested flag (income.h patches elsewhere in it) */
-        {0xBDB367,0xA,0x79DA2D63u}, /* its one call */
-    };
-    if (!images_match(guards,sizeof guards/sizeof guards[0])) {
-        log_s("dui: event log disabled (build/layout fingerprint mismatch)\n"); return;
-    }
-    /* Allocate trampoline storage BEFORE mutating anything. All hook prefixes below are
-     * whole position-independent instructions, including the unusual aligned flare prologue. */
-    if (!hook_room(12)) return;
+    guard_register_lock(&g_events_lock);
+    /* All hook prefixes below are whole position-independent instructions, including the unusual aligned flare prologue. */
     static const u8 popup[] = {0x83,0xEC,0x08,0x56,0x57};
     static const u8 callback[] = {0x55,0x8B,0xEC,0x6A,0xFF};
     static const u8 batch[] = {0x55,0x8D,0x6C,0x24,0x9C};
@@ -870,7 +866,6 @@ static void install_events(void)
     handler_add(WH_SCORE,WF_EVENTS,0,(void *)events_score);
     rail_page_add(&events_page);
     g_events_active = 1;
-    log_s("dui: event log enabled (20 rows, 36 event types, configurable alarms)\n");
 }
 
 #endif
