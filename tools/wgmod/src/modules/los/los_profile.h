@@ -22,12 +22,6 @@ static long long los_profile_begin(void)
     return start;
 }
 
-static u32 los_elapsed_us(long long start, long long end)
-{
-    return end >= start && g_los_frequency > 0 ?
-        (u32)((double)(end - start) * 1000000.0 / (double)g_los_frequency) : 0;
-}
-
 static u32 los_profile_end(long long start, u32 *total, u32 *calls)
 {
     if (!g_los_profile) return 0;

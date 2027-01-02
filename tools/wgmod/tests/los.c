@@ -71,7 +71,7 @@ static int images_match(const wg_fingerprint *guards, u32 n) { (void)guards; (vo
 static int g_los_overlay;
 static u32 g_los_overlay_cells=512, g_los_overlay_budget=3000, g_los_overlay_opacity=100, g_los_overlay_grid_metres=100;
 static int g_los_profile, g_los_check, g_los_sweep, g_los_alt_double_tap;
-static int g_artillery, g_los_true_colours;
+static int g_artillery;
 static u32 g_salvo_text_size = 100, g_salvo_text_scaling = 100;
 static int g_orders, g_orders_always, g_orders_incoming;
 static u32 g_orders_always_opacity = 100;
@@ -4367,6 +4367,7 @@ static int test_result;
 static void on_test_stack(void) { test_result = los_test_main(); }
 int main(void)
 {
+    g_los_true_colours = 0;     /* but where a test turns it on */
     void *stack = mmap(0,1024*1024,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
     if (stack == MAP_FAILED || (unsigned long)stack+1024*1024 > 0x100000000UL) return 2;
     getcontext(&test_context);

@@ -178,7 +178,7 @@ static void sl_order_update(void)
             float at[3], ground;
             r.heli = 1;
             r.moving = !(state == 2 || state == 3 || state == 10 || state == 17);   /* its own IsMoving, 0xCE1E60 */
-            if (metre > 0 && od_unit_position(od_object(id),id,at) && los_ground_height(at[0],at[1],&ground)) {
+            if (metre > 0 && od_unit_position(od_object(id),id,at) && world_ground_height(at[0],at[1],&ground)) {
                 r.known = 1; r.height = (at[2]-ground)/metre;
             }
         }

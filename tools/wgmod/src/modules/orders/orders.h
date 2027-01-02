@@ -19,7 +19,7 @@
  *
  * Between two refreshes the renderer moves what belongs to a unit along with it (glide.h): a line's first leg runs from where
  * the unit is shown in this very frame, circles and artillery rings on a unit go with it. A flying unit's line starts at
- * the unit and comes down to the ground ahead of it (od_fly). Edges are soft (los_ribbon.h).
+ * the unit and comes down to the ground ahead of it (od_fly). Edges are soft (lib/world_draw.h).
  *
  * Sim state read (all lockstep state every client holds, hence the own-units-only rule):
  *  - module lookup: key [201E6A0]+k, collection [2026F10 + bank*404 + key*4], its virtual +40 fills two spans
@@ -467,7 +467,7 @@ static u32 od_height(float x, float y, float *z)
     g_od_queries++;
     od_height_entry *e = &g_od_heights[slot];
     e->key = key;
-    e->state = los_ground_height(x,y,&e->z) ? 1 : 2;
+    e->state = world_ground_height(x,y,&e->z) ? 1 : 2;
     if (e->state == 2) e->z = 0;
     *z = e->z;
     return e->state;

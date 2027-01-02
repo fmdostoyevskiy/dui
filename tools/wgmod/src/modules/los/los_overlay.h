@@ -5,9 +5,7 @@
 
 #define LOS_OVERLAY_MAX_CELLS 512
 #define LOS_OVERLAY_MAX_POINTS ((LOS_OVERLAY_MAX_CELLS + 1) * (LOS_OVERLAY_MAX_CELLS + 1))
-#define LOS_OVERLAY_RING 360
 #define LOS_OVERLAY_MAX_RINGS 6
-#define LOS_OVERLAY_LABEL_HEIGHT 26
 /* Cursor observer's centre marker: display choices, not game rules. */
 #define LOS_MARKER_SEGMENTS 24
 #define LOS_MARKER_RADIUS 11.0f /* tactical metres, dark rim included */
@@ -24,12 +22,6 @@ typedef struct {
     u32 mode, count;
     float ranges[LOS_OVERLAY_MAX_RINGS];
 } los_detection_profile;
-typedef struct {
-    float position[3];
-    /* 0 unknown, 1 visible, 2 hidden, 3 no terrain surface,
-     * 4 beyond the guard band: no patch touching the disk can use it. */
-    u32 state;
-} los_overlay_point;
 typedef struct {
     u32 geometry;   /* the sequence these same points were first published with */
     u32 sequence, active, tick, shooter_id, cells, next, complete, adaptive, started_tick;
@@ -213,7 +205,6 @@ static void los_overlay_reject(const char *reason)
     }
 }
 
-static void los_overlay_ring_direction(u32 index, float *x, float *y);
 static void los_heights_begin(float step, float units);
 static void los_overlay_sample_marker(los_overlay_frame *frame)
 {
@@ -296,40 +287,6 @@ static void los_overlay_refine_dense(los_overlay_frame *frame)
     frame->header.adaptive = 0;
     frame->header.incremental = 1;
     frame->header.next = frame->header.sampled = frame->header.complete = 0;
-}
-
-static void los_overlay_ring_direction(u32 index, float *x, float *y)
-{
-    /* Producer-only immutable-after-fill lookup: one recurrence per angle,
-     * rather than up to 359 rotations for every terrain vertex of every ring. */
-    static float directions[LOS_OVERLAY_RING][2];
-    static u32 ready;
-    while (ready <= index) {
-        float dx = ready ? directions[ready-1][0] : 1;
-        float dy = ready ? directions[ready-1][1] : 0;
-        directions[ready][0] = ready ? dx*0.9998476952f-dy*0.0174524064f : dx;
-        directions[ready][1] = ready ? dy*0.9998476952f+dx*0.0174524064f : dy;
-        float squared = directions[ready][0]*directions[ready][0]+directions[ready][1]*directions[ready][1];
-        float length = wg_sqrt(squared);
-        /* Keep rounding/recurrence drift inside the radius, including the
-         * outer edge of the Poor-stealth ring. */
-        directions[ready][0] *= 0.99999988f/length;
-        directions[ready][1] *= 0.99999988f/length;
-        ready++;
-    }
-    *x = directions[index][0]; *y = directions[index][1];
-}
-
-/* Reuse the panel's font data without pulling in any UI drawing or resources. */
-#ifndef PF_FIRST
-#include "lib/panel_font.h"
-#endif
-
-static float los_overlay_label_width(const char *text)
-{
-    float width = 6;
-    for (; *text; text++) width += pf_sizes[14-PF_MIN_PX].g[(u8)*text-PF_FIRST].adv16/16.0f;
-    return width;
 }
 
 /* One corner of a ground caption inside a ring of radius range, offset from the

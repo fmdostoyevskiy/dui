@@ -4,79 +4,9 @@
 #define WGMOD_LOS_OVERLAY_DRAW_H
 
 static los_overlay_frame g_los_overlay_render;
-static los_mesh_vertex g_los_overlay_vertices[64 * 4];
-/* Held while this thread draws; the value is the owner's thread id (a registered lock word, fault_guard.h): a
- * guarded render block that faults releases the hold it took, and no other thread's. */
-static volatile u32 g_los_overlay_render_busy;
-
-static int los_render_enter(void) { return __sync_bool_compare_and_swap(&g_los_overlay_render_busy,0,GetCurrentThreadId()); }
-
-static int los_overlay_flush(void *batch, u32 quads)
-{
-    long long start = los_profile_begin();
-    u32 *vtable = (u32 *)(*(u32 *)batch);
-    los_mesh_allocation allocation;
-    memset(&allocation, 0, sizeof allocation);
-    ((fn_los_mesh_allocate)vtable[0])(batch, &allocation, quads * 4, quads * 6, 0, 0);
-    int valid = los_mesh_allocated(&allocation, quads * 4);
-    if (valid) {
-        memcpy((void *)allocation.vertices, g_los_overlay_vertices, quads * 4 * sizeof(los_mesh_vertex));
-        for (u32 i = 0; i < quads; i++) los_mesh_quad_indices(&allocation, i);
-    }
-    ((fn_los_mesh_commit)vtable[2])(batch, allocation.handle);
-    los_profile_end(start,&g_los_profile_render.submit_us,0);
-    los_log_once(valid ? LOS_DIAG_SUBMITTED : LOS_DIAG_ALLOCATION,valid ?
-        "dui: LOS mesh geometry submitted\n" : "dui: LOS waiting: mesh allocation missing buffers or index space\n");
-    return valid;
-}
-
-/* Counts the quad just written to the vertex buffer, and sends the buffer when it is full. */
-static int los_overlay_quad_added(void *batch, u32 *quads)
-{
-    (*quads)++;
-    if (*quads < 64) return 1;
-    *quads = 0;
-    return los_overlay_flush(batch, 64);
-}
-
-static int los_overlay_add_quad(void *batch, const los_overlay_point *a, const los_overlay_point *b,
-                                const los_overlay_point *c, const los_overlay_point *d, u32 colour, u32 *quads)
-{
-    const los_overlay_point *points[4] = {a,b,c,d};
-    for (u32 i = 0; i < 4; i++) {
-        const float *p = points[i]->position;
-        los_mesh_point(&g_los_overlay_vertices[*quads * 4 + i], p[0], p[1], p[2] + 26, colour);
-    }
-    return los_overlay_quad_added(batch, quads);
-}
-
 #include "los_labels_draw.h"
 
 /* ---- replaying the layers ---- */
-
-/* The camera the UI thread last wrote (view.h); it can be a frame old, so chunks count as visible up to a third past the
- * screen's edge. Without a fresh one everything is drawn. */
-#define LOS_CULL_MARGIN 1.35f
-#define LOS_CULL_FRESH_MS 100
-static int los_record_camera(float *m)
-{
-    if (!g_view_eye_set || GetTickCount()-g_view_eye_tick > LOS_CULL_FRESH_MS) return 0;
-    for (u32 i = 0; i < 16; i++) m[i] = g_view_clip[i];
-    return 1;
-}
-
-static int los_record_visible(const float *m, float box[2][3])
-{
-    u32 out[5] = {0,0,0,0,0};
-    for (u32 i = 0; i < 8; i++) {
-        float p[3] = {box[i & 1][0],box[i >> 1 & 1][1],box[i >> 2][2]+26};
-        float x = p[0]*m[0]+p[1]*m[4]+p[2]*m[8]+m[12], y = p[0]*m[1]+p[1]*m[5]+p[2]*m[9]+m[13];
-        float w = p[0]*m[3]+p[1]*m[7]+p[2]*m[11]+m[15], edge = w*LOS_CULL_MARGIN;
-        out[0] += x > edge; out[1] += x < -edge; out[2] += y > edge; out[3] += y < -edge; out[4] += w <= 0;
-    }
-    for (u32 i = 0; i < 5; i++) if (out[i] == 8) return 0;   /* the whole box on the far side of one plane */
-    return 1;
-}
 
 /* The card works out depth from 32-bit positions, off by more at a distance than the lines lie above the fill. So grid and
  * boundary are drawn a thousandth of the way nearer to the camera, and twice that: where they show stays the same. */
@@ -86,9 +16,6 @@ static float los_pull(u32 pass, float *eye)
     if (pass == LOS_DRAW_FILL || !view_eye(eye,GetTickCount())) return 0;
     return pass == LOS_DRAW_GRID ? LOS_PULL : 2*LOS_PULL;
 }
-static void los_pulled(float *p, const float *eye, float pull)
-{ if (pull > 0) for (u32 k = 0; k < 3; k++) p[k] += (eye[k]-p[k])*pull; }
-
 static int los_line_replay(const los_layer *layer, void *batch, float part, int leaving);
 
 /* part below 1: in the middle of a fade (los_fade_colour). */
@@ -104,7 +31,7 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
         u32 colour = part < 1 ? los_fade_colour(c->colour,part,leaving) : c->colour;
         if (!(colour >> 24)) continue;
         colour = los_layer_tint(colour,white);
-        long long start = los_profile_begin();
+        long long start = world_stats_begin();
         u32 *vtable = (u32 *)(*(u32 *)batch);
         los_mesh_allocation allocation;
         memset(&allocation,0,sizeof allocation);
@@ -120,8 +47,7 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
             for (u32 i = 0; i < c->quads; i++) los_mesh_quad_corners(&allocation,i,layer->quad[c->quad+i]);
         }
         ((fn_los_mesh_commit)vtable[2])(batch,allocation.handle);
-        los_profile_end(start,&g_los_profile_render.submit_us,&g_los_profile_render.batches);
-        if (g_los_profile) g_los_profile_render.corners += c->points;
+        world_stats_end(start,c->points);
         los_log_once(valid ? LOS_DIAG_SUBMITTED : LOS_DIAG_ALLOCATION,valid ?
             "dui: LOS mesh geometry submitted\n" : "dui: LOS waiting: mesh allocation missing buffers or index space\n");
         if (!valid) return 0;
@@ -132,7 +58,6 @@ static int los_layer_replay_faded(los_layer *layer, void *batch, float part, int
 static int los_layer_replay(los_layer *layer, void *batch) { return los_layer_replay_faded(layer,batch,1,0); }
 
 #include "los_soft_draw.h"
-#include "los_ribbon.h"
 
 /* ---- what lies around the unit ---- */
 
@@ -378,6 +303,7 @@ static int los_render_layer(void *batch, const los_overlay_frame *frame, int pas
 static void los_render_overlay(void *batch)
 {
     if (!los_render_enter()) return;
+    g_world_stats.on = g_los_profile;
     /* Never wait on simulation work or hold the exchange lock while submitting meshes.
      * A busy exchange (the producer copying a new sweep in, several MB at 512
      * cells, up to twenty times a second while moving) keeps this thread's own
@@ -413,7 +339,7 @@ static void los_render_overlay(void *batch)
     /* Rebuild outside the exchange lock. The quads kept are values of our own copied frame; no game resources or
      * pointers survive the render callback. */
     long long draw_start = los_profile_begin();
-    u32 submit_before = g_los_profile_render.submit_us;
+    u32 submit_before = g_world_stats.submit_us;
     u32 quads = 0;
     los_soft_step(frame);
     los_record_update(frame);
@@ -438,10 +364,13 @@ static void los_render_overlay(void *batch)
     if (!los_overlay_draw_marker(batch,frame,shift,&quads)) goto done;
     if (quads) los_overlay_flush(batch,quads);
     u32 draw_us = los_profile_end(draw_start,0,&g_los_profile_render.chunks);
-    u32 submit_us = g_los_profile_render.submit_us-submit_before;
+    u32 submit_us = g_world_stats.submit_us-submit_before;
     if (draw_us > g_los_profile_render.max_chunk_us) g_los_profile_render.max_chunk_us = draw_us;
     if (draw_us >= submit_us) g_los_profile_render.mesh_us += draw_us-submit_us;
     if (g_los_profile && GetTickCount()-g_los_profile_render_log_tick >= 1000) {
+        g_los_profile_render.submit_us = g_world_stats.submit_us;
+        g_los_profile_render.batches = g_world_stats.batches; g_los_profile_render.corners = g_world_stats.corners;
+        g_world_stats.submit_us = g_world_stats.batches = g_world_stats.corners = 0;
         los_profile_report("render",&g_los_profile_render,GetTickCount()-frame->header.started_tick,
                            &g_los_profile_render_log_tick);
         memset(&g_los_profile_render,0,sizeof g_los_profile_render);

@@ -11,8 +11,6 @@ typedef struct {
     los_grid grid;
 } los_build;
 
-static int los_overlay_surface(const los_overlay_point *point)
-{ return point->state == 1 || point->state == 2; }
 /* A point as it is drawn. Our own mesh goes by its depth (los_soft.h), at rest as on the move: the answers alone make steps of
  * an uneven boundary, and a row of little squares of a gap narrower than a cell. The engine's sweep has only the answers. */
 static u32 los_overlay_drawn(const los_overlay_frame *frame, u32 index)

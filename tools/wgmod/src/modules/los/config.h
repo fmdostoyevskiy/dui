@@ -2,12 +2,13 @@
 #ifndef WGMOD_LOS_CONFIG_H
 #define WGMOD_LOS_CONFIG_H
 
+#include "lib/hud_config.h"
+
 static int g_los_overlay;        /* [los] enabled: sampled ground visibility */
 static u32 g_los_overlay_cells = 512;
 static u32 g_los_overlay_budget = 3000;
 static u32 g_los_overlay_opacity = 100;
 static u32 g_los_overlay_grid_metres = 100; /* [los] grid_m: hidden-ground grid spacing */
-static int g_los_true_colours = 1; /* [los] true_colours: colours on the ground turned into light (los_mesh.h) */
 static int g_los_sweep = 1;      /* [los] sweep: the mesh from our own copy of the map, on threads of its own (los_mesh_job.h) */
 static int g_los_profile;        /* [los] profile: bounded query/render timing logs */
 static int g_los_check;          /* [los] check: compare our own sight tracer with the engine's answers (los_check.h) */

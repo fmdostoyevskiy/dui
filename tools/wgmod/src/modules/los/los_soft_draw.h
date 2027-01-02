@@ -11,7 +11,6 @@
 #define LOS_SOFT_SLEW .1f                /* the most its clock runs fast or slow to change that */
 #define LOS_SOFT_REST_MS 180.0f          /* the finished mesh comes in */
 #define LOS_SOFT_LEAVE_MS 90.0f          /* and goes */
-#define LOS_SOFT_POINTS 256
 #define LOS_STROKE 2.0f                  /* metres each side of the boundary, to the middle of the line's soft edges */
 #define LOS_STROKE_SOFT 1.4f             /* how wide those are at least; else a pixel */
 enum { LOS_SOFT_OPEN, LOS_SOFT_HIDDEN, LOS_SOFT_SOLID, LOS_SOFT_BOTH };   /* a block: solid is hidden at full strength */
@@ -36,48 +35,10 @@ static struct {
     long long seen; float delay, wanted;
     u8 kind[LOS_SOFT_SIDE_BLOCKS*LOS_SOFT_SIDE_BLOCKS];   /* this frame's, per block */
 } g_los_soft;
-/* On its way into the batch. */
-static struct {
-    void *batch; const float *camera;
-    float eye[3], pull;                  /* los_pull */
-    u32 white;                           /* what white stands for: los_layer_white */
-    u32 points, quads, flushes;
-    float at[LOS_SOFT_POINTS][3]; u32 colour[LOS_SOFT_POINTS];
-    u8 quad[LOS_BATCH_QUADS][4];
-} g_los_soft_out;
-
-static int los_soft_flush(void)
-{
-    u32 points = g_los_soft_out.points, quads = g_los_soft_out.quads;
-    g_los_soft_out.points = g_los_soft_out.quads = 0; g_los_soft_out.flushes++;
-    if (!quads) return 1;
-    long long start = los_profile_begin();
-    void *batch = g_los_soft_out.batch;
-    u32 *vtable = (u32 *)(*(u32 *)batch);
-    los_mesh_allocation allocation;
-    memset(&allocation,0,sizeof allocation);
-    ((fn_los_mesh_allocate)vtable[0])(batch,&allocation,points,quads*6,0,0);
-    int valid = los_mesh_allocated(&allocation,points);
-    if (valid) {
-        los_mesh_vertex *v = (los_mesh_vertex *)allocation.vertices;
-        for (u32 i = 0; i < points; i++) {
-            float p[3] = {g_los_soft_out.at[i][0],g_los_soft_out.at[i][1],g_los_soft_out.at[i][2]+26};
-            los_pulled(p,g_los_soft_out.eye,g_los_soft_out.pull);
-            los_mesh_point(v++,p[0],p[1],p[2],los_layer_tint(g_los_soft_out.colour[i],g_los_soft_out.white));
-        }
-        for (u32 i = 0; i < quads; i++) los_mesh_quad_corners(&allocation,i,g_los_soft_out.quad[i]);
-    }
-    ((fn_los_mesh_commit)vtable[2])(batch,allocation.handle);
-    los_profile_end(start,&g_los_profile_render.submit_us,&g_los_profile_render.batches);
-    if (g_los_profile) g_los_profile_render.corners += points;
-    return valid;
-}
-static int los_soft_room(u32 points, u32 quads)
-{ return g_los_soft_out.points+points <= LOS_SOFT_POINTS && g_los_soft_out.quads+quads <= LOS_BATCH_QUADS ? 1 : los_soft_flush(); }
-
+/* Into the batch of world_draw.h, with the pull and the white of a pass. */
 static void los_soft_begin(void *batch, const float *camera, int pass)
 {
-    g_los_soft_out.batch = batch; g_los_soft_out.points = g_los_soft_out.quads = 0; g_los_soft_out.camera = camera;
+    world_soft_begin(batch,camera);
     g_los_soft_out.pull = los_pull(pass,g_los_soft_out.eye); g_los_soft_out.white = los_layer_white((u32)pass);
 }
 
@@ -85,17 +46,9 @@ static u32 los_soft_colour(float alpha) { return (u32)(alpha*255+.5f) << 24 | 0x
 /* h: where the map's border can run through the cell, to stay within; else 0. */
 static u32 los_soft_point(const los_overlay_header *h, float x, float y, float z, u32 colour)
 {
-    u32 i = g_los_soft_out.points++;
-    float *p = g_los_soft_out.at[i];
-    p[0] = x; p[1] = y; p[2] = z;
+    float p[3] = {x,y,z};
     if (h) los_border_clamp(h,p);
-    g_los_soft_out.colour[i] = colour;
-    return i;
-}
-static void los_soft_quad(u32 a, u32 b, u32 c, u32 d)
-{
-    u8 *q = g_los_soft_out.quad[g_los_soft_out.quads++];
-    q[0] = (u8)a; q[1] = (u8)b; q[2] = (u8)c; q[3] = (u8)d;
+    return world_soft_point(p[0],p[1],p[2],colour);
 }
 
 /* ---- following ---- */
@@ -487,61 +440,6 @@ static int los_soft_fill(const los_soft_part *b, float alpha)
 }
 
 /* ---- lines ---- */
-
-/* A grid line is two metres wide and the boundary four, often less than a pixel. With hard edges it then shows only where it happens to meet a
- * pixel's middle, and while the camera moves it breaks up and flickers. So its edges are soft, a pixel of this screen wide
- * in all, and a line thinner than that is as much fainter: it looks the same wherever between the pixels it runs. */
-#define LOS_LINE_FAINTEST .5f
-#define LOS_LINE_PIXEL_MAX 40.0f         /* metres; a pixel is more only for lines seen along the ground */
-static struct { const float *m; float half[2]; } g_los_line_view;
-static void los_line_view(const float *camera)
-{
-    float w = g_view_screen[0], h = g_view_screen[1];
-    g_los_line_view.m = camera;
-    g_los_line_view.half[0] = w > 0 && h > 0 ? w*.5f : 960; g_los_line_view.half[1] = w > 0 && h > 0 ? h*.5f : 540;
-}
-/* How far on the ground a pixel reaches across a line, at p; nx, ny: straight across it, of length 1. 0: not known, or
- * behind the camera. */
-static float los_line_pixel_across(const float *p, float nx, float ny, float most)
-{
-    const float *m = g_los_line_view.m;
-    if (!m) return 0;
-    float c[4], d[2][2];
-    for (u32 i = 0; i < 4; i++) c[i] = p[0]*m[i]+p[1]*m[4+i]+p[2]*m[8+i]+m[12+i];
-    if (!(c[3] > 1e-6f)) return 0;
-    for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < 2; i++)
-        d[k][i] = (m[k*4+i]-c[i]/c[3]*m[k*4+3])/c[3]*g_los_line_view.half[i];
-    float across[2], along[2];
-    for (u32 i = 0; i < 2; i++) { across[i] = d[0][i]*nx+d[1][i]*ny; along[i] = d[1][i]*nx-d[0][i]*ny; }
-    float area = across[0]*along[1]-across[1]*along[0], length = wg_sqrt(along[0]*along[0]+along[1]*along[1]);
-    if (area < 0) area = -area;
-    return area*most > length ? length/area : most;
-}
-/* The same across a line of constant coordinate axis. */
-static float los_line_pixel(const float *p, u32 axis, float most) { return los_line_pixel_across(p,axis ? 0 : 1,axis ? 1 : 0,most); }
-/* The points across a line: how far off its middle the outer, clear ones and the inner ones are, and how strong those. */
-typedef struct { float outer, inner, part; } los_line_edge;
-static los_line_edge los_line_edge_of(float half, float pixel)
-{
-    los_line_edge e = {half+pixel*.5f,half-pixel*.5f,1};
-    if (e.inner > 0) return e;
-    e.outer = pixel; e.inner = 0; e.part = 2*half/pixel;
-    if (e.part < LOS_LINE_FAINTEST) e.part = LOS_LINE_FAINTEST;
-    return e;
-}
-/* How many points that makes: three with the middle one shared, or four. Two, a plain ribbon, when the camera is not known. */
-static u32 los_line_points(const float *pixel, float half0, float half1)
-{ return !(pixel[0] > 0) && !(pixel[1] > 0) ? 2 : pixel[0] >= 2*half0 && pixel[1] >= 2*half1 ? 3 : 4; }
-static float los_line_off(const los_line_edge *e, u32 points, u32 i)
-{ return i == 0 ? -e->outer : i+1 == points ? e->outer : i == 1 ? -e->inner : e->inner; }
-static int los_line_clear(u32 points, u32 i) { return points > 2 && (i == 0 || i+1 == points); }
-/* Strips between two rows of them. axis: see los_line_pixel. */
-static void los_line_quads(u32 from, u32 to, u32 points, u32 axis)
-{
-    for (u32 i = 0; i+1 < points; i++) {
-        if (axis) los_soft_quad(to+i+1,from+i+1,to+i,from+i); else los_soft_quad(to+i,from+i,to+i+1,from+i+1);
-    }
-}
 
 /* The finished mesh's grid or boundary, or the detection rings (as the boundary): its pieces, recorded as plain ribbons, drawn with such edges. */
 static int los_line_replay(const los_layer *layer, void *batch, float part, int leaving)
